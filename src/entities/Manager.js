@@ -27,6 +27,24 @@ export function escalatedRoute(points, filedTasks) {
   return points.slice(0, routeLength(points.length, filedTasks));
 }
 
+/** Seconds between his footsteps in this state: 1.2 s on patrol, 0.7 s in a chase. */
+export function stepSecondsFor(state) {
+  const table = CONFIG.manager.stepSeconds;
+  return typeof table[state] === 'number' ? table[state] : table.patrol;
+}
+
+/**
+ * One frame of the footstep timer. Game.update holds the timer (0 while he
+ * stands still, so a step plays on the first frame he walks again).
+ * @returns {{timer: number, stepped: boolean}}
+ */
+export function advanceStepTimer(timer, dt, manager) {
+  if (!manager || !manager.moving || !(dt > 0)) return { timer: 0, stepped: false };
+  const left = timer - dt;
+  if (left > 0) return { timer: left, stepped: false };
+  return { timer: stepSecondsFor(manager.state), stepped: true };
+}
+
 export class Manager {
   constructor(scene, waypoints, grid) {
     this.grid = grid;
@@ -36,6 +54,12 @@ export class Manager {
     this.state = STATE.PATROL;
     this.target = waypoints[0].clone();
     this.graceTimer = 0;
+    // The difficulty multiplier on his three speeds (Game sets it from
+    // difficultyMultipliers()); 1 is the config's own numbers.
+    this.speedScale = 1;
+    // True on a frame that actually moved him: the footstep cadence counts
+    // only while he walks (Game.update reads it).
+    this.moving = false;
     // Which way he faces, as an angle: atan2(x, z) of the direction he looks.
     this.facingYaw = Math.atan2(this.target.x - this.position.x, this.target.z - this.position.z);
     // A hiding spot a noise gave away, and how long he has been looking inside.
@@ -110,6 +134,7 @@ export class Manager {
   }
 
   update(dt, player, noise, { torchOn = false } = {}) {
+    this.moving = false;
     if (this.graceTimer > 0) {
       this.graceTimer -= dt;
       return false;
@@ -142,11 +167,12 @@ export class Manager {
       this.target.set(noise.origin.x, 0, noise.origin.z);
     }
 
-    const speed = this.state === STATE.CHASE
+    const baseSpeed = this.state === STATE.CHASE
       ? CONFIG.manager.chaseSpeed
       : this.state === STATE.INVESTIGATE
         ? CONFIG.manager.investigateSpeed
         : CONFIG.manager.patrolSpeed;
+    const speed = baseSpeed * this.speedScale;
 
     const dx = this.target.x - this.position.x;
     const dz = this.target.z - this.position.z;
@@ -154,6 +180,7 @@ export class Manager {
     if (dist > 0.1) {
       moveWithCollision(this.grid, CONFIG.cell, this.position, (dx / dist) * speed * dt, (dz / dist) * speed * dt, 0.35);
       this.facingYaw = Math.atan2(dx, dz);
+      this.moving = speed > 0 && dt > 0;
     }
 
     if (this.state === STATE.PATROL && dist < 0.4) {

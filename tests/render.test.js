@@ -337,8 +337,8 @@ describe('the quality switch', () => {
 
   it('takes the quality from the settings store when the store has a quality key', () => {
     const settings = createSettings({ storage: null });
-    // Settings.js has no quality option yet: the store answers undefined.
-    expect(settings.get('quality')).toBeUndefined();
+    // M5 added the quality option: the store answers its default.
+    expect(settings.get('quality')).toBe('medium');
     expect(resolveQualityName(settings, RENDER)).toBe(RENDER.quality);
 
     // The day the store has the key, the store wins.

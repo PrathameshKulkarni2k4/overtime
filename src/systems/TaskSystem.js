@@ -1,5 +1,9 @@
 import { CONFIG } from '../config.js';
 import { STRINGS } from '../ui/strings.js';
+import { FLOOR_2_META } from '../world/layouts/floor2.js';
+import { FLOOR_3_META } from '../world/layouts/floor3.js';
+import { FLOOR_4_META } from '../world/layouts/floor4.js';
+import { FLOOR_5_META } from '../world/layouts/floor5.js';
 
 /** The five task states, in order. */
 export const TASK_STATE = {
@@ -27,10 +31,19 @@ const TASK_DEFAULTS = {
   signature: { floor: 5, object: 'signature', holdSeconds: 3, noiseRadius: 5, warmupSeconds: 0.5, reward: 'the exit', keycard: 0, breakable: false, beepSeconds: 0 },
 };
 
-/** Where each task's object stands, in world metres. `config.props.<object>` wins. */
+/** A floor meta's task cell in world metres ((cx + 0.5) * cell, as World.center). */
+const cellCentre = (meta) => ({ x: (meta.task.cx + 0.5) * CONFIG.cell, z: (meta.task.cz + 0.5) * CONFIG.cell });
+
+/**
+ * Where each task's object stands, in world metres: the task cell of the floor
+ * layout that carries it, so the origin the task system announces and checks is
+ * the cell the object is built on. The printer is floor 1's (Props,
+ * CONFIG.props.printer); `config.props.<object>` still wins for any task.
+ */
 const ORIGIN_DEFAULTS = {
-  printer: { x: 25, z: 27 }, file: { x: 18, z: 22 }, stamp: { x: 16, z: 26 },
-  server: { x: 30, z: 18 }, signature: { x: 24, z: 8 },
+  printer: { x: CONFIG.props.printer.x, z: CONFIG.props.printer.z },
+  file: cellCentre(FLOOR_2_META), stamp: cellCentre(FLOOR_3_META),
+  server: cellCentre(FLOOR_4_META), signature: cellCentre(FLOOR_5_META),
 };
 
 /** Objective lines for tasks 2-5: STRINGS has no key for them yet. */

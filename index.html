@@ -50,6 +50,12 @@
         </div>
         <button class="pause-resume" id="pause-resume" type="button"></button>
 
+        <!-- The frame-time readout: the average frame time, this frame's draw
+             calls and the preset in force, measured by Game and read through
+             hud.frameStats. It stays hidden until that callback returns a
+             reading, so the card never shows a made-up number. -->
+        <p class="pause-stats hidden" id="pause-stats"></p>
+
         <section class="pause-section">
           <h3 class="pause-section-heading" id="pause-controls-heading"></h3>
           <ul class="pause-controls" id="pause-controls"></ul>
@@ -102,6 +108,11 @@
             <label class="option-label" id="label-difficulty" for="opt-difficulty"></label>
             <select class="option-input" id="opt-difficulty"></select>
             <output class="option-value" id="value-difficulty" for="opt-difficulty"></output>
+          </div>
+          <div class="option" data-setting="quality">
+            <label class="option-label" id="label-quality" for="opt-quality"></label>
+            <select class="option-input" id="opt-quality"></select>
+            <output class="option-value" id="value-quality" for="opt-quality"></output>
           </div>
 
           <p class="options-note" id="options-note"></p>

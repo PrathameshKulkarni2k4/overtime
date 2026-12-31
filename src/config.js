@@ -36,6 +36,26 @@ export const CONFIG = {
     routeWaypointsStart: 8,
     routeWaypointsMin: 3,
     routeWaypointsPerTask: 1,
+    // His footsteps (M5): the loudest cue in the mix (sounds.md, priority 1).
+    // One step every 1.2 s at patrol speed and every 0.7 s in a chase; a
+    // search (investigate) walks at the patrol cadence. Book chapter 30.
+    stepSeconds: { patrol: 1.2, investigate: 1.2, chase: 0.7 },
+  },
+  // Difficulty (M5): the three levels the options panel offers (Settings.js,
+  // SETTINGS_SPEC.difficulty) and the numbers the design book gives each: the
+  // noise radius the player makes, the Manager's speed, and the clock rate are
+  // each multiplied by their entry here. Read them through
+  // difficultyMultipliers() below - nothing else reads this table.
+  difficulty: {
+    // The level used when the setting is missing or is not one of the three.
+    fallback: 'standard',
+    levels: {
+      // Assisted: quieter, slower, more time.
+      assisted: { noise: 0.75, managerSpeed: 0.85, clock: 0.8, hideNoiseBar: false },
+      standard: { noise: 1, managerSpeed: 1, clock: 1, hideNoiseBar: false },
+      // Overtime: louder, faster, less time, and no noise bar on the HUD.
+      overtime: { noise: 1.25, managerSpeed: 1.15, clock: 1.1, hideNoiseBar: true },
+    },
   },
   clock: {
     startMinutes: 20 * 60 + 14,
@@ -284,8 +304,10 @@ export const CONFIG = {
     // scale can never ask for a zero-sized buffer.
     minPixelRatio: 0.1,
     background: 0x05070a,
-    // FogExp2 over the whole building.
-    fog: { color: 0x05070a, density: 0.035 },
+    // FogExp2 over the whole building. density is the 8:14 pm value and
+    // maxDensity the 9:00 am value: the vfx layer ramps between them with the
+    // clock (src/vfx/fog.js, the book's 0.035 - 0.070).
+    fog: { color: 0x05070a, density: 0.035, maxDensity: 0.07 },
 
     // Shadows: one shadow-casting light (the torch), PCFSoft. The map size is
     // per preset (1024 on medium, 2048 on high); the torch's shadow camera
@@ -378,3 +400,23 @@ export const CONFIG = {
     },
   },
 };
+
+/**
+ * The multipliers for a difficulty setting, as a pure function: the one place
+ * the difficulty level becomes gameplay numbers.
+ *
+ *   noise        scales every noise radius the player makes
+ *   managerSpeed scales the Manager's patrol, investigate and chase speeds
+ *   clock        scales the clock's minutes per second
+ *   hideNoiseBar true when the HUD noise bar is hidden (Overtime)
+ *
+ * A setting that is missing or is not one of the three levels gives the
+ * fallback level's numbers, so a corrupt save can never change the game.
+ * @param {unknown} setting 'assisted' | 'standard' | 'overtime'
+ * @returns {{level: string, noise: number, managerSpeed: number, clock: number, hideNoiseBar: boolean}}
+ */
+export function difficultyMultipliers(setting) {
+  const { levels, fallback } = CONFIG.difficulty;
+  const key = typeof setting === 'string' && levels[setting] ? setting : fallback;
+  return { level: key, ...levels[key] };
+}

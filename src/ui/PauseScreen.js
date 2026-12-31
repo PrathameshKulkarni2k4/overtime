@@ -10,23 +10,34 @@
  * ending. Opening calls onPause, closing calls onResume; Game is what stops the
  * clock and the Manager, and what re-requests the pointer lock.
  */
-import { STRINGS, CONTROL_KEYS } from './strings.js';
+import { STRINGS, CONTROL_KEYS, fill } from './strings.js';
 import { OptionsPanel } from './OptionsPanel.js';
 import { settings as defaultSettings } from './Settings.js';
 
 /** The overlays that must be down before Esc may pause the night. */
 const BLOCKING_OVERLAYS = ['overlay', 'caught', 'ending'];
 
+/** The word for each preset name, from the string table. */
+const QUALITY_WORDS = {
+  low: STRINGS['options.quality.low'],
+  medium: STRINGS['options.quality.medium'],
+  high: STRINGS['options.quality.high'],
+};
+
 export class PauseScreen {
   /**
    * @param {{settings?: object, onPause?: Function, onResume?: Function,
-   *          onRestart?: Function}} [hooks]
+   *          onRestart?: Function, frameStats?: Function}} [hooks]
+   *        frameStats: returns Game's frameStats() reading for the pause card's
+   *        readout; absent or empty, the readout line stays hidden.
    */
-  constructor({ settings = defaultSettings, onPause, onResume, onRestart } = {}) {
+  constructor({ settings = defaultSettings, onPause, onResume, onRestart, frameStats } = {}) {
     this.settings = settings;
     this.onPause = onPause;
     this.onResume = onResume;
     this.onRestart = onRestart;
+    /** The readout's source: () => {frameMs, drawCalls, quality, ...} or null. */
+    this.frameStats = typeof frameStats === 'function' ? frameStats : null;
 
     /** True while the overlay is up. Game reads this through hud.paused. */
     this.visible = false;
@@ -37,6 +48,7 @@ export class PauseScreen {
     this.headingEl = document.getElementById('pause-heading');
     this.hintEl = document.getElementById('pause-hint');
     this.resumeEl = document.getElementById('pause-resume');
+    this.statsEl = document.getElementById('pause-stats');
     this.restartEl = document.getElementById('pause-restart');
     this.confirmEl = document.getElementById('pause-confirm');
     this.confirmTextEl = document.getElementById('pause-confirm-text');
@@ -51,6 +63,10 @@ export class PauseScreen {
     this.options = new OptionsPanel(this.settings);
     this.fillStaticText();
     this.bind();
+
+    if (this.statsEl && typeof this.statsEl.setAttribute === 'function') {
+      this.statsEl.setAttribute('aria-label', STRINGS['pause.stats.label']);
+    }
 
     this.keyHandler = (event) => this.onKeyDown(event);
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -81,6 +97,61 @@ export class PauseScreen {
         this.controlsEl.appendChild(row);
       }
     }
+  }
+
+  /**
+   * The frame-time readout as one line, from the numbers Game measured:
+   * the STRINGS['pause.stats'] line filled with frameMs, drawCalls and the
+   * preset name, and a word appended when the frame is over budget so
+   * the over-budget state is never carried by colour alone.
+   * Empty when there is no usable reading.
+   * @param {object|null} stats Game's frameStats() reading
+   * @returns {string}
+   */
+  formatFrameStats(stats) {
+    if (!stats || typeof stats !== 'object') return '';
+    const frameMs = Number(stats.frameMs);
+    const drawCalls = Number(stats.drawCalls);
+    if (!Number.isFinite(frameMs) || !Number.isFinite(drawCalls)) return '';
+    const preset = typeof stats.quality === 'string' ? stats.quality : '';
+    const quality = (QUALITY_WORDS[preset] ?? preset).toLowerCase();
+    const line = fill(STRINGS['pause.stats'], {
+      frameMs: Number(frameMs.toFixed(1)),
+      drawCalls: Math.round(drawCalls),
+      quality,
+    });
+    return stats.withinBudget === false ? `${line}${STRINGS['pause.stats.over']}` : line;
+  }
+
+  /**
+   * Read the frame-time callback and write the line into the pause card.
+   * With no callback, or a callback that returns nothing usable, the line is
+   * emptied and hidden - the card never shows a number nobody measured.
+   * @returns {string|null} the line shown, or null when it is hidden
+   */
+  renderFrameStats() {
+    if (!this.statsEl) return null;
+    let stats = null;
+    if (typeof this.frameStats === 'function') {
+      try {
+        stats = this.frameStats();
+      } catch {
+        stats = null; // a broken readout must never keep the pause screen shut
+      }
+    }
+    const line = this.formatFrameStats(stats);
+    if (!line) {
+      this.statsEl.textContent = '';
+      this.statsEl.classList.add('hidden');
+      if (this.statsEl.dataset) this.statsEl.dataset.overBudget = 'false';
+      return null;
+    }
+    this.statsEl.textContent = line;
+    this.statsEl.classList.remove('hidden');
+    if (this.statsEl.dataset) {
+      this.statsEl.dataset.overBudget = stats.withinBudget === false ? 'true' : 'false';
+    }
+    return line;
   }
 
   /** Wire the three buttons and the restart question. */
@@ -143,6 +214,7 @@ export class PauseScreen {
     if (this.visible) return false;
     this.visible = true;
     this.cancelRestart();
+    this.renderFrameStats();
     if (this.el) this.el.classList.remove('hidden');
     if (this.resumeEl && typeof this.resumeEl.focus === 'function') this.resumeEl.focus();
     if (typeof this.onPause === 'function') this.onPause();

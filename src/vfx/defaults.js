@@ -72,9 +72,13 @@ export const VFX_DEFAULTS = {
   },
 
   // 5. Fog thickening with the clock. Density is a function of clock progress.
+  //    baseDensity and maxDensity are the book's 0.035 - 0.070 ramp; the render
+  //    config carries the same two numbers (CONFIG.render.fog.density and
+  //    .maxDensity) and resolveVfxConfig() takes them from there, so the fog
+  //    the scene is created with and the fog the clock ramps are one value.
   fog: {
-    baseDensity: 0.03,
-    maxDensity: 0.11,
+    baseDensity: 0.035,
+    maxDensity: 0.07,
     strength: 1,
     seconds: 0.6,
   },
@@ -141,6 +145,19 @@ export function resolveVfxConfig(config) {
     } else {
       out[name] = over[name] === undefined ? value : over[name];
     }
+  }
+
+  // The fog ramp reads the render config: CONFIG.render.fog.density is the
+  // density the scene's FogExp2 is built with (8:14 pm) and
+  // CONFIG.render.fog.maxDensity the 9:00 am value. An explicit vfx.fog entry
+  // still wins, so the override table above keeps working.
+  const renderFog = config && config.render && config.render.fog;
+  if (renderFog && typeof renderFog === 'object') {
+    if (typeof renderFog.density === 'number') out.fog.baseDensity = renderFog.density;
+    if (typeof renderFog.maxDensity === 'number') out.fog.maxDensity = renderFog.maxDensity;
+    const overFog = over.fog && typeof over.fog === 'object' ? over.fog : {};
+    if (typeof overFog.baseDensity === 'number') out.fog.baseDensity = overFog.baseDensity;
+    if (typeof overFog.maxDensity === 'number') out.fog.maxDensity = overFog.maxDensity;
   }
   return out;
 }

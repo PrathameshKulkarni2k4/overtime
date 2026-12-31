@@ -13,6 +13,13 @@
  *   head bob          0 .. 100 percent
  *   HUD scale         80 .. 140 percent
  *   difficulty        assisted | standard | overtime
+ *   quality           low | medium | high, default medium (M5)
+ *
+ * The 'quality' key is the one the render pipeline reads: Game subscribes to
+ * this store and its applySetting('quality') switches the preset live, and
+ * resolveQualityName() in src/render/presets.js reads the same key at boot.
+ * The option lives here so the player can change it; the renderer owns what
+ * each preset does.
  *
  * Persistence: one JSON object under SETTINGS_STORAGE_KEY in localStorage.
  * Where there is no localStorage (node tests, a private window that refuses
@@ -114,6 +121,20 @@ export const SETTINGS_SPEC = {
       assisted: 'options.difficulty.assisted',
       standard: 'options.difficulty.standard',
       overtime: 'options.difficulty.overtime',
+    },
+  },
+  // M5: the render preset the player can change. The values are the preset
+  // names in src/render/presets.js (QUALITY_PRESETS) and must stay in step with
+  // them - a value the renderer does not know would fall back to the config.
+  quality: {
+    kind: 'select',
+    values: ['low', 'medium', 'high'],
+    default: 'medium',
+    labelKey: 'options.quality.label',
+    valueKeys: {
+      low: 'options.quality.low',
+      medium: 'options.quality.medium',
+      high: 'options.quality.high',
     },
   },
 };

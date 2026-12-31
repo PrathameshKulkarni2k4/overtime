@@ -89,6 +89,11 @@ export const STRINGS = {
   'pause.restart.question': 'Restart the night? Everything filed is lost.',
   'pause.restart.yes': 'Restart the night',
   'pause.restart.no': 'Stay paused',
+  // The frame-time readout: the average frame time, the draw calls and the
+  // preset in force - the numbers Game measures, never a guess from the UI.
+  'pause.stats': '{frameMs} ms · {drawCalls} draws · {quality}',
+  'pause.stats.over': ' · over budget',
+  'pause.stats.label': 'Frame time',
 
   // The pause screen's control map, one line per row
   'controls.look': 'Mouse — look',
@@ -114,6 +119,9 @@ export const STRINGS = {
   'options.difficulty.assisted': 'Assisted',
   'options.difficulty.standard': 'Standard',
   'options.difficulty.overtime': 'Overtime',
+  'options.quality.low': 'Low',
+  'options.quality.medium': 'Medium',
+  'options.quality.high': 'High',
   'options.mouseSensitivity.label': 'Mouse sensitivity',
   'options.invertY.label': 'Invert Y',
   'options.fov.label': 'Field of view',
@@ -123,6 +131,7 @@ export const STRINGS = {
   'options.hudScale.label': 'HUD scale',
   'options.holdToInteract.label': 'Hold to interact',
   'options.difficulty.label': 'Difficulty',
+  'options.quality.label': 'Graphics quality',
 
   // Subtitle line: sound cues, not dialogue. '[where] what happened'.
   'subtitle.label': 'Sound cue',

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG, difficultyMultipliers } from '../config.js';
 import { Loop } from './Loop.js';
 import { Input } from './Input.js';
 import { EventBus } from './EventBus.js';
@@ -16,7 +16,7 @@ import { NoiseField } from '../player/NoiseField.js';
 import { Interact } from '../player/Interact.js';
 import { Torch } from '../player/Torch.js';
 import { Hiding } from '../player/Hiding.js';
-import { Manager, escalatedRoute } from '../entities/Manager.js';
+import { Manager, escalatedRoute, advanceStepTimer } from '../entities/Manager.js';
 import { Lighting } from '../systems/Lighting.js';
 import { Clock } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
@@ -51,8 +51,15 @@ export class Game {
     this.scene.fog = createFog(CONFIG.render);
 
     this.noise = new NoiseField(CONFIG.noise.decayPerSecond);
+    // Difficulty (M5): one table, read once, applied to noise, the Manager's
+    // speed, the clock rate and the noise bar (applyDifficulty()). The setting
+    // lives in the options store, which exists a few lines below.
+    this.difficulty = difficultyMultipliers(CONFIG.difficulty.fallback);
+    // Every noise the interact system makes (the work pulses and the task
+    // object's own radius) carries the same multiplier as the player's.
+    this.scaledNoise = { emit: (radius, x, z) => this.noise.emit(radius * this.difficulty.noise, x, z) };
     this.props = new Props(this.scene);
-    this.interact = new Interact(this.scene, [], this.noise);
+    this.interact = new Interact(this.scene, [], this.scaledNoise);
     this.manager = new Manager(this.scene, [new THREE.Vector3()], FLOORS[CONFIG.building.firstFloor].map);
     this.lighting = new Lighting(this.scene);
     this.clock = new Clock();
@@ -66,8 +73,13 @@ export class Game {
       this.input.requestLock(this.canvas);
     };
     this.sound = createSound({ onSubtitle: (line) => this.hud.subtitle(line) });
+    this.hud.frameStats = () => this.frameStats();
     this.settings = this.hud.settings;
     this.settings.subscribe((key, value) => this.applySetting(key, value));
+    // The Manager's footstep cadence: counts down while he walks, restarts at
+    // CONFIG.manager.stepSeconds for his state.
+    this.managerStepTimer = 0;
+    this.applyDifficulty();
     this.email = new EmailPanel();
     this.events = new EventBus();
     this.input = new Input();
@@ -339,7 +351,11 @@ export class Game {
     if (entry.task) {
       const at = this.world.center(entry.task);
       const task = CONFIG.floorTask;
-      const taskId = TASK_ORDER[this.floorNumber - 2] || task.id;
+      // TASK_ORDER is printer (floor 1), file (2), stamp (3), server (4),
+      // signature (5): the object on floor N is the Nth task, so the id is
+      // TASK_ORDER[N - 1]. It was [N - 2], which labelled floor 2's cabinet
+      // 'printer' and left the file task unworkable.
+      const taskId = TASK_ORDER[this.floorNumber - 1] || task.id;
       items.push({
         id: taskId,
         x: at.x,
@@ -472,6 +488,40 @@ export class Game {
   }
 
   /**
+   * His footsteps (M5): the loudest cue in the mix (sounds.md, priority 1).
+   * One step every CONFIG.manager.stepSeconds[state] - 1.2 s on patrol, 0.7 s
+   * in a chase - and only while he is actually walking.
+   * @param {number} dt seconds
+   * @returns {boolean} true on the frame a step is played
+   */
+  updateManagerFootsteps(dt) {
+    const next = advanceStepTimer(this.managerStepTimer, dt, this.manager);
+    this.managerStepTimer = next.timer;
+    if (!next.stepped) return false;
+    this.sound.play('footstep_manager', { position: this.manager.position });
+    return true;
+  }
+
+  /**
+   * The difficulty setting in force: read the level, keep its multipliers and
+   * apply them where the game uses them - the Manager's speed, the clock's
+   * minutes per second, and the noise bar (hidden on Overtime; the bar is
+   * #noise-bar inside its #noise track, so the track is what gets hidden).
+   * Noise radii are multiplied at the moment they are emitted (update() and
+   * scaledNoise).
+   * @returns {object} the multipliers now in force
+   */
+  applyDifficulty() {
+    const d = difficultyMultipliers(this.settings.get('difficulty'));
+    this.difficulty = d;
+    if (this.manager) this.manager.speedScale = d.managerSpeed;
+    if (this.clock) this.clock.minutesPerSecond = CONFIG.clock.minutesPerSecond * d.clock;
+    const track = this.hud && this.hud.noiseEl && this.hud.noiseEl.parentElement;
+    if (track && track.style) track.style.display = d.hideNoiseBar ? 'none' : '';
+    return d;
+  }
+
+  /**
    * Press the lift call button on the player's floor.
    * @returns {object} what the lift answered: accepted, refused or a bare click
    */
@@ -528,7 +578,7 @@ export class Game {
     }
 
     if (this.player.noiseRadius > 0) {
-      this.noise.emit(this.player.noiseRadius, this.player.position.x, this.player.position.z);
+      this.noise.emit(this.player.noiseRadius * this.difficulty.noise, this.player.position.x, this.player.position.z);
     }
     this.noise.decay(dt);
 
@@ -561,6 +611,7 @@ export class Game {
       this.lastManagerState = this.manager.state;
     }
     if (caught) this.caught();
+    this.updateManagerFootsteps(dt);
 
     if (this.liftFlash > 0) {
       this.liftFlash -= dt;
@@ -580,7 +631,7 @@ export class Game {
       clock: this.clock,
       state: this.manager.state,
       noise: this.noise.level,
-      maxNoise: CONFIG.noise.sprint,
+      maxNoise: CONFIG.noise.sprint * this.difficulty.noise,
       objective: this.objectiveText,
       keycard: this.keycardLevel,
     });
@@ -663,6 +714,7 @@ export class Game {
     // Settings.js has no quality key yet; if one is added, it switches the
     // preset here with no other change.
     if (key === 'quality' && this.post) this.applyQuality(value);
+    if (key === 'difficulty') this.applyDifficulty();
   }
 
   endNight() {

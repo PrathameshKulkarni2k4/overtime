@@ -19,6 +19,12 @@ import {
   coerceSetting,
   formatSettingValue,
 } from '../src/ui/Settings.js';
+import { CONFIG } from '../src/config.js';
+import { resolveQualityName } from '../src/render/presets.js';
+
+// The render pipeline's numbers, read-only here: this file only checks that the
+// 'quality' option reaches it, never what a preset does (tests/render.test.js).
+const RENDER = CONFIG.render;
 
 const root = (p) => fileURLToPath(new URL(p, import.meta.url));
 const html = readFileSync(root('../index.html'), 'utf8');
@@ -135,7 +141,7 @@ function makeStorage(seed = {}) {
 }
 
 describe('settings: the option table from the design book', () => {
-  it('has the nine options the brief names, in the order the panel lists them', () => {
+  it('has the ten options the brief names, in the order the panel lists them', () => {
     expect(SETTING_KEYS).toEqual([
       'mouseSensitivity',
       'invertY',
@@ -146,6 +152,7 @@ describe('settings: the option table from the design book', () => {
       'hudScale',
       'holdToInteract',
       'difficulty',
+      'quality',
     ]);
   });
 
@@ -169,6 +176,10 @@ describe('settings: the option table from the design book', () => {
     expect(s.difficulty.kind).toBe('select');
     expect(s.difficulty.values).toEqual(['assisted', 'standard', 'overtime']);
     expect(s.difficulty.default).toBe('standard');
+    // M5: the render preset the player can change
+    expect(s.quality.kind).toBe('select');
+    expect(s.quality.values).toEqual(['low', 'medium', 'high']);
+    expect(s.quality.default).toBe('medium');
   });
 
   it('gives every option a default inside its own range or list', () => {
@@ -248,6 +259,11 @@ describe('settings: coercion keeps a bad value out of the game', () => {
     expect(coerceSetting('difficulty', 'nightmare')).toBe('standard');
     expect(coerceSetting('holdToInteract', 'toggle')).toBe('toggle');
     expect(coerceSetting('holdToInteract', 'sometimes')).toBe('hold');
+    // quality: a preset the renderer does not know falls back to the default
+    expect(coerceSetting('quality', 'low')).toBe('low');
+    expect(coerceSetting('quality', 'HIGH')).toBe('medium');
+    expect(coerceSetting('quality', 'ultra')).toBe('medium');
+    expect(coerceSetting('quality', undefined)).toBe('medium');
   });
 
   it('returns undefined for a key that is not an option', () => {
@@ -352,6 +368,9 @@ describe('settings: the store', () => {
     expect(formatSettingValue('holdToInteract', 'hold')).toBe('Hold');
     expect(formatSettingValue('holdToInteract', 'toggle')).toBe('Toggle');
     expect(formatSettingValue('difficulty', 'overtime')).toBe('Overtime');
+    expect(formatSettingValue('quality', 'low')).toBe('Low');
+    expect(formatSettingValue('quality', 'medium')).toBe('Medium');
+    expect(formatSettingValue('quality', 'high')).toBe('High');
   });
 });
 
@@ -648,6 +667,36 @@ describe('Hud: the pause screen and the subtitle line', () => {
     expect(hud.settings.get('fov')).toBe(72);
     expect(hud.settings.get('holdToInteract')).toBe('hold');
     expect(hud.settings.get('difficulty')).toBe('standard');
+    expect(hud.settings.get('quality')).toBe('medium');
+  });
+
+  it('shows the frame-time readout Game supplies through hud.frameStats', () => {
+    const hud = new Hud();
+    startNight();
+    // nothing wired yet: the line stays down
+    hud.showPause();
+    expect(dom.byId('pause-stats').classList.contains('hidden')).toBe(true);
+    hud.hidePause();
+
+    // Game does exactly this: hud.frameStats = () => game.frameStats()
+    hud.frameStats = () => ({
+      frameMs: 12.4,
+      fps: 81,
+      budgetMs: 16.6,
+      drawCalls: 42,
+      drawCallBudget: 120,
+      withinBudget: true,
+      quality: 'medium',
+    });
+    hud.showPause();
+    expect(dom.byId('pause-stats').textContent).toBe('12.4 ms · 42 draws · medium');
+    expect(dom.byId('pause-stats').classList.contains('hidden')).toBe(false);
+
+    // a callback that returns nothing takes the line down again
+    hud.hidePause();
+    hud.frameStats = () => null;
+    hud.showPause();
+    expect(dom.byId('pause-stats').classList.contains('hidden')).toBe(true);
   });
 });
 
@@ -781,3 +830,214 @@ describe('PauseScreen: the reset button and the store', () => {
   });
 });
 
+describe('quality: the render preset as an option (M5)', () => {
+  let dom;
+  let OptionsPanel;
+  let settings;
+
+  beforeEach(async () => {
+    dom = makeDom();
+    globalThis.document = dom.document;
+    globalThis.window = dom.window;
+    ({ OptionsPanel } = await import('../src/ui/OptionsPanel.js'));
+    ({ settings } = await import('../src/ui/Settings.js'));
+    settings.reset();
+  });
+
+  afterEach(() => {
+    settings.reset();
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  it('is a select in the panel, one word per preset, from the string table', () => {
+    const panel = new OptionsPanel(settings);
+    expect(dom.byId('label-quality').textContent).toBe('Graphics quality');
+    const select = dom.byId('opt-quality');
+    expect(select.children.map((o) => o.value)).toEqual(['low', 'medium', 'high']);
+    expect(select.children.map((o) => o.textContent)).toEqual(['Low', 'Medium', 'High']);
+    expect(select.value).toBe('medium');
+    expect(dom.byId('value-quality').textContent).toBe('Medium');
+    panel.dispose();
+  });
+
+  it('writes a chosen preset into the store, and coerces a preset the renderer does not know', () => {
+    const panel = new OptionsPanel(settings);
+    const select = dom.byId('opt-quality');
+    select.value = 'low';
+    select.fire('change');
+    expect(settings.get('quality')).toBe('low');
+    expect(dom.byId('value-quality').textContent).toBe('Low');
+
+    select.value = 'ultra';
+    select.fire('change');
+    expect(settings.get('quality')).toBe('medium');
+    expect(select.value).toBe('medium');
+    panel.dispose();
+  });
+
+  it('applies live: the store tells the subscriber Game registers', () => {
+    const panel = new OptionsPanel(settings);
+    const applied = [];
+    // Game does exactly this: settings.subscribe((key, value) => this.applySetting(key, value))
+    const off = settings.subscribe((key, value) => {
+      if (key === 'quality') applied.push(value);
+    });
+    const select = dom.byId('opt-quality');
+    select.value = 'high';
+    select.fire('change');
+    select.value = 'low';
+    select.fire('change');
+    expect(applied).toEqual(['high', 'low']);
+    off();
+    panel.dispose();
+  });
+
+  it('is the value the render pipeline resolves: resolveQualityName() follows the option', () => {
+    expect(resolveQualityName(settings, RENDER)).toBe('medium'); // the default
+    settings.set('quality', 'low');
+    expect(resolveQualityName(settings, RENDER)).toBe('low');
+    settings.set('quality', 'high');
+    expect(resolveQualityName(settings, RENDER)).toBe('high');
+  });
+
+  it('persists under the one settings key and comes back in a new store', () => {
+    const storage = makeStorage();
+    const first = createSettings({ storage });
+    first.set('quality', 'high');
+    expect(JSON.parse(storage.data[SETTINGS_STORAGE_KEY]).quality).toBe('high');
+    expect(createSettings({ storage }).get('quality')).toBe('high');
+  });
+
+  it('reset() puts the preset back to medium', () => {
+    settings.set('quality', 'low');
+    settings.reset();
+    expect(settings.get('quality')).toBe('medium');
+    expect(dom.byId('value-quality').textContent).toBe('Medium');
+  });
+
+  it('the markup carries the select, its label and its readout', () => {
+    expect(html).toMatch(/<select[^>]*id="opt-quality"[^>]*>/);
+    expect(html).toContain('id="label-quality"');
+    expect(html).toContain('id="value-quality"');
+    expect(html).toContain('data-setting="quality"');
+  });
+});
+
+describe('the frame-time readout in the pause card (M5)', () => {
+  let dom;
+  let PauseScreen;
+  let settings;
+
+  /** What Game.frameStats() returns: one measured reading. */
+  const READING = {
+    frameMs: 12.4,
+    fps: 81,
+    budgetMs: 16.6,
+    drawCalls: 42,
+    drawCallBudget: 120,
+    withinBudget: true,
+    quality: 'medium',
+  };
+
+  beforeEach(async () => {
+    dom = makeDom();
+    globalThis.document = dom.document;
+    globalThis.window = dom.window;
+    ({ PauseScreen } = await import('../src/ui/PauseScreen.js'));
+    ({ settings } = await import('../src/ui/Settings.js'));
+    settings.reset();
+  });
+
+  afterEach(() => {
+    settings.reset();
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+
+  it('shows the numbers Game measured: "12.4 ms · 42 draws · medium"', () => {
+    const screen = new PauseScreen({ settings, frameStats: () => ({ ...READING }) });
+    screen.show();
+    const el = dom.byId('pause-stats');
+    expect(el.textContent).toBe('12.4 ms · 42 draws · medium');
+    expect(el.classList.contains('hidden')).toBe(false);
+    expect(el.dataset.overBudget).toBe('false');
+    screen.hide();
+  });
+
+  it('names the over-budget state in words as well as colour', () => {
+    const screen = new PauseScreen({
+      settings,
+      frameStats: () => ({ ...READING, frameMs: 24.8, withinBudget: false }),
+    });
+    screen.show();
+    const el = dom.byId('pause-stats');
+    expect(el.textContent).toBe('24.8 ms · 42 draws · medium · over budget');
+    expect(el.dataset.overBudget).toBe('true');
+    screen.hide();
+  });
+
+  it('stays hidden when no callback is wired', () => {
+    const screen = new PauseScreen({ settings });
+    screen.show();
+    const el = dom.byId('pause-stats');
+    expect(el.classList.contains('hidden')).toBe(true);
+    expect(el.textContent).toBe('');
+    screen.hide();
+  });
+
+  it('stays hidden when the callback returns nothing, and a broken one cannot stop the pause', () => {
+    const empty = new PauseScreen({ settings, frameStats: () => null });
+    empty.show();
+    expect(dom.byId('pause-stats').classList.contains('hidden')).toBe(true);
+    expect(empty.visible).toBe(true);
+    empty.hide();
+
+    const broken = new PauseScreen({
+      settings,
+      frameStats: () => {
+        throw new Error('no frame timer');
+      },
+    });
+    expect(() => broken.show()).not.toThrow();
+    expect(dom.byId('pause-stats').classList.contains('hidden')).toBe(true);
+    expect(broken.visible).toBe(true);
+    broken.hide();
+
+    // a reading missing its numbers is no reading either
+    const partial = new PauseScreen({ settings, frameStats: () => ({ quality: 'low' }) });
+    partial.show();
+    expect(dom.byId('pause-stats').classList.contains('hidden')).toBe(true);
+    partial.hide();
+  });
+
+  it('shows the preset the game reports, not the option: the adaptive rule can drop it', () => {
+    settings.set('quality', 'high');
+    const screen = new PauseScreen({
+      settings,
+      frameStats: () => ({ ...READING, quality: 'low' }),
+    });
+    screen.show();
+    expect(dom.byId('pause-stats').textContent).toBe('12.4 ms · 42 draws · low');
+    screen.hide();
+  });
+
+  it('reads the callback again every time the pause screen opens', () => {
+    let reading = { ...READING };
+    const screen = new PauseScreen({ settings, frameStats: () => reading });
+    screen.show();
+    expect(dom.byId('pause-stats').textContent).toBe('12.4 ms · 42 draws · medium');
+    screen.hide();
+
+    reading = { ...READING, frameMs: 9.6, drawCalls: 31, quality: 'high' };
+    screen.show();
+    expect(dom.byId('pause-stats').textContent).toBe('9.6 ms · 31 draws · high');
+    screen.hide();
+  });
+
+  it('the markup carries the readout line, hidden until there is a reading', () => {
+    expect(html).toMatch(/<p[^>]*id="pause-stats"[^>]*>/);
+    expect(html).toMatch(/class="pause-stats hidden"[^>]*id="pause-stats"/);
+    expect(css).toMatch(/#pause \.pause-stats\.hidden \{ display: none; \}/);
+  });
+});

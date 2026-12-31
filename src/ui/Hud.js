@@ -64,6 +64,13 @@ export class Hud {
     this.onPause = null;
     /** Set by Game: called when the pause screen closes. Re-request the pointer lock here. */
     this.onResume = null;
+    /**
+     * Set by Game to show the frame-time readout in the pause card, e.g.
+     * `hud.frameStats = () => game.frameStats()`. It returns
+     * {frameMs, fps, budgetMs, drawCalls, drawCallBudget, withinBudget, quality}.
+     * Left null (or returning nothing) the readout line stays hidden.
+     */
+    this.frameStats = null;
 
     // The pause screen (Esc): resume, the control map, the options, restart night.
     this.pause = new PauseScreen({
@@ -75,6 +82,7 @@ export class Hud {
         if (typeof this.onResume === 'function') this.onResume();
       },
       onRestart: () => this.newNight(),
+      frameStats: () => (typeof this.frameStats === 'function' ? this.frameStats() : null),
     });
 
     // With subtitles off, a cue already on screen comes down straight away.

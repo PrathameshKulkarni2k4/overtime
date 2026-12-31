@@ -369,10 +369,10 @@ describe('the fog function', () => {
   it('update writes the density into scene.fog', async () => {
     const { scene, effects } = await makeEffects();
     effects.update(1 / 60, { clockProgress: 0 });
-    expect(scene.fog.density).toBeCloseTo(0.03, 10);
+    expect(scene.fog.density).toBeCloseTo(0.035, 10);
     effects.update(1 / 60, { clockProgress: 1 });
-    expect(scene.fog.density).toBeCloseTo(0.11, 10);
-    expect(effects.state.fog).toBeCloseTo(0.11, 10);
+    expect(scene.fog.density).toBeCloseTo(0.07, 10);
+    expect(effects.state.fog).toBeCloseTo(0.07, 10);
     effects.dispose();
   });
 });

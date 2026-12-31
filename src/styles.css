@@ -47,6 +47,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; col
 #pause input[type='checkbox'].option-input { width: 16px; height: 16px; justify-self: start; accent-color: #e0a33c; }
 #pause select.option-input { width: 100%; padding: 4px 6px; font: inherit; font-size: 12px; color: #d8dee9; background: #0b1118; border: 1px solid #24303c; border-radius: 0; }
 #pause .options-note { margin: 12px 0 10px; font-size: 11px; color: #8b98a5; }
+/* The frame-time readout in the pause card: one line of the numbers Game
+   measures (frame time, draw calls, the preset in force), hidden until
+   hud.frameStats returns a reading. Over budget it turns amber AND says so in
+   words, so the state is never carried by colour alone.
+   Contrast on the card background #080c12: #9aa5b1 is 7.8:1, #e0a33c is 8.8:1. */
+#pause .pause-stats { margin: 10px 0 0; font-size: 11px; letter-spacing: 0.08em; color: #9aa5b1; font-variant-numeric: tabular-nums; }
+#pause .pause-stats.hidden { display: none; }
+#pause .pause-stats[data-over-budget='true'] { color: #e0a33c; }
 #pause .pause-secondary { padding: 8px 14px; font: inherit; font-size: 12px; letter-spacing: 0.06em; color: #d8dee9; background: transparent; border: 1px solid #24303c; border-radius: 0; cursor: pointer; }
 #pause .pause-secondary:hover { border-color: #4a5a6a; }
 #pause .pause-foot { margin-top: 20px; padding-top: 14px; border-top: 1px solid #16202a; }
