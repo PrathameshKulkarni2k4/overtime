@@ -21,11 +21,46 @@ export const CAUGHT_LINE_COUNT = 4;
 /** The two endings: 'filed' (Ending A) and 'left' (Ending B). */
 export const ENDING_KEYS = ['filed', 'left'];
 
+/** The pause screen's control map, in the order it is listed. */
+export const CONTROL_KEYS = [
+  'controls.look',
+  'controls.move',
+  'controls.run',
+  'controls.crouch',
+  'controls.interact',
+  'controls.torch',
+  'controls.email',
+  'controls.pause',
+];
+
+/**
+ * The sound cues the subtitle line can caption, in the order they are listed.
+ * A cue is '[where] what happened' - never dialogue, never a full sentence.
+ */
+export const CUE_KEYS = ['cue.lift.ding', 'cue.footsteps.slow', 'cue.printer.start', 'cue.phone.ring'];
+
+/** The direction tags a subtitle cue may open with. */
+export const SUBTITLE_DIRECTIONS = [
+  'behind you',
+  'left',
+  'right',
+  'near',
+  'far',
+  'above',
+  'below',
+];
+
+/** How long one subtitle cue stays on screen, in seconds. */
+export const SUBTITLE_SECONDS = 2;
+
+/** The longest a subtitle cue may be, in characters. */
+export const SUBTITLE_MAX_LENGTH = 60;
+
 export const STRINGS = {
   // Title / start overlay
   'title.heading': 'OVERTIME',
   'title.hint': 'Click to look around',
-  'title.keys': 'WASD move · Shift run · C crouch · E interact · Tab email · Esc release',
+  'title.keys': 'WASD move · Shift run · C crouch · E interact · Tab email · Esc pause',
 
   // HUD
   'hud.objective': 'Objective: {text}',
@@ -44,6 +79,57 @@ export const STRINGS = {
   'objective.signature': 'Sign the report in the corner office',
   'objective.filed': 'Take the page to a terminal',
   'objective.done': 'Task filed - wait for the next email',
+
+  // Pause screen (Esc)
+  'pause.heading': 'Paused',
+  'pause.resume': 'Resume',
+  'pause.hint': 'Esc — resume',
+  'pause.controls.heading': 'Controls',
+  'pause.restart': 'Restart night',
+  'pause.restart.question': 'Restart the night? Everything filed is lost.',
+  'pause.restart.yes': 'Restart the night',
+  'pause.restart.no': 'Stay paused',
+
+  // The pause screen's control map, one line per row
+  'controls.look': 'Mouse — look',
+  'controls.move': 'W A S D — move',
+  'controls.run': 'Shift — run (loud)',
+  'controls.crouch': 'C — crouch (quiet)',
+  'controls.interact': 'E — interact, hold to work',
+  'controls.torch': 'F — torch',
+  'controls.email': 'Tab — objective and email log',
+  'controls.pause': 'Esc — pause',
+
+  // Options panel, inside the pause screen. Every option is a setting.
+  'options.heading': 'Options',
+  'options.reset': 'Reset to defaults',
+  'options.note': 'Options are saved on this device.',
+  'options.value.plain': '{value}',
+  'options.value.percent': '{value}%',
+  'options.value.degrees': '{value}°',
+  'options.on': 'On',
+  'options.off': 'Off',
+  'options.hold': 'Hold',
+  'options.toggle': 'Toggle',
+  'options.difficulty.assisted': 'Assisted',
+  'options.difficulty.standard': 'Standard',
+  'options.difficulty.overtime': 'Overtime',
+  'options.mouseSensitivity.label': 'Mouse sensitivity',
+  'options.invertY.label': 'Invert Y',
+  'options.fov.label': 'Field of view',
+  'options.headBob.label': 'Head bob',
+  'options.reduceFlicker.label': 'Reduce flicker',
+  'options.subtitles.label': 'Subtitles',
+  'options.hudScale.label': 'HUD scale',
+  'options.holdToInteract.label': 'Hold to interact',
+  'options.difficulty.label': 'Difficulty',
+
+  // Subtitle line: sound cues, not dialogue. '[where] what happened'.
+  'subtitle.label': 'Sound cue',
+  'cue.lift.ding': '[behind you] a lift dings',
+  'cue.footsteps.slow': '[left] footsteps, slow',
+  'cue.printer.start': '[far] a printer starts',
+  'cue.phone.ring': '[far] a phone rings',
 
   // Email panel labels
   'email.label.from': 'From',

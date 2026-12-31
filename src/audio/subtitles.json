@@ -1,0 +1,15 @@
+{
+  "footstep_manager": "footsteps, heavy",
+  "caught_sting": "caught",
+  "footstep_carpet": "footsteps, slow",
+  "keyboard": "keyboard clatter",
+  "printer": "a printer starts",
+  "stamp": "a stamp comes down",
+  "phone_ring": "a phone rings",
+  "server_beep": "a server beeps",
+  "lift_ding": "the lift dings",
+  "email_chime": "a new email",
+  "hum": "fluorescent hum",
+  "lamp_buzz": "a lamp buzzes",
+  "ambient_bed": "the building hums"
+}

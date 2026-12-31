@@ -1,4 +1,13 @@
-import { STRINGS, TASK_KEYS, ENDING_KEYS, CAUGHT_LINE_COUNT, fill } from './strings.js';
+import {
+  STRINGS,
+  TASK_KEYS,
+  ENDING_KEYS,
+  CAUGHT_LINE_COUNT,
+  SUBTITLE_SECONDS,
+  fill,
+} from './strings.js';
+import { settings as defaultSettings } from './Settings.js';
+import { PauseScreen } from './PauseScreen.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
 const BUILD_TIME = typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : 'dev';
@@ -39,8 +48,41 @@ export class Hud {
     this.endingTimeEl = document.getElementById('ending-time');
     this.restartEl = document.getElementById('ending-restart');
 
+    // The subtitle line
+    this.subtitleEl = document.getElementById('subtitle');
+    this.subtitleTimer = null;
+    if (this.subtitleEl && typeof this.subtitleEl.setAttribute === 'function') {
+      this.subtitleEl.setAttribute('aria-label', STRINGS['subtitle.label']);
+    }
+
+    /** The accessibility options; Game reads them with settings.get('fov') etc. */
+    this.settings = defaultSettings;
+
     /** Set by Game to start a new night; the default reloads the page. */
     this.onNewNight = null;
+    /** Set by Game: called when the pause screen opens. Stop the clock and the Manager here. */
+    this.onPause = null;
+    /** Set by Game: called when the pause screen closes. Re-request the pointer lock here. */
+    this.onResume = null;
+
+    // The pause screen (Esc): resume, the control map, the options, restart night.
+    this.pause = new PauseScreen({
+      settings: this.settings,
+      onPause: () => {
+        if (typeof this.onPause === 'function') this.onPause();
+      },
+      onResume: () => {
+        if (typeof this.onResume === 'function') this.onResume();
+      },
+      onRestart: () => this.newNight(),
+    });
+
+    // With subtitles off, a cue already on screen comes down straight away.
+    if (typeof this.settings.subscribe === 'function') {
+      this.settings.subscribe((key, value) => {
+        if (key === 'subtitles' && !value) this.hideSubtitle();
+      });
+    }
 
     this.keycardLevel = null;
 
@@ -71,6 +113,60 @@ export class Hud {
         this.newNight();
       });
     }
+  }
+
+  /**
+   * Show a sound cue on the subtitle line for SUBTITLE_SECONDS (2 s).
+   *
+   * The text is a cue, not dialogue: a bracketed direction, then what happened.
+   * Either a string table key (see CUE_KEYS in strings.js) or the finished line
+   * is accepted. A new cue replaces the one on screen and restarts the 2 s.
+   *
+   * @param {string} text a cue key from strings.js, or the cue itself
+   * @returns {boolean} true when the cue went on screen; false when subtitles
+   *          are switched off or the cue is empty
+   */
+  subtitle(text) {
+    const cue = STRINGS[text] !== undefined ? STRINGS[text] : text;
+    if (!cue || typeof cue !== 'string' || cue.trim() === '') return false;
+    if (!this.settings.get('subtitles')) {
+      this.hideSubtitle();
+      return false;
+    }
+    if (!this.subtitleEl) return false;
+
+    this.subtitleEl.textContent = cue;
+    this.subtitleEl.classList.remove('hidden');
+    clearTimeout(this.subtitleTimer);
+    this.subtitleTimer = setTimeout(() => this.hideSubtitle(), SUBTITLE_SECONDS * 1000);
+    return true;
+  }
+
+  /** Take the subtitle line down and drop its timer. */
+  hideSubtitle() {
+    clearTimeout(this.subtitleTimer);
+    this.subtitleTimer = null;
+    if (this.subtitleEl) this.subtitleEl.classList.add('hidden');
+  }
+
+  /**
+   * Open the pause screen: resume, the control map, the options, restart night.
+   * Calls onPause, where Game stops the clock and the Manager.
+   */
+  showPause() {
+    if (this.pause) this.pause.show();
+    return this.paused;
+  }
+
+  /** Close the pause screen. Calls onResume, where Game re-requests the pointer lock. */
+  hidePause() {
+    if (this.pause) this.pause.hide();
+    return this.paused;
+  }
+
+  /** True while the pause screen is up. Game must not advance the night then. */
+  get paused() {
+    return Boolean(this.pause && this.pause.visible);
   }
 
   /**

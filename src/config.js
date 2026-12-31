@@ -23,6 +23,19 @@ export const CONFIG = {
     catchDistance: 1.1,
     alertDistance: 6,
     caughtGrace: 6,
+    // Sight: a cone in front of him. 10 m with the dark, 13 m (30% further)
+    // when the player's torch is on and he is facing them. 60 degrees is the
+    // book's cone (DESIGN.md 7, Senses); the M3 brief fixes only the ranges.
+    sightRange: 10,
+    torchSightRange: 13,
+    sightFovDegrees: 60,
+    // He walks to a hiding spot a noise gave away, then looks inside this long.
+    lookInsideSeconds: 3,
+    // Escalation: every filed task takes one waypoint off every floor's route,
+    // 8 at the start and 3 once five tasks are filed.
+    routeWaypointsStart: 8,
+    routeWaypointsMin: 3,
+    routeWaypointsPerTask: 1,
   },
   clock: {
     startMinutes: 20 * 60 + 14,
@@ -127,12 +140,58 @@ export const CONFIG = {
     depth: 0.5,
     color: 0x4a5058,
   },
-  // A hiding spot: a low desk you can get under.
-  hideSpot: {
-    width: 1.2,
-    height: 0.7,
-    depth: 0.6,
-    color: 0x30363d,
+  // Hiding (M3): two kinds of spot, the desk you get under and the server rack
+  // you get inside. E within reach enters; E again leaves. The layout metas
+  // carry a cell and no kind, so World alternates desk and rack down the list.
+  hiding: {
+    key: 'KeyE',
+    reach: 2.2,
+    // A noise this close to the spot gives it away and the Manager checks it.
+    revealRadius: 2,
+    // The camera height while hidden, in metres above the floor.
+    cameraHeight: 0.65,
+    kinds: ['desk', 'rack'],
+    desk: { width: 1.2, height: 0.7, depth: 0.6, color: 0x30363d },
+    rack: { width: 0.7, height: 1.8, depth: 0.8, color: 0x1c2228 },
+  },
+  // The torch (M3): a spotlight on the camera, a 30 degree cone either side of
+  // the look direction (THREE's SpotLight angle is the half-angle, so the cone
+  // is 60 degrees across), 8 m reach.
+  // It burns 1 percent of battery a second, so a 100 percent cell lasts 100 s
+  // - the M3 brief says both '1 percent a second' and '(90 s)'; the rate is the
+  // number kept (see the report). F toggles it, R swaps in a spare, and the
+  // swap is a 4 m noise event. With the torch on the Manager's sight range is
+  // CONFIG.manager.torchSightRange while he faces the player.
+  torch: {
+    key: 'KeyF',
+    swapKey: 'KeyR',
+    color: 0xfff2cc,
+    intensity: 30,
+    range: 8,
+    angleDegrees: 30,
+    penumbra: 0.35,
+    decay: 1.2,
+    batteryPercent: 100,
+    drainPerSecond: 1,
+    spareBatteries: 2,
+    swapNoiseRadius: 4,
+  },
+  // The lamps dim as the clock runs: the book's table, in minutes past midnight
+  // (8:14 pm is 20*60+14). Between two rows the level is interpolated.
+  lighting: {
+    dimTable: [
+      { minutes: 20 * 60 + 14, level: 1.0 },
+      { minutes: 22 * 60 + 30, level: 0.8 },
+      { minutes: 24 * 60, level: 0.6 },
+      { minutes: 24 * 60 + 2 * 60, level: 0.45 },
+      { minutes: 24 * 60 + 4 * 60, level: 0.3 },
+      { minutes: 24 * 60 + 9 * 60, level: 0.3 },
+    ],
+    flickerBase: 0.85,
+    flickerDepth: 0.15,
+    flickerRate: 7,
+    hemiBase: 0.6,
+    ambientBase: 0.5,
   },
   // The M1 task: the printer. One task per floor, in order.
   task: {

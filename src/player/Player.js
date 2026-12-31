@@ -10,6 +10,8 @@ export class Player {
     this.pitch = 0;
     this.crouching = false;
     this.noiseRadius = 0;
+    // True while the player is inside a hiding spot: no movement, no noise.
+    this.hidden = false;
     this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
     this.camera.rotation.order = 'YXZ';
     this.syncCamera();
@@ -27,6 +29,13 @@ export class Player {
     const { forward, strafe } = input.moveAxis;
     this.crouching = input.crouching;
     const moving = forward !== 0 || strafe !== 0;
+
+    // Hidden is the one place you cannot walk out of: E leaves the spot.
+    if (this.hidden) {
+      this.noiseRadius = 0;
+      this.syncCamera();
+      return;
+    }
 
     let speed = CONFIG.player.walkSpeed;
     if (this.crouching) speed = CONFIG.player.crouchSpeed;
@@ -48,10 +57,30 @@ export class Player {
   }
 
   syncCamera() {
-    const eye = this.crouching ? CONFIG.player.crouchEyeHeight : CONFIG.player.eyeHeight;
+    const eye = this.hidden
+      ? CONFIG.hiding.cameraHeight
+      : this.crouching
+        ? CONFIG.player.crouchEyeHeight
+        : CONFIG.player.eyeHeight;
     this.camera.position.set(this.position.x, eye, this.position.z);
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
+  }
+
+  /**
+   * Get into a hiding spot: the camera drops to the spot's height and the
+   * player stops where they are.
+   */
+  hide() {
+    this.hidden = true;
+    this.noiseRadius = 0;
+    this.syncCamera();
+  }
+
+  /** Come out of the hiding spot. */
+  unhide() {
+    this.hidden = false;
+    this.syncCamera();
   }
 
   /**
@@ -68,6 +97,7 @@ export class Player {
     this.pitch = 0;
     this.noiseRadius = 0;
     this.crouching = false;
+    this.hidden = false;
     this.syncCamera();
   }
 
@@ -75,6 +105,7 @@ export class Player {
     this.position.set(this.spawn.x, 0, this.spawn.z);
     this.yaw = Math.PI;
     this.pitch = 0;
+    this.hidden = false;
     this.syncCamera();
   }
 }

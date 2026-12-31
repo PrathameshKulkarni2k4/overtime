@@ -14,7 +14,9 @@ import {
 import { Player } from '../player/Player.js';
 import { NoiseField } from '../player/NoiseField.js';
 import { Interact } from '../player/Interact.js';
-import { Manager } from '../entities/Manager.js';
+import { Torch } from '../player/Torch.js';
+import { Hiding } from '../player/Hiding.js';
+import { Manager, escalatedRoute } from '../entities/Manager.js';
 import { Lighting } from '../systems/Lighting.js';
 import { Clock } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
@@ -22,6 +24,7 @@ import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
 import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
 import { STRINGS } from '../ui/strings.js';
+import { createSound, duckAmount, distanceBetween } from '../audio/index.js';
 
 export class Game {
   constructor(canvas) {
@@ -41,6 +44,15 @@ export class Game {
     this.tasks = createTaskSystem(CONFIG);
     this.lift = new Lift(CONFIG);
     this.hud = new Hud();
+    this.paused = false;
+    this.hud.onPause = () => { this.paused = true; };
+    this.hud.onResume = () => {
+      this.paused = false;
+      this.input.requestLock(this.canvas);
+    };
+    this.sound = createSound({ onSubtitle: (line) => this.hud.subtitle(line) });
+    this.settings = this.hud.settings;
+    this.settings.subscribe((key, value) => this.applySetting(key, value));
     this.email = new EmailPanel();
     this.events = new EventBus();
     this.input = new Input();
@@ -66,9 +78,15 @@ export class Game {
     this.caughtLineEl = document.getElementById('caught-line');
 
     this.player = new Player(this.scene, { x: 0, z: 0 });
+    // The torch rides on the camera; the hiding spots are the current floor's.
+    this.torch = new Torch(this.player.camera);
+    this.hiding = new Hiding();
+    // Each key's state last frame, so a press can be told from a hold.
+    this.keyState = new Map();
     this.interact.onComplete = (item) => this.onInteract(item);
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
 
+    this.applySetting('fov', this.settings.get('fov'));
     this.email.receive(CONFIG.task.printer.id);
     this.hud.applyStaticText();
     this.hud.setObjective(this.tasks.objectiveText);
@@ -77,6 +95,9 @@ export class Game {
     this.overlay.addEventListener('click', () => {
       this.overlay.classList.add('hidden');
       this.input.requestLock(this.canvas);
+      this.sound.unlock();
+      this.sound.play('ambient_bed');
+      this.sound.play('hum');
     });
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -138,16 +159,13 @@ export class Game {
 
     this.lift.setPosition(this.world.liftButton.x, this.world.liftButton.z);
 
-    // Manager.js is another worker's file this milestone: set its route by hand.
+    // The Manager's route is the floor's patrol loop, shortened by the tasks
+    // already filed: see patrolRoute().
     const manager = this.manager;
     manager.grid = entry.map;
-    manager.waypoints = this.world.patrolPoints(entry.patrol);
-    manager.index = 0;
-    manager.state = 'patrol';
-    manager.position.copy(manager.waypoints[0]);
-    manager.target.copy(manager.waypoints[0]);
     manager.graceTimer = 0;
-    manager.mesh.position.set(manager.position.x, manager.mesh.position.y, manager.position.z);
+    manager.setRoute(this.patrolRoute(entry));
+    this.hiding.setSpots(this.world.hideSpots);
 
     // A new floor starts the rearrangement over: no cooldown, no swaps spent.
     this.rearrangeState = createRearrangeState(CONFIG.rearrange);
@@ -156,6 +174,28 @@ export class Game {
     this.applyLamps(entry.lamps);
     this.hud.setObjective(this.objectiveText);
     this.events.emit('floor', floorNumber);
+  }
+
+  /**
+   * The Manager's patrol loop on this floor at the current escalation: every
+   * filed task takes one waypoint off the floor's route, down to the minimum.
+   * @param {object} entry the floor's FLOORS entry
+   * @returns {THREE.Vector3[]}
+   */
+  patrolRoute(entry) {
+    return escalatedRoute(this.world.patrolPoints(entry.patrol), this.filedTasks.length);
+  }
+
+  /** Rebuild the Manager's loop after a task was filed, and say how long it is. */
+  rebuildPatrol() {
+    const entry = FLOORS[this.floorNumber];
+    if (!entry) return;
+    this.manager.grid = this.map;
+    this.manager.setRoute(this.patrolRoute(entry));
+    this.events.emit('escalate', {
+      filed: this.filedTasks.length,
+      waypoints: this.manager.waypoints.length,
+    });
   }
 
   /**
@@ -266,6 +306,7 @@ export class Game {
   /** A completed hold on an interactable. */
   onInteract(item) {
     if (item.id === CONFIG.task.printer.id) {
+      this.sound.play('printer', { position: { x: item.x, z: item.z } });
       this.props.dropPage();
       this.pageDropped = true;
     } else if (item.id === CONFIG.lift.buttonId) {
@@ -298,6 +339,7 @@ export class Game {
   }
 
   update(dt) {
+    if (this.hud.paused) return;
     if (this.caughtTimer > 0) {
       this.caughtTimer -= dt;
       if (this.caughtTimer <= 0) this.recoverFromCaught();
@@ -305,17 +347,26 @@ export class Game {
     }
 
     const mouse = this.input.consumeMouse();
-    this.player.applyMouse(mouse.yawDelta, mouse.pitchDelta);
+    const sens = this.settings.get('mouseSensitivity') / CONFIG.player.mouseSensitivity;
+    const invert = this.settings.get('invertY') ? -1 : 1;
+    this.player.applyMouse(mouse.yawDelta * sens, mouse.pitchDelta * sens * invert);
     this.player.update(dt, this.input, this.map);
     this.updateRearrange(dt);
+
+    // The torch: F toggles it, R swaps a spare in, and it burns as it burns.
+    if (this.pressed(CONFIG.torch.key)) this.toggleTorch();
+    if (this.pressed(CONFIG.torch.swapKey)) this.swapBattery();
+    this.torch.update(dt);
 
     // The lift travels, and its ding is a noise like any other.
     const liftStep = this.lift.update(dt);
     if (liftStep.noise && liftStep.noise.radius > 0) {
       this.noise.emit(liftStep.noise.radius, liftStep.noise.x, liftStep.noise.z);
     }
-    if (liftStep.event === 'arrived' && this.lift.floor !== this.floorNumber) {
-      this.loadFloor(this.lift.floor);
+    if (liftStep.event === 'arrived') {
+      this.hud.subtitle('cue.lift.ding');
+      this.sound.play('lift_ding', { position: this.world.liftButton });
+      if (this.lift.floor !== this.floorNumber) this.loadFloor(this.lift.floor);
     }
 
     if (this.player.noiseRadius > 0) {
@@ -323,7 +374,18 @@ export class Game {
     }
     this.noise.decay(dt);
 
-    const holding = this.input.down(CONFIG.interact.key);
+    // Hiding: E within reach of a spot gets you in, E again gets you out.
+    const eDown = this.input.down(CONFIG.interact.key);
+    const togglePress = this.pressed(CONFIG.hiding.key);
+    if (togglePress) {
+      if (this.hiding.hidden) this.leaveHiding();
+      else this.tryHide();
+    }
+    // A noise within 2 m of a hiding spot gives the spot away.
+    const revealed = this.hiding.revealedBy(this.noise);
+    if (revealed) this.manager.checkSpot(revealed);
+
+    const holding = eDown && !this.hiding.hidden && !togglePress;
     const target = this.interact.update(dt, { playerPos: this.player.position, holding });
     const result = this.tasks.update(dt, {
       playerPos: this.player.position,
@@ -333,7 +395,13 @@ export class Game {
     if (result.event === 'filed') this.fileTask();
     if (result.event === 'unlocked') this.email.receive(this.tasks.taskId);
 
-    const caught = this.manager.update(dt, this.player, this.noise);
+    this.sound.setListener({ x: this.player.position.x, z: this.player.position.z, yaw: this.player.yaw });
+    this.sound.setDuck(duckAmount(distanceBetween(this.player.position, this.manager.position)));
+    const caught = this.manager.update(dt, this.player, this.noise, { torchOn: this.torch.on });
+    if (this.manager.state !== this.lastManagerState) {
+      if (this.manager.state === 'chase') this.hud.subtitle('cue.footsteps.slow');
+      this.lastManagerState = this.manager.state;
+    }
     if (caught) this.caught();
 
     if (this.liftFlash > 0) {
@@ -342,7 +410,7 @@ export class Game {
     }
 
     this.clock.tick(dt);
-    this.lighting.update(dt, this.clock.progress);
+    this.lighting.update(dt, this.clock.minutes);
     this.email.setVisible(this.input.down('Tab'));
 
     this.hud.update({
@@ -357,15 +425,80 @@ export class Game {
     if (this.clock.done && !this.ended) this.endNight();
   }
 
-  /** Filing a task jumps the clock and raises the keycard level. */
+  /** Filing a task jumps the clock, raises the keycard level and shortens the patrol. */
   fileTask() {
     this.filedTasks.push(this.tasks.taskId);
+    this.sound.play('email_chime');
     this.clock.advance(this.tasks.clockJump);
     this.keycardLevel = Math.min(CONFIG.keycard.maxLevel, this.keycardLevel + CONFIG.task.keycardGain);
+    this.rebuildPatrol();
     this.events.emit('filed');
   }
 
+  /**
+   * True on the frame a key goes down and not on the frames it is held. Each
+   * key must be asked about every frame for its state to stay current.
+   * @param {string} code the KeyboardEvent code, e.g. 'KeyF'
+   */
+  pressed(code) {
+    const down = this.input.down(code);
+    const was = this.keyState.get(code) ?? false;
+    this.keyState.set(code, down);
+    return down && !was;
+  }
+
+  /** F: switch the torch on or off. An empty cell clicks instead. */
+  toggleTorch() {
+    const what = this.torch.toggle();
+    this.events.emit('torch', { event: what, on: this.torch.on });
+    return what;
+  }
+
+  /** R: put a spare battery in. The swap is a 4 m noise event at the player. */
+  swapBattery() {
+    const swap = this.torch.swap();
+    if (!swap) return null;
+    if (swap.noiseRadius > 0) {
+      this.noise.emit(swap.noiseRadius, this.player.position.x, this.player.position.z);
+    }
+    this.events.emit('torch', { event: 'swap', spares: this.torch.spares });
+    return swap;
+  }
+
+  /**
+   * E near a hiding spot: get into it. The camera drops, the player cannot
+   * move and the Manager cannot see them.
+   * @returns {object|null} the spot, or null if none is in reach
+   */
+  tryHide() {
+    const spot = this.hiding.nearest(this.player.position, this.floorNumber);
+    if (!spot) return null;
+    this.hiding.enter(spot, this.floorNumber);
+    this.player.position.set(spot.x, 0, spot.z);
+    this.player.hide();
+    this.events.emit('hide', spot);
+    return spot;
+  }
+
+  /** E again: come out of the hiding spot. */
+  leaveHiding() {
+    if (!this.hiding.hidden) return null;
+    const spot = this.hiding.spot;
+    this.hiding.leave();
+    this.player.unhide();
+    this.events.emit('unhide', spot);
+    return spot;
+  }
+
   /** 9:00 am: the doors open, and the ending says which way the night went. */
+  /** One option changed: apply the ones the 3D side owns. */
+  applySetting(key, value) {
+    if (key === 'fov' && this.player) {
+      this.player.camera.fov = value;
+      this.player.camera.updateProjectionMatrix();
+    }
+  }
+
   endNight() {
     this.ended = true;
     const kind = this.filedTasks.length >= TASK_ORDER.length ? 'filed' : 'left';
@@ -376,6 +509,7 @@ export class Game {
 
   /** The Manager has the player: black screen, a line, 20 minutes gone. */
   caught() {
+    this.sound.play('caught_sting');
     this.caughtTimer = CONFIG.caught.screenSeconds;
     this.clock.advance(CONFIG.clock.caughtPenalty);
     const index = (this.caughtLine % CONFIG.caught.lineCount) + 1;

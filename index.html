@@ -35,6 +35,91 @@
         <button class="ending-restart" id="ending-restart" type="button"></button>
       </div>
     </div>
+    <!-- The subtitle line: one sound cue at a time, bottom centre, 2 s.
+         The text comes from the string table through hud.subtitle(). -->
+    <div id="subtitle" class="hidden" role="status" aria-live="polite"></div>
+
+    <!-- The pause screen (Esc): resume, the control map, the options, restart night.
+         Every label is empty here and is filled from src/ui/strings.js.
+         The top strip is left clear, so the clock and the noise bar stay visible. -->
+    <div id="pause" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+      <div class="pause-card">
+        <div class="pause-head">
+          <h2 class="pause-heading" id="pause-heading"></h2>
+          <span class="pause-hint" id="pause-hint"></span>
+        </div>
+        <button class="pause-resume" id="pause-resume" type="button"></button>
+
+        <section class="pause-section">
+          <h3 class="pause-section-heading" id="pause-controls-heading"></h3>
+          <ul class="pause-controls" id="pause-controls"></ul>
+        </section>
+
+        <section class="pause-section" id="options">
+          <h3 class="pause-section-heading" id="options-heading"></h3>
+
+          <div class="option" data-setting="mouseSensitivity">
+            <label class="option-label" id="label-mouseSensitivity" for="opt-mouseSensitivity"></label>
+            <input class="option-input" id="opt-mouseSensitivity" type="range" />
+            <output class="option-value" id="value-mouseSensitivity" for="opt-mouseSensitivity"></output>
+          </div>
+          <div class="option" data-setting="invertY">
+            <label class="option-label" id="label-invertY" for="opt-invertY"></label>
+            <input class="option-input" id="opt-invertY" type="checkbox" />
+            <output class="option-value" id="value-invertY" for="opt-invertY"></output>
+          </div>
+          <div class="option" data-setting="fov">
+            <label class="option-label" id="label-fov" for="opt-fov"></label>
+            <input class="option-input" id="opt-fov" type="range" />
+            <output class="option-value" id="value-fov" for="opt-fov"></output>
+          </div>
+          <div class="option" data-setting="headBob">
+            <label class="option-label" id="label-headBob" for="opt-headBob"></label>
+            <input class="option-input" id="opt-headBob" type="range" />
+            <output class="option-value" id="value-headBob" for="opt-headBob"></output>
+          </div>
+          <div class="option" data-setting="reduceFlicker">
+            <label class="option-label" id="label-reduceFlicker" for="opt-reduceFlicker"></label>
+            <input class="option-input" id="opt-reduceFlicker" type="checkbox" />
+            <output class="option-value" id="value-reduceFlicker" for="opt-reduceFlicker"></output>
+          </div>
+          <div class="option" data-setting="subtitles">
+            <label class="option-label" id="label-subtitles" for="opt-subtitles"></label>
+            <input class="option-input" id="opt-subtitles" type="checkbox" />
+            <output class="option-value" id="value-subtitles" for="opt-subtitles"></output>
+          </div>
+          <div class="option" data-setting="hudScale">
+            <label class="option-label" id="label-hudScale" for="opt-hudScale"></label>
+            <input class="option-input" id="opt-hudScale" type="range" />
+            <output class="option-value" id="value-hudScale" for="opt-hudScale"></output>
+          </div>
+          <div class="option" data-setting="holdToInteract">
+            <label class="option-label" id="label-holdToInteract" for="opt-holdToInteract"></label>
+            <select class="option-input" id="opt-holdToInteract"></select>
+            <output class="option-value" id="value-holdToInteract" for="opt-holdToInteract"></output>
+          </div>
+          <div class="option" data-setting="difficulty">
+            <label class="option-label" id="label-difficulty" for="opt-difficulty"></label>
+            <select class="option-input" id="opt-difficulty"></select>
+            <output class="option-value" id="value-difficulty" for="opt-difficulty"></output>
+          </div>
+
+          <p class="options-note" id="options-note"></p>
+          <button class="pause-secondary" id="options-reset" type="button"></button>
+        </section>
+
+        <div class="pause-foot">
+          <button class="pause-danger" id="pause-restart" type="button"></button>
+        </div>
+
+        <div class="pause-confirm hidden" id="pause-confirm">
+          <p class="pause-confirm-text" id="pause-confirm-text"></p>
+          <button class="pause-danger" id="pause-restart-yes" type="button"></button>
+          <button class="pause-secondary" id="pause-restart-no" type="button"></button>
+        </div>
+      </div>
+    </div>
+
     <div id="overlay">
       <h1>OVERTIME</h1>
       <p>Click to look around</p>

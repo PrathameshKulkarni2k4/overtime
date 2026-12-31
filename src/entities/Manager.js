@@ -4,6 +4,29 @@ import { moveWithCollision } from '../world/Collision.js';
 
 const STATE = { PATROL: 'patrol', INVESTIGATE: 'investigate', CHASE: 'chase' };
 
+/**
+ * How many waypoints a floor's patrol loop keeps once `filedTasks` tasks are
+ * filed: one off per task, never fewer than CONFIG.manager.routeWaypointsMin.
+ * @param {number} baseCount the floor's full patrol length
+ * @param {number} filedTasks how many tasks have been filed
+ * @returns {number}
+ */
+export function routeLength(baseCount, filedTasks) {
+  const { routeWaypointsMin, routeWaypointsPerTask } = CONFIG.manager;
+  return Math.max(routeWaypointsMin, baseCount - filedTasks * routeWaypointsPerTask);
+}
+
+/**
+ * The route a floor's full patrol loop keeps once tasks are filed: the first
+ * routeLength() waypoints of it, in order.
+ * @param {THREE.Vector3[]} points the floor's full patrol loop
+ * @param {number} filedTasks how many tasks have been filed
+ * @returns {THREE.Vector3[]}
+ */
+export function escalatedRoute(points, filedTasks) {
+  return points.slice(0, routeLength(points.length, filedTasks));
+}
+
 export class Manager {
   constructor(scene, waypoints, grid) {
     this.grid = grid;
@@ -13,6 +36,11 @@ export class Manager {
     this.state = STATE.PATROL;
     this.target = waypoints[0].clone();
     this.graceTimer = 0;
+    // Which way he faces, as an angle: atan2(x, z) of the direction he looks.
+    this.facingYaw = Math.atan2(this.target.x - this.position.x, this.target.z - this.position.z);
+    // A hiding spot a noise gave away, and how long he has been looking inside.
+    this.checking = false;
+    this.lookTimer = 0;
     this.mesh = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.35, 1.1, 4, 8),
       new THREE.MeshStandardMaterial({ color: 0x8a2f2f, roughness: 0.7, emissive: 0x220000 }),
@@ -29,15 +57,81 @@ export class Manager {
     this.graceTimer = seconds;
   }
 
-  update(dt, player, noise) {
+  /**
+   * Put him on a new patrol loop and start it from its first waypoint. The
+   * escalation rebuilds the loop with this when a task is filed.
+   * @param {THREE.Vector3[]} waypoints
+   */
+  setRoute(waypoints) {
+    this.waypoints = waypoints;
+    this.index = 0;
+    this.state = STATE.PATROL;
+    this.checking = false;
+    this.lookTimer = 0;
+    this.position.copy(waypoints[0]);
+    this.target.copy(waypoints[0]);
+    this.mesh.position.set(this.position.x, this.mesh.position.y, this.position.z);
+  }
+
+  /** His sight range: 10 m, or 13 m while the player's torch is on. */
+  sightRange(torchOn) {
+    return torchOn ? CONFIG.manager.torchSightRange : CONFIG.manager.sightRange;
+  }
+
+  /**
+   * Can he see the player: inside the sight cone, not hiding, and no further
+   * than the sight range the torch gives him.
+   * @param {{position: {x:number,z:number}, hidden?: boolean}} player
+   * @param {boolean} torchOn
+   * @returns {boolean}
+   */
+  canSee(player, torchOn = false) {
+    if (player.hidden) return false;
+    const range = this.sightRange(torchOn);
+    const dx = player.position.x - this.position.x;
+    const dz = player.position.z - this.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > range) return false;
+    if (dist < 0.001) return true;
+    const half = THREE.MathUtils.degToRad(CONFIG.manager.sightFovDegrees) / 2;
+    const cos = (dx * Math.sin(this.facingYaw) + dz * Math.cos(this.facingYaw)) / dist;
+    return cos >= Math.cos(half);
+  }
+
+  /**
+   * A noise gave a hiding spot away: walk to it and look inside.
+   * @param {{x:number,z:number}} spot
+   */
+  checkSpot(spot) {
+    if (this.state === STATE.CHASE || this.lookTimer > 0) return;
+    this.state = STATE.INVESTIGATE;
+    this.checking = true;
+    this.target.set(spot.x, 0, spot.z);
+  }
+
+  update(dt, player, noise, { torchOn = false } = {}) {
     if (this.graceTimer > 0) {
       this.graceTimer -= dt;
       return false;
     }
 
-    const distToPlayer = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
+    // Standing at a spot, looking inside it, before going back to the patrol.
+    if (this.lookTimer > 0) {
+      this.lookTimer -= dt;
+      this.facingYaw += dt * 1.5;
+      this.mesh.rotation.y = this.facingYaw;
+      if (this.lookTimer <= 0) {
+        this.checking = false;
+        this.state = STATE.PATROL;
+        this.target.copy(this.waypoints[this.index]);
+      }
+      return false;
+    }
 
-    if (distToPlayer < CONFIG.manager.alertDistance && noise.heardAt(this.position.x, this.position.z)) {
+    const distToPlayer = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
+    const heardClose = distToPlayer < CONFIG.manager.alertDistance && noise.heardAt(this.position.x, this.position.z);
+
+    if (this.canSee(player, torchOn) || heardClose) {
       this.state = STATE.CHASE;
       this.target.set(player.position.x, 0, player.position.z);
     } else if (this.state === STATE.CHASE) {
@@ -59,19 +153,25 @@ export class Manager {
     const dist = Math.hypot(dx, dz);
     if (dist > 0.1) {
       moveWithCollision(this.grid, CONFIG.cell, this.position, (dx / dist) * speed * dt, (dz / dist) * speed * dt, 0.35);
+      this.facingYaw = Math.atan2(dx, dz);
     }
 
     if (this.state === STATE.PATROL && dist < 0.4) {
       this.index = (this.index + 1) % this.waypoints.length;
       this.target.copy(this.waypoints[this.index]);
     } else if (this.state === STATE.INVESTIGATE && dist < 0.4) {
-      this.state = STATE.PATROL;
-      this.target.copy(this.waypoints[this.index]);
+      // At the spot: look inside for a moment before the patrol resumes.
+      if (this.checking) this.lookTimer = CONFIG.manager.lookInsideSeconds;
+      else {
+        this.state = STATE.PATROL;
+        this.target.copy(this.waypoints[this.index]);
+      }
     }
 
     this.mesh.position.set(this.position.x, 0.9, this.position.z);
-    this.mesh.rotation.y = Math.atan2(dx, dz);
+    this.mesh.rotation.y = this.facingYaw;
 
-    return distToPlayer < CONFIG.manager.catchDistance;
+    // Hidden is not seen: the catch needs him to see or to hear you up close.
+    return !player.hidden && distToPlayer < CONFIG.manager.catchDistance;
   }
 }

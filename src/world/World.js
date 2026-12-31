@@ -67,6 +67,8 @@ export class World {
     this.liftPanel = null;
     this.liftButton = null;
     this.walls = null;
+    // The hiding spots on this floor: { id, kind, x, z } in world metres.
+    this.hideSpots = [];
     this.build();
     scene.add(this.group);
   }
@@ -100,7 +102,7 @@ export class World {
 
     if (this.features.lift) this.buildLift(this.features.lift);
     if (this.features.task) this.buildTask(this.features.task);
-    for (const hide of this.features.hides ?? []) this.buildHide(hide);
+    this.hideSpots = (this.features.hides ?? []).map((hide, i) => this.buildHide(hide, i));
   }
 
   /** One InstancedMesh, one instance per '#' cell of the grid. */
@@ -191,11 +193,20 @@ export class World {
     this.box(cfg.width, cfg.height, cfg.depth, cfg.color, at.x, cfg.height / 2, at.z);
   }
 
-  /** A hiding spot: a low desk you can get under. */
-  buildHide(hide) {
-    const cfg = CONFIG.hideSpot;
+  /**
+   * A hiding spot: a desk you get under, or a server rack you get inside. The
+   * layout metas carry a cell and no kind, so the kinds alternate down the list.
+   * @param {{cx:number,cz:number,kind?:string}} hide
+   * @param {number} index its place in the floor's hide list
+   * @returns {{id:string,kind:string,x:number,z:number}} the spot
+   */
+  buildHide(hide, index = 0) {
+    const kinds = CONFIG.hiding.kinds;
+    const kind = hide.kind ?? kinds[index % kinds.length];
+    const cfg = CONFIG.hiding[kind];
     const at = this.center(hide);
     this.box(cfg.width, cfg.height, cfg.depth, cfg.color, at.x, cfg.height / 2, at.z);
+    return { id: `hide-${index}`, kind, x: at.x, z: at.z };
   }
 
   /** Take this floor out of the scene and free its GPU memory. */
@@ -210,6 +221,7 @@ export class World {
     this.group.clear();
     this.liftPanel = null;
     this.liftButton = null;
+    this.hideSpots = [];
   }
 
   patrolPoints(points) {
