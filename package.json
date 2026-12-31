@@ -1,0 +1,20 @@
+{
+  "name": "overtime",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Overtime - a night-shift office horror game in three.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
+  }
+}

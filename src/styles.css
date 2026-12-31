@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; color: #d8dee9; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+#game { display: block; width: 100vw; height: 100vh; }
+#hud { position: fixed; inset: 0; pointer-events: none; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px; }
+.hud-top { display: flex; justify-content: space-between; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa5b1; }
+#objective { font-size: 13px; color: #7f8c99; }
+#noise { width: 180px; height: 6px; background: #16202a; border: 1px solid #24303c; }
+#noise-bar { height: 100%; width: 0%; background: #e0a33c; transition: width 80ms linear; }
+#state { margin-top: auto; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #6c7a89; }
+#overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; }
+#overlay.hidden { display: none; }
+#overlay h1 { margin: 0; font-size: 42px; letter-spacing: 0.3em; font-weight: 400; }
+#overlay p { margin: 0; font-size: 13px; color: #8b98a5; }
+#overlay .keys { color: #5f6b78; font-size: 12px; }

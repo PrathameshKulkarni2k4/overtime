@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Overtime — Floor 1</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div class="hud-top">
+        <span id="clock">8:14 pm</span>
+        <span id="stamp">v0.1.0</span>
+      </div>
+      <div id="objective">Objective: reach the printer room</div>
+      <div id="noise"><div id="noise-bar"></div></div>
+      <div id="state">patrol</div>
+    </div>
+    <div id="overlay">
+      <h1>OVERTIME</h1>
+      <p>Click to look around</p>
+      <p class="keys">WASD move &middot; Shift run &middot; C crouch &middot; Esc release</p>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
