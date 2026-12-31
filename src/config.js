@@ -48,6 +48,23 @@ export const CONFIG = {
     firstFloor: 1,
     lastFloor: 5,
   },
+  // The building rearranges: when nobody is looking, a wall moves. Floor 1 is
+  // the safe hub and never rearranges; the keys from cooldownSeconds down to
+  // cellSize are the rearrangement rule's own numbers (src/world/Rearrange.js).
+  rearrange: {
+    cooldownSeconds: 20,
+    minPlayerDistance: 8,
+    maxPathRatio: 1.6,
+    maxSwapsPerFloor: 12,
+    cellSize: 2,
+    // The lowest floor that rearranges: 1 is the safe hub.
+    firstFloor: 2,
+    // The scan is not run every frame: once per this many seconds at most.
+    scanIntervalSeconds: 0.5,
+    // The cells a wall must never land on: the lift, the hiding spots, the
+    // task object, the player, the Manager and the Manager's patrol waypoints.
+    protect: ['lift', 'hides', 'taskObject', 'player', 'manager', 'patrol'],
+  },
   // Keycard levels 1..5. Level 1 is in your pocket at 8:14 pm; each filed task
   // raises it by one. A door or the lift opens when the level is at least the
   // floor's requirement — which is why level 1 opens floors 1 and 2 only.

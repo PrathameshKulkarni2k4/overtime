@@ -24,6 +24,17 @@ const FLOOR_1_META = {
   ],
 };
 
+/** The wall cells of a grid, in scan order. */
+function wallCells(grid) {
+  const cells = [];
+  for (let cz = 0; cz < grid.length; cz++) {
+    for (let cx = 0; cx < grid[cz].length; cx++) {
+      if (grid[cz][cx] === '#') cells.push([cx, cz]);
+    }
+  }
+  return cells;
+}
+
 /** Every floor of the building: its map, its patrol loop and its furniture. */
 export const FLOORS = {
   1: { map: FLOOR_1, patrol: FLOOR_1_PATROL, ...FLOOR_1_META },
@@ -55,6 +66,7 @@ export class World {
     this.group = new THREE.Group();
     this.liftPanel = null;
     this.liftButton = null;
+    this.walls = null;
     this.build();
     scene.add(this.group);
   }
@@ -84,27 +96,68 @@ export class World {
     ceiling.position.set(width / 2, look.wallHeight, depth / 2);
     this.group.add(ceiling);
 
-    const wallCells = [];
-    for (let cz = 0; cz < grid.length; cz++) {
-      for (let cx = 0; cx < grid[cz].length; cx++) {
-        if (grid[cz][cx] === '#') wallCells.push([cx, cz]);
-      }
-    }
-
-    const wallGeo = new THREE.BoxGeometry(cell, look.wallHeight, cell);
-    const wallMat = new THREE.MeshStandardMaterial({ color: look.wallColor, roughness: 0.95 });
-    const walls = new THREE.InstancedMesh(wallGeo, wallMat, wallCells.length);
-    const m = new THREE.Matrix4();
-    wallCells.forEach(([cx, cz], i) => {
-      m.makeTranslation((cx + 0.5) * cell, look.wallHeight / 2, (cz + 0.5) * cell);
-      walls.setMatrixAt(i, m);
-    });
-    walls.instanceMatrix.needsUpdate = true;
-    this.group.add(walls);
+    this.walls = this.buildWalls(grid);
 
     if (this.features.lift) this.buildLift(this.features.lift);
     if (this.features.task) this.buildTask(this.features.task);
     for (const hide of this.features.hides ?? []) this.buildHide(hide);
+  }
+
+  /** One InstancedMesh, one instance per '#' cell of the grid. */
+  buildWalls(grid) {
+    const { cell } = this;
+    const look = CONFIG.world;
+    const cells = wallCells(grid);
+    const walls = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(cell, look.wallHeight, cell),
+      new THREE.MeshStandardMaterial({ color: look.wallColor, roughness: 0.95 }),
+      cells.length,
+    );
+    this.writeWalls(walls, cells);
+    this.group.add(walls);
+    return walls;
+  }
+
+  /** Stand one instance on every wall cell, and drop the old matrices. */
+  writeWalls(walls, cells) {
+    const { cell } = this;
+    const look = CONFIG.world;
+    const m = new THREE.Matrix4();
+    cells.forEach(([cx, cz], i) => {
+      m.makeTranslation((cx + 0.5) * cell, look.wallHeight / 2, (cz + 0.5) * cell);
+      walls.setMatrixAt(i, m);
+    });
+    walls.instanceMatrix.needsUpdate = true;
+    walls.computeBoundingSphere?.();
+  }
+
+  /** Take the wall mesh out of the group and free its geometry and material. */
+  disposeWalls() {
+    if (!this.walls) return;
+    this.group.remove(this.walls);
+    this.walls.geometry.dispose();
+    this.walls.material.dispose();
+    this.walls.dispose?.();
+    this.walls = null;
+  }
+
+  /**
+   * Re-render the floor's walls from a new grid — a wall has moved.
+   * A swap keeps the number of wall cells, so the instances move in place and
+   * the geometry is reused; if the count ever changes the old mesh is disposed
+   * and a new one built, so nothing leaks.
+   * @param {string[]} grid
+   */
+  setGrid(grid) {
+    this.grid = grid;
+    this.layout = grid;
+    const cells = wallCells(grid);
+    if (this.walls && this.walls.count === cells.length) {
+      this.writeWalls(this.walls, cells);
+      return;
+    }
+    this.disposeWalls();
+    this.walls = this.buildWalls(grid);
   }
 
   /** A box added to the floor's group. */
@@ -152,6 +205,8 @@ export class World {
       if (node.geometry) node.geometry.dispose();
       if (node.material) node.material.dispose();
     });
+    this.walls?.dispose?.();
+    this.walls = null;
     this.group.clear();
     this.liftPanel = null;
     this.liftButton = null;

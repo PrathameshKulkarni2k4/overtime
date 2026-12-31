@@ -6,6 +6,11 @@ import { EventBus } from './EventBus.js';
 import { World, FLOORS } from '../world/World.js';
 import { Props } from '../world/Props.js';
 import { findSpawn } from '../world/Collision.js';
+import { createRearrangeState } from '../world/Rearrange.js';
+import {
+  cellOfPoint,
+  rearrangeStep,
+} from '../world/RearrangeGuard.js';
 import { Player } from '../player/Player.js';
 import { NoiseField } from '../player/NoiseField.js';
 import { Interact } from '../player/Interact.js';
@@ -52,6 +57,11 @@ export class Game {
     this.caughtLine = 0;
     this.filedTasks = [];
     this.ended = false;
+    // The building's rearrangement: game seconds, the per-floor state, and the
+    // scan timer that keeps the grid walk off most frames.
+    this.gameSeconds = 0;
+    this.rearrangeState = null;
+    this.rearrangeScan = 0;
     this.caughtEl = document.getElementById('caught');
     this.caughtLineEl = document.getElementById('caught-line');
 
@@ -139,6 +149,10 @@ export class Game {
     manager.graceTimer = 0;
     manager.mesh.position.set(manager.position.x, manager.mesh.position.y, manager.position.z);
 
+    // A new floor starts the rearrangement over: no cooldown, no swaps spent.
+    this.rearrangeState = createRearrangeState(CONFIG.rearrange);
+    this.rearrangeScan = 0;
+
     this.applyLamps(entry.lamps);
     this.hud.setObjective(this.objectiveText);
     this.events.emit('floor', floorNumber);
@@ -204,6 +218,51 @@ export class Game {
     });
   }
 
+  /**
+   * The building's rearrangement, once a frame: floors 2 to 5 only, one wall
+   * moved every CONFIG.rearrange.cooldownSeconds, never onto a cell the game
+   * needs walkable. The scan itself runs once per scanIntervalSeconds.
+   * @param {number} dt seconds
+   */
+  updateRearrange(dt) {
+    this.gameSeconds += dt;
+    if (!this.rearrangeState) return;
+
+    this.rearrangeScan -= dt;
+    if (this.rearrangeScan > 0) return;
+    this.rearrangeScan = CONFIG.rearrange.scanIntervalSeconds;
+
+    const cell = CONFIG.cell;
+    const entry = FLOORS[this.floorNumber];
+    const result = rearrangeStep(
+      this.map,
+      this.floorNumber,
+      cellOfPoint(this.player.position, cell),
+      // The floor's own task cell is the place the player must keep reachable;
+      // the task's origin is only a fallback for a floor with no task object.
+      entry.task ? { cx: entry.task.cx, cz: entry.task.cz } : cellOfPoint(this.tasks.task.origin, cell),
+      this.gameSeconds,
+      this.rearrangeState,
+      {
+        lift: entry.lift,
+        hides: entry.hides,
+        taskObject: entry.task,
+        player: cellOfPoint(this.player.position, cell),
+        manager: cellOfPoint(this.manager.position, cell),
+        patrol: entry.patrol,
+      },
+      CONFIG,
+    );
+    if (!result.swapped) return;
+
+    // The wall has moved: the grid the player collides against, the walls on
+    // screen and the Manager's map all become the new one.
+    this.map = result.grid;
+    this.world.setGrid(result.grid);
+    this.manager.grid = result.grid;
+    this.events.emit('rearrange', result);
+  }
+
   /** A completed hold on an interactable. */
   onInteract(item) {
     if (item.id === CONFIG.task.printer.id) {
@@ -248,6 +307,7 @@ export class Game {
     const mouse = this.input.consumeMouse();
     this.player.applyMouse(mouse.yawDelta, mouse.pitchDelta);
     this.player.update(dt, this.input, this.map);
+    this.updateRearrange(dt);
 
     // The lift travels, and its ding is a noise like any other.
     const liftStep = this.lift.update(dt);
