@@ -2,7 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover is what makes env(safe-area-inset-*) non-zero on a
+         notched phone; the game is full-screen, so no zooming or scrolling. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <title>Overtime — Floor 1</title>
   </head>
   <body>
@@ -17,6 +19,27 @@
       <div id="objective"></div>
       <div id="noise"><div id="noise-bar"></div></div>
       <div id="state">patrol</div>
+    </div>
+    <!-- The touch layer (M6): the stick, the look drag and the five buttons.
+         It ships hidden and is shown only on a touch device, by
+         src/ui/TouchControls.js. The left half is the stick's zone and the right
+         half the look drag; the buttons sit above both. No word is written
+         here: every label is filled from src/ui/strings.js. -->
+    <div id="touch" class="hidden" aria-hidden="true">
+      <div class="touch-zone" id="touch-move"></div>
+      <div class="touch-zone" id="touch-look"></div>
+      <div id="touch-stick" class="hidden">
+        <div id="touch-knob"></div>
+        <span id="touch-run"></span>
+      </div>
+      <div id="touch-buttons">
+        <button class="touch-btn" id="touch-torch" type="button" aria-pressed="false"></button>
+        <button class="touch-btn" id="touch-crouch" type="button" aria-pressed="false"></button>
+        <button class="touch-btn" id="touch-email" type="button" aria-pressed="false"></button>
+        <button class="touch-btn" id="touch-pause" type="button"></button>
+        <button class="touch-btn touch-btn-work" id="touch-interact" type="button" aria-pressed="false"></button>
+      </div>
+      <p id="touch-rotate"></p>
     </div>
     <div id="email-panel" class="hidden">
       <div class="email-from" id="email-from"></div>

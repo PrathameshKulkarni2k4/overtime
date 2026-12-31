@@ -21,6 +21,22 @@ export const CAUGHT_LINE_COUNT = 4;
 /** The two endings: 'filed' (Ending A) and 'left' (Ending B). */
 export const ENDING_KEYS = ['filed', 'left'];
 
+/**
+ * The pause screen's touch control map, in the order it is listed. The pause
+ * screen picks this list instead of CONTROL_KEYS when body[data-touch] is on,
+ * so a phone player reads the controls they have, not a keyboard's.
+ */
+export const TOUCH_CONTROL_KEYS = [
+  'controls.touch.look',
+  'controls.touch.move',
+  'controls.touch.run',
+  'controls.touch.crouch',
+  'controls.touch.interact',
+  'controls.touch.torch',
+  'controls.touch.email',
+  'controls.touch.pause',
+];
+
 /** The pause screen's control map, in the order it is listed. */
 export const CONTROL_KEYS = [
   'controls.look',
@@ -85,6 +101,8 @@ export const STRINGS = {
   'pause.heading': 'Paused',
   'pause.resume': 'Resume',
   'pause.hint': 'Esc — resume',
+  // The same line on a touch device, where there is no Esc key
+  'pause.hint.touch': 'Tap Resume to carry on',
   'pause.controls.heading': 'Controls',
   'pause.restart': 'Restart night',
   'pause.restart.question': 'Restart the night? Everything filed is lost.',
@@ -105,6 +123,31 @@ export const STRINGS = {
   'controls.torch': 'F — torch',
   'controls.email': 'Tab — objective and email log',
   'controls.pause': 'Esc — pause',
+
+  // The pause screen's touch control map (TOUCH_CONTROL_KEYS), one line per row
+  'controls.touch.look': 'Right half — drag to look',
+  'controls.touch.move': 'Left half — drag to move',
+  'controls.touch.run': 'Stick past the ring — run (loud)',
+  'controls.touch.crouch': 'Crouch button — crouch (quiet)',
+  'controls.touch.interact': 'Interact button — hold to work',
+  'controls.touch.torch': 'Torch button — torch',
+  'controls.touch.email': 'Email button — objective and email log',
+  'controls.touch.pause': 'Pause button — pause',
+
+  // The touch layer's own words: the button labels, the stick, the hint
+  'touch.label': 'Touch controls',
+  'touch.move.label': 'Move — drag on the left half',
+  'touch.look.label': 'Look — drag on the right half',
+  'touch.interact': 'Interact',
+  'touch.crouch': 'Crouch',
+  'touch.torch': 'Torch',
+  'touch.email': 'Email',
+  'touch.pause': 'Pause',
+  'touch.run': 'RUN',
+  'touch.rotate': 'Turn your phone sideways',
+  // The title screen on a touch device: the hint and the key list both
+  'title.hint.touch': 'Tap to start the night',
+  'title.keys.touch': 'Left half move · right half look · buttons for the rest',
 
   // Options panel, inside the pause screen. Every option is a setting.
   'options.heading': 'Options',

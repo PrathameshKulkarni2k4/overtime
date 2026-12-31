@@ -10,7 +10,7 @@
  * ending. Opening calls onPause, closing calls onResume; Game is what stops the
  * clock and the Manager, and what re-requests the pointer lock.
  */
-import { STRINGS, CONTROL_KEYS, fill } from './strings.js';
+import { STRINGS, CONTROL_KEYS, TOUCH_CONTROL_KEYS, fill } from './strings.js';
 import { OptionsPanel } from './OptionsPanel.js';
 import { settings as defaultSettings } from './Settings.js';
 
@@ -79,7 +79,7 @@ export class PauseScreen {
   /** Fill every static label and the control map from the string table. */
   fillStaticText() {
     if (this.headingEl) this.headingEl.textContent = STRINGS['pause.heading'];
-    if (this.hintEl) this.hintEl.textContent = STRINGS['pause.hint'];
+    if (this.hintEl) this.hintEl.textContent = this.isTouchUi() ? STRINGS['pause.hint.touch'] : STRINGS['pause.hint'];
     if (this.resumeEl) this.resumeEl.textContent = STRINGS['pause.resume'];
     if (this.restartEl) this.restartEl.textContent = STRINGS['pause.restart'];
     if (this.confirmTextEl) this.confirmTextEl.textContent = STRINGS['pause.restart.question'];
@@ -91,14 +91,44 @@ export class PauseScreen {
     if (this.resetEl) this.resetEl.textContent = STRINGS['options.reset'];
 
     if (this.controlsEl) {
-      this.controlsEl.textContent = '';
-      for (const key of CONTROL_KEYS) {
-        const row = document.createElement('li');
-        row.className = 'pause-control';
-        row.textContent = STRINGS[key];
-        this.controlsEl.appendChild(row);
-      }
+      this.fillControls();
     }
+  }
+
+  /**
+   * The control map, rebuilt from the string table. Called when the card is
+   * built and again every time it opens: the touch layer may have been built
+   * after this screen was constructed, and body[data-touch] is what decides
+   * which map a player should read.
+   */
+  fillControls() {
+    if (!this.controlsEl) return;
+    this.controlsEl.textContent = '';
+    for (const key of this.controlKeys()) {
+      const row = document.createElement('li');
+      row.className = 'pause-control';
+      row.textContent = STRINGS[key];
+      this.controlsEl.appendChild(row);
+    }
+  }
+
+  /**
+   * Which control map the card lists: the touch one on a phone or a tablet
+   * (body[data-touch] is set by the touch layer), the keyboard's everywhere
+   * else. A phone player reads the controls they have.
+   * @returns {string[]} the string keys, in the order they are listed
+   */
+  controlKeys() {
+    return this.isTouchUi() ? TOUCH_CONTROL_KEYS : CONTROL_KEYS;
+  }
+
+  /**
+   * True on a phone or a tablet. body[data-touch] is written by the touch layer
+   * (src/ui/TouchControls.js) when it is shown, so the card follows the device.
+   */
+  isTouchUi() {
+    const body = typeof document !== 'undefined' ? document.body : null;
+    return Boolean(body && body.dataset && body.dataset.touch === 'on');
   }
 
   /**
@@ -264,6 +294,10 @@ export class PauseScreen {
     if (this.visible) return false;
     this.visible = true;
     this.cancelRestart();
+    // The labels and the control map are rebuilt here, not only when the card
+    // was built: the touch layer can be created after this screen, and both the
+    // map and the resume hint follow the device that is holding the night.
+    this.fillStaticText();
     this.renderFrameStats();
     // A-18: remember where the focus came from, so closing gives it back.
     const doc = typeof document !== 'undefined' ? document : null;

@@ -88,6 +88,11 @@ export class Game {
     this.hud.onPause = () => {
       this.paused = true;
       if (document.exitPointerLock) document.exitPointerLock();   // QA BUG-10
+      // No finger stays down across a pause: a stick held when the pause screen
+      // opens would still be pushed when the player resumes.
+      if (this.input) this.input.releaseAll();
+      // The email panel is a hold on Tab; a pause puts it away with the rest.
+      if (this.email) this.email.setVisible(false);
     };
     this.hud.onResume = () => {
       this.paused = false;
@@ -107,6 +112,13 @@ export class Game {
     this.email = new EmailPanel();
     this.events = new EventBus();
     this.input = new Input();
+    // The pause button on the touch layer (M6) asks the same question Esc asks:
+    // it opens the pause screen, and closes it again if it is already up. The
+    // title, the caught sheet and the ending still block it, as they do for Esc.
+    this.input.onPause = () => {
+      if (this.hud.pause.visible) this.hud.pause.hide();
+      else if (this.hud.pause.canPause()) this.hud.pause.show();
+    };
     // The render callback takes the frame delta: the post chain's grain clock
     // and the frame-time readout both need it.
     this.loop = new Loop({ update: (dt) => this.update(dt), render: (dt) => this.render(dt) });
@@ -192,6 +204,12 @@ export class Game {
     this.overlay = document.getElementById('overlay');
     if (this.overlay) {
       this.overlay.addEventListener('click', () => this.startNight());
+      // A tap is the phone's click, and on a touch device the night starts on
+      // the pointerdown itself: no waiting out the browser's click delay, and
+      // the click that follows lands on an overlay that is already down.
+      this.overlay.addEventListener('pointerdown', () => {
+        if (this.input && this.input.isTouch) this.startNight();
+      });
       this.overlay.addEventListener('keydown', (event) => {
         if (!event) return;
         const isStart = event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space';

@@ -76,6 +76,24 @@ export const CONFIG = {
     ringColor: 0xe0a33c,
     ringOpacity: 0.9,
   },
+  // Touch controls (M6): the numbers the phone layout runs on, read by
+  // src/ui/TouchControls.js. The stick is floating - the touch point is the
+  // origin - so these are distances from the finger, not pad positions.
+  touch: {
+    // How far the knob travels from the origin before it clamps, in CSS pixels.
+    stickRadius: 56,
+    // The fraction of the radius that reads as no movement at all, so a thumb
+    // resting on the glass does not creep.
+    deadZone: 0.2,
+    // Pushing the stick past this multiple of the radius runs instead of walks:
+    // the knob clamps at 1, so the drag has to go further, not the axis.
+    sprintRatio: 1.35,
+    // Multiplier on the look drag, in mouse pixels per finger pixel.
+    lookScale: 1,
+    // How long a tapped key (the torch) stays down, in milliseconds: long
+    // enough for Game.pressed() to see the edge on the next frame.
+    tapMs: 120,
+  },
   // The building: five floors, one lift, one night.
   building: {
     firstFloor: 1,

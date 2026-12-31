@@ -1,6 +1,10 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; color: #d8dee9; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-#game { display: block; width: 100vw; height: 100vh; }
+/* touch-action: none is what gives the drag to the game: without it the browser
+   scrolls, pinch-zooms or pulls the page down instead, and the canvas never
+   sees the move. overscroll-behavior stops the same pull at the edges. */
+html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+#game { display: block; width: 100vw; height: 100vh; touch-action: none; }
 
 /* The HUD: clock, objective, noise bar, Manager state, build stamp, keycard.
    It never covers the clock or the noise bar and it never takes a click.
@@ -15,7 +19,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; col
    tests/ui-a11y-contrast.test.js, which does the arithmetic. The plate is a
    background, never an overlay: the clock, the noise bar and the subtitle
    line stay uncovered. */
-#hud { --hud-plate: rgba(3, 6, 10, 0.88); position: fixed; inset: 0; pointer-events: none; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px; font-size: calc(14px * var(--hud-scale, 1)); z-index: 2; }
+#hud { --hud-plate: rgba(3, 6, 10, 0.88); position: fixed; inset: 0; pointer-events: none; padding: calc(18px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) 18px calc(22px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 8px; font-size: calc(14px * var(--hud-scale, 1) * var(--hud-screen-scale, 1)); z-index: 2; }
 /* The plate hugs the text: 1 px of vertical padding keeps the HUD strip well
    above the pause backdrop's 104 px start, so the pause screen still never
    covers the clock or the noise bar. */
@@ -29,7 +33,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; col
 #keycard { font-size: 0.786em; letter-spacing: 0.14em; color: #e0a33c; }
 #stamp { font-size: 0.786em; color: #8b98a5; }
 #objective { font-size: 0.929em; color: #9aa5b1; }
-#noise { width: calc(180px * var(--hud-scale, 1)); height: 6px; background: #16202a; border: 1px solid #24303c; }
+#noise { width: calc(180px * var(--hud-scale, 1) * var(--hud-screen-scale, 1)); height: 6px; background: #16202a; border: 1px solid #24303c; }
 #noise-bar { height: 100%; width: 0%; background: #e0a33c; transition: width 80ms linear; }
 #state { margin-top: auto; font-size: 0.857em; letter-spacing: 0.1em; text-transform: uppercase; color: #8b98a5; }
 
@@ -119,3 +123,71 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; col
 #ending .ending-restart { padding: 10px 18px; font: inherit; font-size: 13px; letter-spacing: 0.08em; color: #05070a; background: #e0a33c; border: 1px solid #e0a33c; border-radius: 0; cursor: pointer; }
 #ending .ending-restart:hover { background: #f0b955; border-color: #f0b955; }
 #ending .ending-restart:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ touch
+   The touch layer (M6): src/ui/TouchControls.js. It ships .hidden and only the
+   touch layer takes that class off, on a device with a finger for a pointer,
+   so a desktop night never sees any of it.
+
+   Two zones, one per half: the left half is the floating stick (the touch point
+   is the origin), the right half is the look drag. touch-action: none on both,
+   or the browser scrolls the page instead of handing the move to the game.
+   Every button is at least 48 px on both sides, and the cluster sits inside the
+   safe-area insets so a notch or a home bar never covers it. */
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+#touch.hidden { display: none; }
+#touch .touch-zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
+#touch-move { left: 0; width: 50%; }
+#touch-look { right: 0; width: 50%; }
+
+/* The floating stick: its left/top are the touch point, set by TouchControls. */
+#touch-stick { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border: 1px solid rgba(216, 222, 233, 0.4); border-radius: 50%; background: rgba(3, 6, 10, 0.35); pointer-events: none; z-index: 2; }
+#touch-stick.hidden { display: none; }
+#touch-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(216, 222, 233, 0.55); }
+/* Running is the stick pushed past the ring: the ring turns amber AND the word
+   RUN appears, so the state is never carried by colour alone. */
+#touch-stick.is-sprint { border-color: #e0a33c; }
+#touch-stick #touch-run { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); display: none; font-size: 11px; letter-spacing: 0.14em; color: #e0a33c; }
+#touch-stick.is-sprint #touch-run { display: block; }
+
+#touch-buttons { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, minmax(48px, auto)); gap: 10px; align-items: end; justify-items: end; pointer-events: none; z-index: 3; }
+#touch .touch-btn { min-width: 56px; min-height: 56px; padding: 0 10px; font: inherit; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #d8dee9; background: rgba(3, 6, 10, 0.72); border: 1px solid #24303c; border-radius: 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* The held state: the amber fill AND the button's own word, never colour alone. */
+#touch .touch-btn.is-down { color: #05070a; background: #e0a33c; border-color: #e0a33c; }
+#touch-torch { grid-area: 1 / 1; }
+#touch-crouch { grid-area: 1 / 2; }
+#touch-email { grid-area: 2 / 1; }
+#touch-pause { grid-area: 2 / 2; }
+#touch-interact { grid-area: 1 / 3 / 3 / 4; width: 88px; height: 88px; align-self: end; }
+
+/* The portrait hint: a phone held upright gets a wider, shorter view. The
+   banner takes no touches, so it never blocks the stick or the look drag. */
+#touch-rotate { position: absolute; left: 50%; top: calc(96px + env(safe-area-inset-top)); transform: translateX(-50%); display: none; margin: 0; padding: 5px 12px; background: rgba(3, 6, 10, 0.88); border: 1px solid #24303c; border-left: 3px solid #e0a33c; font-size: 12px; letter-spacing: 0.06em; color: #d8dee9; pointer-events: none; }
+@media (orientation: portrait) { #touch-rotate { display: block; } }
+
+/* Small screens: the HUD drops one step through --hud-screen-scale, which
+   multiplies the HUD scale option rather than replacing it - the option still
+   works (80%..140%) on top of the phone's own step. */
+@media (max-width: 820px), (max-height: 480px) {
+  #hud { --hud-screen-scale: 0.8; padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); gap: 5px; }
+  /* A narrow screen wraps the top strip onto a second line rather than
+     breaking the clock and the keycard in half: the items never break. */
+  #hud .hud-top { flex-wrap: wrap; gap: 4px 12px; }
+  #hud .hud-top > * { white-space: nowrap; }
+  #subtitle { bottom: 56px; font-size: 12px; }
+  #overlay h1 { font-size: 30px; letter-spacing: 0.24em; }
+  #overlay p { font-size: 12px; }
+  #email-panel { width: min(560px, 90vw); padding: 14px 16px; }
+  #email-panel .email-subject { font-size: 14px; margin: 4px 0 10px; }
+  #email-panel .email-body { font-size: 12px; }
+
+  /* The pause card and the ending card: the same one-tap targets, and the
+     restart question's buttons are as tall as the touch buttons. */
+  #pause { padding: calc(72px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  #pause::before { inset: calc(72px + env(safe-area-inset-top)) 0 0 0; }
+  #pause .pause-card { width: min(620px, 96vw); padding: 16px 16px; }
+  #pause .pause-controls { grid-template-columns: 1fr; }
+  #pause .option { grid-template-columns: 1fr 120px 48px; gap: 8px; }
+  #pause .pause-resume, #pause .pause-secondary, #pause .pause-danger, #ending .ending-restart { min-height: 48px; }
+  #ending .ending-card { width: min(520px, 92vw); padding: 20px 18px; }
+}

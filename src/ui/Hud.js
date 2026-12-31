@@ -309,9 +309,13 @@ export class Hud {
     const title = document.querySelector('#overlay h1');
     const hint = document.querySelector('#overlay p:not(.keys)');
     const keys = document.querySelector('#overlay .keys');
+    // A phone player has no Enter key and no WASD: the title says what the
+    // touch layer does. body[data-touch] is set by the touch layer itself.
+    const body = typeof document !== 'undefined' ? document.body : null;
+    const touch = Boolean(body && body.dataset && body.dataset.touch === 'on');
     if (title) title.textContent = STRINGS['title.heading'];
-    if (hint) hint.textContent = STRINGS['title.hint'];
-    if (keys) keys.textContent = STRINGS['title.keys'];
+    if (hint) hint.textContent = STRINGS[touch ? 'title.hint.touch' : 'title.hint'];
+    if (keys) keys.textContent = STRINGS[touch ? 'title.keys.touch' : 'title.keys'];
     if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
     if (this.endingTasksLabelEl) this.endingTasksLabelEl.textContent = STRINGS['end.tasks.label'];
   }
