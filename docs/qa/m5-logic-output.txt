@@ -1,0 +1,90 @@
+
+1. The five floors (floor registry)
+  ok  FLOORS holds floors 1..5  — 1,2,3,4,5
+  ok  floor 1 (Reception) is a 16 x 24 map  — 16 rows, 24 wide
+  FAIL floor 1: lift, spawn, task, hides and lamps all stand on floor cells  — lamp 1, lamp 2
+  ok  floor 1: every patrol waypoint is a floor cell  — 4 waypoints
+  ok  floor 1: the Manager's patrol loop is connected
+  ok  floor 2 (HR) is a 16 x 24 map  — 16 rows, 24 wide
+  ok  floor 2: lift, spawn, task, hides and lamps all stand on floor cells  — all open
+  ok  floor 2: every patrol waypoint is a floor cell  — 7 waypoints
+  ok  floor 2: a walkable route exists from the lift to the task object  — 3 cell steps
+  ok  floor 2: the Manager's patrol loop is connected
+  ok  floor 3 (Finance) is a 16 x 24 map  — 16 rows, 24 wide
+  ok  floor 3: lift, spawn, task, hides and lamps all stand on floor cells  — all open
+  ok  floor 3: every patrol waypoint is a floor cell  — 8 waypoints
+  ok  floor 3: a walkable route exists from the lift to the task object  — 14 cell steps
+  ok  floor 3: the Manager's patrol loop is connected
+  ok  floor 4 (IT) is a 16 x 24 map  — 16 rows, 24 wide
+  ok  floor 4: lift, spawn, task, hides and lamps all stand on floor cells  — all open
+  ok  floor 4: every patrol waypoint is a floor cell  — 7 waypoints
+  ok  floor 4: a walkable route exists from the lift to the task object  — 14 cell steps
+  ok  floor 4: the Manager's patrol loop is connected
+  ok  floor 5 (Executive) is a 16 x 24 map  — 16 rows, 24 wide
+  ok  floor 5: lift, spawn, task, hides and lamps all stand on floor cells  — all open
+  ok  floor 5: every patrol waypoint is a floor cell  — 7 waypoints
+  ok  floor 5: a walkable route exists from the lift to the task object  — 13 cell steps
+  ok  floor 5: the Manager's patrol loop is connected
+  ok  floor 1 has no task object of its own (its task is the printer prop)  — task = null
+  ok  floor 1 never rearranges
+
+2. The lift state machine
+  ok  the car takes 4 s per floor  — 4 s
+  ok  the doors take 0.9 s to open  — 0.9 s
+  ok  the arrival ding is a 10 m noise  — 10 m
+  ok  the failing button clicks at 2 m  — 2 m
+  ok  the car starts idle on floor 1
+  ok  a press with the doors open on your floor rides to the next floor  — {"accepted":true,"destination":2,"state":"called"}
+  ok  1 -> 2 is 4 s of travel  — 4 s
+  ok  a second press while travelling is ignored and makes no noise  — {"accepted":false,"reason":"travelling","noise":null}
+  ok  the car arrives exactly once, 4 s after the press  — 1 arrival at 4.00 s
+  ok  the car is on floor 2 after the ride
+  ok  the arrival rings one 10 m ding  — {"radius":10,"x":23,"z":15,"kind":"ding"}
+  ok  the doors open 0.9 s after the ding  — 0.90 s after the ding
+  ok  keycard level 1 opens floors 1 and 2 and refuses 3, 4, 5  — {"1":1,"2":1,"3":2,"4":3,"5":4}
+  ok  a press the keycard cannot open is refused: no movement, a 2 m tone, a red light  — {"reason":"keycard","noise":2,"state":"doors open"}
+  ok  floor 4: the first press clicks instead of calling the car  — {"accepted":false,"refused":false,"reason":"click","noise":{"radius":2,"x":0,"z":0,"kind":"click"},"light":{"color":9075258,"seconds":0.25}}
+  ok  floor 4: the second press always calls the car  — {"accepted":true,"destination":5,"noise":null}
+  ok  floor 4 -> 5 is 4 s of travel  — 4 s
+  ok  floor 3 has no failing button
+  ok  floor 5 rides to floor 1 (4 floors, 16 s)  — {"destination":1,"remaining":16}
+  ok  four floors of travel take 16 s  — 16.00 s
+
+3. The task chain
+  ok  five tasks, in order  — printer > file > stamp > server > signature
+  ok  the night starts on the printer  — printer
+  ok  floor 1: the object the game offers (id 'printer') works task 'printer'  — task.object = 'printer'
+  ok  floor 1: filing task 'printer' unlocks the next email
+  FAIL floor 2: the object the game offers (id 'printer') works task 'file'  — task.object is 'file', the interactable id is 'printer' -> the hold never counts
+  ..  floor 2: the chain stops here  — task 'file' needs targetId 'file' but Game.js:342 supplies TASK_ORDER[0] = 'printer'
+  ..  tasks filed by walking the chain as the game wires it  — 1/5 (printer)
+  FAIL every floor offers the task object the task system is waiting for  — floor 2: given 'printer', needs 'file'; floor 3: given 'file', needs 'stamp'; floor 4: given 'stamp', needs 'server'; floor 5: given 'server', needs 'signature'
+  ok  the clock runs 8:14 pm to 9:00 am  — 1214 -> 1980
+  ok  the clock reads 8:14 pm at the start  — 8:14 pm
+  ok  the night runs 766 game minutes (31 m 55 s of real time at 0.4 min/s)  — 1915 s
+  ok  the clock reads 9:00 am when it is done  — 9:00 am
+  ok  the clock label reads 12:00 am at midnight  — 12:00 am
+  ok  a filed task adds 40 game minutes  — 40
+  ok  the night cannot be finished by the five clock jumps alone (200 < 766)  — 200 of 766 min
+  ok  being caught costs 20 game minutes
+
+4. The two ending screens
+  ok  ending A ("filed") shows the ending screen
+  ok  ending A sets data-ending="filed"  — filed
+  ok  ending A title is the filed title  — "Ending A - the night is over"
+  ok  ending A line is the filed line  — "The report is filed. Nobody is in yet."
+  ok  ending A lists five tasks  — 5 rows
+  ok  ending A marks all five filed  — Printer page - filed | Your record - filed | Expense sheet - filed | Server copy - filed | Signature - filed
+  ok  ending A shows the time taken as 12 h 46 m  — "Time taken: 12 h 46 m"
+  ok  ending A has the restart action  — "Start a new night"
+  ok  ending B ("left") sets data-ending="left"  — left
+  ok  ending B title is the left title  — "Ending B - the night is over"
+  ok  ending B line is the left line  — "You can leave. It will still be due on Monday."
+  ok  ending B marks one filed and four missed  — Printer page - filed [filed] | Your record - not filed [missed] | Expense sheet - not filed [missed] | Server copy - not filed [missed] | Signature - not filed [missed]
+  ok  ending B shows the time taken as 55 m  — "Time taken: 55 m"
+  ok  hideEnding takes the screen down
+  ok  Game.endNight picks "filed" only when all five tasks are filed  — const kind = this.filedTasks.length >= TASK_ORDER.length ? 'filed' : 'left';
+  ..  the ending the night can actually reach today  — with the task-chain bug only the printer can be filed, so endNight() can only pick "left"
+  ..  the objective line at 9:00 am (Game.objectiveText, Game.js:232)  — "Task filed - wait for the next email"
+
+73 passed, 3 failed, 4 noted

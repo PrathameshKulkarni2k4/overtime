@@ -1,0 +1,54 @@
+
+R1  the diagonal wall corner
+  ok   the corner fixture is what it claims: walls at (3,2) and (4,3), open at (4,2) and (3,3)  — #..#...# / #...##.#
+  ok   the player starts clear of both walls  — (9, 5)
+  ok   the player cannot squeeze through the diagonal gap  — ended at (8.35, 5.70)
+  ok   the player stays out of both wall cells  — (8.35, 5.70)
+  ok   a 10 s diagonal walk on floor 1 never ends inside a wall  — ended at (31.68, 29.69)
+
+R2  the clock while the tab is hidden
+  ok   a 300 s gap is clamped to 0.1 s of simulation  — 6 fixed steps (0.1 s) for a 300 s delta, acc 0.0000
+  ok   a 300 s hidden-tab gap does not jump the clock (under 0.1 game minutes over 3 frames)  — advanced 0.0467 game minutes over 3 frames (3 renders); unclamped it would be 120
+  ..   the clock label after the gap  — 8:14 pm (frozen, not jumped)
+
+R3  noise across floors
+  ok   NoiseField has no floor tag and no clear() (it is one field for the whole building)  — no floor argument, no clear/reset method
+  ok   loadFloor() does not clear the noise field  — 143 lines searched
+  ok   floors 1, 3, 4 and 5 put their lift on the same world cell  — floor 1 (11,7) floor 3 (11,7) floor 4 (11,7) floor 5 (11,7)
+  FAIL a sprint on floor 1 is NOT heard by the Manager on floor 3  — heard: level 12 m at (23, 15), manager at (23, 15) — same world cell, different floor
+
+R4  the rearrangement route validation
+  ok   the route to the objective is open before the swap  — 8 cell steps
+  ok   a swap that walls the only route to the objective is refused  — false / swap blocks the route
+  ok   a swap closer than minPlayerDistance to the player is refused  — false / too close to the player
+  ok   a swap that only lengthens the route is allowed at the shipped 1.6x  — true / null / 7 -> 11
+  ok   the same swap is refused when the ratio ceiling is 1.2x  — false / route too long
+  ok   floor 1 never rearranges (the safe hub)  — 0 swaps in 600 s
+  ok   floor 2: 12 swaps in 600 s, never on a protected cell  — 12 swaps, protected broken: false
+  ok   floor 2: the route from the lift to the task object stays open
+  ok   floor 2: the Manager's patrol loop stays walkable
+  ok   floor 3: 12 swaps in 600 s, never on a protected cell  — 12 swaps, protected broken: false
+  ok   floor 3: the route from the lift to the task object stays open
+  ok   floor 3: the Manager's patrol loop stays walkable
+  ok   floor 4: 12 swaps in 600 s, never on a protected cell  — 12 swaps, protected broken: false
+  ok   floor 4: the route from the lift to the task object stays open
+  ok   floor 4: the Manager's patrol loop stays walkable
+  ok   floor 5: 12 swaps in 600 s, never on a protected cell  — 12 swaps, protected broken: false
+  ok   floor 5: the route from the lift to the task object stays open
+  ok   floor 5: the Manager's patrol loop stays walkable
+
+R5  the lift pressed twice
+  ok   only the first of five presses in a row is accepted  — accepted, travelling, travelling, travelling, travelling
+  ok   the ignored presses make no noise
+  ok   the car arrives once and dings once  — 1 arrivals, 1 dings in 20 s
+  ok   the car is on floor 2, not bounced back  — floor 2
+  ok   a press after arrival is refused by the keycard, not by the state  — "keycard"
+
+R6  the caught respawn clearing the noise field
+  ok   NoiseField offers no way to clear the field  — methods: constructor( emit( decay( heardAt(
+  FAIL Game.recoverFromCaught() clears the noise field  — { this.caughtEl.classList.add('hidden'); this.vfx.trigger('respawnFade'); this.caughtLine += 1; this.player.respawn(); this.manager.startGrace(CONFIG.manager.caughtGrace); }
+  FAIL the noise field is cleared by the time the player wakes at the lift  — level 12 m at catch, 12 m at respawn, origin (40, 26)
+  ..   the field decays to zero on its own in  — 0.86 s (manager grace after a catch is 6 s)
+  ..   is any of the caught screen's 2 s spent decaying?  — no: Game.update() returns at the caught-timer branch before noise.decay()
+
+34 passed, 3 failed, 3 noted

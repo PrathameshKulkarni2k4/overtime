@@ -14,8 +14,10 @@ export class Input {
     this.onKeyUp = (e) => this.keys.delete(e.code);
     this.onMouseMove = (e) => {
       if (!this.locked) return;
-      this.yawDelta -= e.movementX;
-      this.pitchDelta -= e.movementY;
+      // Raw deltas: Player.applyMouse negates them into the camera's yaw and
+      // pitch, so negating here too would invert the mouse on both axes.
+      this.yawDelta += e.movementX;
+      this.pitchDelta += e.movementY;
     };
     this.onLockChange = () => {
       this.locked = document.pointerLockElement !== null;
