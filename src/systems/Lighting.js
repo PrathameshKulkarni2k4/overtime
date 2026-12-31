@@ -23,7 +23,13 @@ export function dimLevel(minutes) {
 }
 
 export class Lighting {
-  constructor(scene) {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {{reduceFlicker?: boolean}} [options] reduceFlicker: the reduce
+   *        flicker option (audit A-05) - the lamps hold a steady level instead
+   *        of the sine-pair flicker. Game sets it from the settings store.
+   */
+  constructor(scene, { reduceFlicker = false } = {}) {
     const cfg = CONFIG.lighting;
     this.scene = scene;
     this.hemi = new THREE.HemisphereLight(0x8899aa, 0x0a0c10, cfg.hemiBase);
@@ -33,6 +39,16 @@ export class Lighting {
     this.lamps = [];
     this.flickerTime = 0;
     this.level = 1;
+    /** A-05: with this on the flicker is dropped; only the clock's dim is left. */
+    this.reduceFlicker = Boolean(reduceFlicker);
+  }
+
+  /**
+   * The reduce flicker option (audit A-05).
+   * @param {boolean} on true = steady lamps, no flicker
+   */
+  setReduceFlicker(on) {
+    this.reduceFlicker = Boolean(on);
   }
 
   addLamp(x, z, intensity = 45, distance = 18) {
@@ -44,6 +60,11 @@ export class Lighting {
 
   /**
    * Dim the floor for the clock's time, with the sine-pair flicker on top.
+   *
+   * With reduce flicker on (audit A-05) the sine pair is not applied: the lamp
+   * holds cfg.flickerBase, which is the flicker's own mean, so the room keeps
+   * the brightness it averages and the clock's smooth dim is the only change
+   * left on screen.
    * @param {number} dt seconds
    * @param {number} minutes clock minutes since midnight (Clock.minutes)
    */
@@ -52,10 +73,13 @@ export class Lighting {
     this.flickerTime += dt;
     this.level = dimLevel(minutes);
     for (const lamp of this.lamps) {
-      const phase = this.flickerTime * cfg.flickerRate + lamp.seed;
-      const flicker = cfg.flickerBase
-        + cfg.flickerDepth * Math.sin(phase) * Math.sin(phase * 0.37);
-      lamp.light.intensity = lamp.base * flicker * this.level;
+      let factor = cfg.flickerBase;
+      if (!this.reduceFlicker) {
+        const phase = this.flickerTime * cfg.flickerRate + lamp.seed;
+        factor = cfg.flickerBase
+          + cfg.flickerDepth * Math.sin(phase) * Math.sin(phase * 0.37);
+      }
+      lamp.light.intensity = lamp.base * factor * this.level;
     }
     this.hemi.intensity = cfg.hemiBase * this.level;
     this.ambient.intensity = cfg.ambientBase * this.level;

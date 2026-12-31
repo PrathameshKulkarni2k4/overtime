@@ -59,7 +59,7 @@ export const SUBTITLE_MAX_LENGTH = 60;
 export const STRINGS = {
   // Title / start overlay
   'title.heading': 'OVERTIME',
-  'title.hint': 'Click to look around',
+  'title.hint': 'Click or press Enter to look around',
   'title.keys': 'WASD move · Shift run · C crouch · E interact · Tab email · Esc pause',
 
   // HUD
@@ -79,6 +79,7 @@ export const STRINGS = {
   'objective.signature': 'Sign the report in the corner office',
   'objective.filed': 'Take the page to a terminal',
   'objective.done': 'Task filed - wait for the next email',
+  'objective.night': 'The doors are unlocked - leave',
 
   // Pause screen (Esc)
   'pause.heading': 'Paused',

@@ -153,7 +153,7 @@ describe('ui strings: the table covers everything the UI asks for', () => {
 
   it('objective lines are one line each and 60 characters or less', () => {
     const objectives = Object.entries(STRINGS).filter(([k]) => k.startsWith('objective.'));
-    expect(objectives.length).toBe(7);
+    expect(objectives.length).toBe(8);
     for (const [key, text] of objectives) {
       expect(text, key).not.toContain('\n');
       expect(text.length, `${key}: ${text}`).toBeLessThanOrEqual(OBJECTIVE_MAX_LENGTH);

@@ -25,7 +25,7 @@
     </div>
     <div id="caught" class="hidden"><span id="caught-line"></span></div>
     <!-- Ending A (filed) and Ending B (left): the same screen, two endings. -->
-    <div id="ending" class="hidden" data-ending="filed">
+    <div id="ending" class="hidden" data-ending="filed" role="dialog" aria-modal="true" aria-labelledby="ending-title">
       <div class="ending-card">
         <p class="ending-title" id="ending-title"></p>
         <p class="ending-line" id="ending-line"></p>
@@ -131,9 +131,12 @@
       </div>
     </div>
 
-    <div id="overlay">
+    <!-- A-09: the title screen is a button, so it takes the keyboard focus and
+         Enter or Space starts the night. The hint text is filled from the
+         string table by Hud.applyStaticText(). -->
+    <div id="overlay" role="button" tabindex="0" aria-describedby="overlay-hint">
       <h1>OVERTIME</h1>
-      <p>Click to look around</p>
+      <p id="overlay-hint"></p>
       <p class="keys"></p>
     </div>
     <script type="module" src="/src/main.js"></script>

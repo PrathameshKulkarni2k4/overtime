@@ -5,8 +5,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; col
 /* The HUD: clock, objective, noise bar, Manager state, build stamp, keycard.
    It never covers the clock or the noise bar and it never takes a click.
    The base font-size is the one the HUD scale option moves (--hud-scale, set by
-   src/ui/OptionsPanel.js); every size below is relative to it. */
-#hud { position: fixed; inset: 0; pointer-events: none; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px; font-size: calc(14px * var(--hud-scale, 1)); z-index: 2; }
+   src/ui/OptionsPanel.js); every size below is relative to it.
+
+   --hud-plate is the dark plate behind every HUD text block (audit A-01). The
+   HUD text sits on the live 3D frame, so a plate is what its contrast is
+   measured against: rgba(3, 6, 10, 0.88) over the brightest pixel of a lit
+   ceiling (#f0eadf) composites to #1f2124, which holds the dimmest HUD colour
+   (#8b98a5) at 5.46:1 and the clock (#d8dee9) at 11.9:1 - see
+   tests/ui-a11y-contrast.test.js, which does the arithmetic. The plate is a
+   background, never an overlay: the clock, the noise bar and the subtitle
+   line stay uncovered. */
+#hud { --hud-plate: rgba(3, 6, 10, 0.88); position: fixed; inset: 0; pointer-events: none; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px; font-size: calc(14px * var(--hud-scale, 1)); z-index: 2; }
+/* The plate hugs the text: 1 px of vertical padding keeps the HUD strip well
+   above the pause backdrop's 104 px start, so the pause screen still never
+   covers the clock or the noise bar. */
+#hud .hud-top > *, #objective, #state { background: var(--hud-plate); padding: 1px 6px; text-shadow: 0 1px 2px rgba(3, 6, 10, 0.95); }
+/* The objective line is empty until a task announces itself: no plate then. */
+#objective:empty { display: none; }
+#objective { align-self: flex-start; }
+#state { align-self: flex-start; }
 .hud-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 1em; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa5b1; }
 #clock { color: #d8dee9; }
 #keycard { font-size: 0.786em; letter-spacing: 0.14em; color: #e0a33c; }
@@ -68,6 +85,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; col
 /* Title overlay */
 #overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; z-index: 12; }
 #overlay.hidden { display: none; }
+/* A-09: the title overlay is a button, so it takes focus and shows the ring. */
+#overlay:focus-visible { outline: 2px solid #d8dee9; outline-offset: -8px; }
 #overlay h1 { margin: 0; font-size: 42px; letter-spacing: 0.3em; font-weight: 400; }
 #overlay p { margin: 0; font-size: 13px; color: #8b98a5; }
 #overlay .keys { color: #8b98a5; font-size: 12px; }

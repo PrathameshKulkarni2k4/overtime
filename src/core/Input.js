@@ -1,3 +1,30 @@
+/**
+ * The overlays that own the keyboard while they are on screen. Tab is the
+ * game's email-log key only while none of them is up: inside a dialog the
+ * browser's own focus traversal has to run, or the pause screen cannot be
+ * reached with the keyboard at all (audit A-08).
+ */
+export const DIALOG_IDS = ['pause', 'ending', 'caught', 'overlay'];
+
+/**
+ * True while one of the dialog overlays is on screen (the title, the pause
+ * screen, the ending or the caught sheet).
+ * @param {Document} [doc]
+ * @returns {boolean}
+ */
+export function dialogOpen(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc || typeof doc.getElementById !== 'function') return false;
+  for (const id of DIALOG_IDS) {
+    const el = doc.getElementById(id);
+    if (!el) continue;
+    const hidden = el.classList && typeof el.classList.contains === 'function'
+      ? el.classList.contains('hidden')
+      : false;
+    if (!hidden) return true;
+  }
+  return false;
+}
+
 export class Input {
   constructor(target = window) {
     this.keys = new Set();
@@ -7,7 +34,13 @@ export class Input {
     this.target = target;
 
     this.onKeyDown = (e) => {
-      if (e.code === 'Tab') e.preventDefault();
+      // Tab: the email log during play, the browser's focus traversal inside a
+      // dialog. Swallowing it while the pause screen is open left every one of
+      // the nine options and the Restart button unreachable (audit A-08).
+      if (e.code === 'Tab') {
+        if (dialogOpen()) return;
+        e.preventDefault();
+      }
       if (e.repeat) return;
       this.keys.add(e.code);
     };

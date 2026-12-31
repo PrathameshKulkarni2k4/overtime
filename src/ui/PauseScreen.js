@@ -43,6 +43,8 @@ export class PauseScreen {
     this.visible = false;
     /** True while the restart question is showing. */
     this.confirming = false;
+    /** Where the keyboard focus was before the pause screen opened (A-18). */
+    this.previousFocus = null;
 
     this.el = document.getElementById('pause');
     this.headingEl = document.getElementById('pause-heading');
@@ -179,6 +181,10 @@ export class PauseScreen {
   askRestart() {
     this.confirming = true;
     if (this.confirmEl) this.confirmEl.classList.remove('hidden');
+    // A-17: the question takes the keyboard focus, on the answer that keeps
+    // the night, so an Enter meant for the danger button cannot throw the
+    // night away by accident.
+    this.focusOn(this.confirmNoEl || this.confirmYesEl);
   }
 
   /** Put the restart question away again. */
@@ -198,12 +204,56 @@ export class PauseScreen {
     return true;
   }
 
-  /** Esc opens the pause screen and closes it again. */
+  /** Esc opens the pause screen and closes it again; Tab cycles inside it. */
   onKeyDown(event) {
-    if (!event || (event.key !== 'Escape' && event.key !== 'Esc')) return;
-    if (!this.visible && !this.canPause()) return;
+    if (!event) return;
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      if (!this.visible && !this.canPause()) return;
+      if (typeof event.preventDefault === 'function') event.preventDefault();
+      this.toggle();
+      return;
+    }
+    // A-08/A-17: with Tab no longer swallowed by the game input, the dialog
+    // keeps the focus inside its own card.
+    if (this.visible && event.key === 'Tab') this.trapTab(event);
+  }
+
+  /**
+   * Every control inside the pause card that can take the focus, in the order
+   * the markup lists them - which is the order Tab walks them in.
+   * @returns {HTMLElement[]}
+   */
+  focusables() {
+    const root = this.el;
+    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    const list = [...root.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')];
+    return list.filter((el) => {
+      if (!el || el.disabled) return false;
+      // the restart question is hidden until it is asked
+      if (typeof el.closest === 'function' && el.closest('.hidden')) return false;
+      return true;
+    });
+  }
+
+  /** Keep Tab and Shift+Tab cycling inside the pause card. */
+  trapTab(event) {
+    const items = this.focusables();
+    if (items.length === 0) return; // no DOM list to walk: leave it to the browser
+    const doc = typeof document !== 'undefined' ? document : null;
+    const active = doc ? doc.activeElement : null;
+    const index = items.indexOf(active);
+    const last = items.length - 1;
+    const next = event.shiftKey
+      ? (index <= 0 ? items[last] : items[index - 1])
+      : (index === -1 || index === last ? items[0] : items[index + 1]);
     if (typeof event.preventDefault === 'function') event.preventDefault();
-    this.toggle();
+    this.focusOn(next);
+  }
+
+  /** Move the keyboard focus to an element, when the element can take it. */
+  focusOn(el) {
+    if (el && typeof el.focus === 'function') el.focus();
+    return Boolean(el);
   }
 
   /**
@@ -215,8 +265,12 @@ export class PauseScreen {
     this.visible = true;
     this.cancelRestart();
     this.renderFrameStats();
+    // A-18: remember where the focus came from, so closing gives it back.
+    const doc = typeof document !== 'undefined' ? document : null;
+    const active = doc ? doc.activeElement : null;
+    this.previousFocus = active && active !== doc.body ? active : null;
     if (this.el) this.el.classList.remove('hidden');
-    if (this.resumeEl && typeof this.resumeEl.focus === 'function') this.resumeEl.focus();
+    this.focusOn(this.resumeEl);
     if (typeof this.onPause === 'function') this.onPause();
     return true;
   }
@@ -230,6 +284,11 @@ export class PauseScreen {
     this.visible = false;
     this.cancelRestart();
     if (this.el) this.el.classList.add('hidden');
+    // A-18: the focus goes back where it was, before the pointer lock is asked
+    // for again (onResume), so a keyboard player is not dropped on the body.
+    const target = this.previousFocus;
+    this.previousFocus = null;
+    this.focusOn(target);
     if (typeof this.onResume === 'function') this.onResume();
     return true;
   }

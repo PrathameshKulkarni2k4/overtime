@@ -24,7 +24,7 @@ import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
 import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
 import { STRINGS } from '../ui/strings.js';
-import { createSound, duckAmount, distanceBetween } from '../audio/index.js';
+import { createSound, duckAmount, distanceBetween, panFor, directionFor, RECIPES } from '../audio/index.js';
 import { createMaterialLibrary, applyMaterials } from '../art/index.js';
 import { Effects } from '../vfx/index.js';
 import {
@@ -39,6 +39,24 @@ import {
   createAdaptiveQuality,
   resizePipeline,
 } from '../render/index.js';
+
+/**
+ * The cues that are captioned only when the subtitle line is free. The player's
+ * own footsteps land every 1.4 m, so they must never caption over the Manager's
+ * footsteps, a lift, a phone or a task (audit A-12).
+ */
+const QUIET_CUES = new Set(['footstep_carpet']);
+
+/** The cue each task object makes when the hold on it completes (audit A-12). */
+const TASK_CUES = { file: 'keyboard', stamp: 'stamp' };
+
+/** A desk phone rings at scripted times (DESIGN.md, noise table): one ring every
+ *  this many game minutes, with an 18 m noise where it stands. */
+const PHONE_RING_MINUTES = 45;
+const PHONE_NOISE_RADIUS = 18;
+
+/** How near a lit lamp the player has to stand to hear its buzz, in metres. */
+const LAMP_BUZZ_RANGE = 4.5;
 
 export class Game {
   constructor(canvas) {
@@ -67,12 +85,18 @@ export class Game {
     this.lift = new Lift(CONFIG);
     this.hud = new Hud();
     this.paused = false;
-    this.hud.onPause = () => { this.paused = true; };
+    this.hud.onPause = () => {
+      this.paused = true;
+      if (document.exitPointerLock) document.exitPointerLock();   // QA BUG-10
+    };
     this.hud.onResume = () => {
       this.paused = false;
       this.input.requestLock(this.canvas);
     };
-    this.sound = createSound({ onSubtitle: (line) => this.hud.subtitle(line) });
+    this.sound = createSound({
+      onSubtitle: (line, info) =>
+        this.hud.subtitle(line, { quiet: Boolean(info && QUIET_CUES.has(info.name)) }),
+    });
     this.hud.frameStats = () => this.frameStats();
     this.settings = this.hud.settings;
     this.settings.subscribe((key, value) => this.applySetting(key, value));
@@ -98,6 +122,15 @@ export class Game {
     this.caughtLine = 0;
     this.filedTasks = [];
     this.ended = false;
+    // The night has started once the title overlay is down: the cues that
+    // belong to the night (a ringing phone, a buzzing lamp) wait for it.
+    this.started = false;
+    // The scripted desk phone: which ring is due, and the loop playing now.
+    this.phoneRingIndex = 0;
+    this.phoneRingTimer = 0;
+    this.phoneHandle = null;
+    // The lamp buzz loop, while the player stands under a lit lamp.
+    this.lampBuzzHandle = null;
     // The building's rearrangement: game seconds, the per-floor state, and the
     // scan timer that keeps the grid walk off most frames.
     this.gameSeconds = 0;
@@ -148,18 +181,26 @@ export class Game {
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
 
     this.applySetting('fov', this.settings.get('fov'));
+    this.applySetting('reduceFlicker', this.settings.get('reduceFlicker'));
+    this.applySetting('headBob', this.settings.get('headBob'));
     this.email.receive(CONFIG.task.printer.id);
     this.hud.applyStaticText();
     this.hud.setObjective(this.tasks.objectiveText);
 
+    // A-09: the title screen starts on a click or on Enter/Space. It is a
+    // button (index.html), so it also takes the focus when the page loads.
     this.overlay = document.getElementById('overlay');
-    this.overlay.addEventListener('click', () => {
-      this.overlay.classList.add('hidden');
-      this.input.requestLock(this.canvas);
-      this.sound.unlock();
-      this.sound.play('ambient_bed');
-      this.sound.play('hum');
-    });
+    if (this.overlay) {
+      this.overlay.addEventListener('click', () => this.startNight());
+      this.overlay.addEventListener('keydown', (event) => {
+        if (!event) return;
+        const isStart = event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space';
+        if (!isStart) return;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        this.startNight();
+      });
+      if (typeof this.overlay.focus === 'function') this.overlay.focus();
+    }
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }
@@ -239,9 +280,44 @@ export class Game {
     this.loop.start();
   }
 
+  /**
+   * Start the night: take the title overlay down, take the pointer lock and let
+   * the sound system start. Called by a click on the overlay and by Enter or
+   * Space on it, so the night can be started from the keyboard (audit A-09).
+   * Safe to call twice: only the first call does anything.
+   * @returns {boolean} true when this call started the night
+   */
+  startNight() {
+    if (!this.overlay || this.overlay.classList.contains('hidden')) return false;
+    this.overlay.classList.add('hidden');
+    this.started = true;
+    this.input.requestLock(this.canvas);
+    this.sound.unlock();
+    this.sound.play('ambient_bed');
+    this.sound.play('hum');
+    return true;
+  }
+
+  /**
+   * A cue from the string table with its bracketed direction word replaced by
+   * the real side, measured the way the audio module measures a pan (panFor and
+   * directionFor), so the word matches the sound (audit A-13).
+   * @param {string} key a cue key in strings.js
+   * @param {{x: number, z: number}} position where the sound came from
+   * @returns {string} the cue, or '' when the key is unknown
+   */
+  directedCue(key, position) {
+    const text = STRINGS[key];
+    if (!text) return '';
+    const listener = { x: this.player.position.x, z: this.player.position.z, yaw: this.player.yaw };
+    const direction = directionFor(panFor(listener, position));
+    if (!direction) return text;
+    return text.replace(/^\[[^\]]*\]/, `[${direction}]`);
+  }
+
   /** The objective line: the task's, or the end of the night. */
   get objectiveText() {
-    return this.clock.done ? STRINGS['objective.done'] : this.tasks.objectiveText;
+    return this.clock.done ? STRINGS['objective.night'] : this.tasks.objectiveText;
   }
 
   /**
@@ -260,6 +336,8 @@ export class Game {
       this.materials.revive();
     }
     this.floorNumber = floorNumber;
+    this.noise.setFloor(floorNumber);
+    this.manager.floor = floorNumber;
     this.floorName = entry.name;
     this.map = entry.map;
     this.world = new World(this.scene, entry.map, {
@@ -503,6 +581,128 @@ export class Game {
   }
 
   /**
+   * The player's own footsteps (audit A-12): one cue per step, with the
+   * variant the walk calls for. It is a quiet cue, so it is captioned only
+   * when the subtitle line is free.
+   * @returns {object|null} the sound handle
+   */
+  playPlayerFootstep() {
+    if (!this.player.stepped) return null;
+    const variant = this.player.crouching ? 'crouch' : this.input.sprinting ? 'sprint' : 'walk';
+    return this.sound.play('footstep_carpet', {
+      variant,
+      position: this.player.position,
+      noiseRadius: this.player.noiseRadius,
+    });
+  }
+
+  /**
+   * The sound a task object makes when the hold on it completes (audit A-12).
+   * The printer is the interact system's own cue (onInteract); the archive's
+   * keyboard and the stamp are played here.
+   * @returns {object|null} the sound handle
+   */
+  playTaskCue() {
+    const cue = TASK_CUES[this.tasks.taskId];
+    if (!cue) return null;
+    return this.sound.play(cue, { position: this.tasks.task.origin });
+  }
+
+  /**
+   * Where the desk phones on this floor stand, in world metres. World keeps one
+   * placement per dressed prop, so the phones come from there.
+   * @returns {Array<{x: number, z: number}>}
+   */
+  phonePositions() {
+    const placements = this.world && this.world.propPlacements;
+    if (!Array.isArray(placements)) return [];
+    return placements
+      .filter((placement) => placement && placement.type === 'phone')
+      .map((placement) => ({ x: placement.x, z: placement.z }));
+  }
+
+  /**
+   * The nearest desk phone on this floor rings once: the sound is positional,
+   * so its caption carries the real side, and the ring makes its 18 m noise.
+   * @returns {{x: number, z: number}|null} where it rang, or null with no phone
+   */
+  ringPhone() {
+    const phones = this.phonePositions();
+    if (phones.length === 0) return null;
+    let at = phones[0];
+    for (const phone of phones) {
+      if (distanceBetween(this.player.position, phone) < distanceBetween(this.player.position, at)) at = phone;
+    }
+    this.phoneHandle = this.sound.play('phone_ring', { position: at });
+    // One cycle of the loop, then silence until the next scripted ring.
+    this.phoneRingTimer = RECIPES.phone_ring.length;
+    this.noise.emit(PHONE_NOISE_RADIUS, at.x, at.z);
+    this.events.emit('phone', { x: at.x, z: at.z });
+    return at;
+  }
+
+  /**
+   * A desk phone rings at scripted times: one ring every PHONE_RING_MINUTES of
+   * the night, and the loop stops when its cycle is over (audit A-12).
+   * @param {number} dt seconds
+   */
+  updatePhoneRing(dt) {
+    if (this.phoneRingTimer > 0) {
+      this.phoneRingTimer -= dt;
+      if (this.phoneRingTimer <= 0) {
+        this.phoneRingTimer = 0;
+        if (this.phoneHandle && typeof this.phoneHandle.stop === 'function') this.phoneHandle.stop();
+        this.phoneHandle = null;
+      }
+    }
+    if (!this.started) return;
+    const elapsed = this.clock.minutes - CONFIG.clock.startMinutes;
+    const index = Math.floor(elapsed / PHONE_RING_MINUTES);
+    if (index <= this.phoneRingIndex) return;
+    this.phoneRingIndex = index;
+    this.ringPhone();
+  }
+
+  /**
+   * The buzz of the nearest lit lamp, in world metres, or null when the player
+   * is not standing near one.
+   * @returns {{x: number, z: number}|null}
+   */
+  nearestLitLamp() {
+    const lamps = this.lighting && this.lighting.lamps;
+    if (!Array.isArray(lamps)) return null;
+    let best = null;
+    let bestDistance = LAMP_BUZZ_RANGE;
+    for (const lamp of lamps) {
+      if (!lamp || !lamp.light || lamp.light.visible === false) continue;
+      const at = { x: lamp.light.position.x, z: lamp.light.position.z };
+      const distance = distanceBetween(this.player.position, at);
+      if (distance <= bestDistance) {
+        bestDistance = distance;
+        best = at;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Start the lamp buzz when the player comes under a lit lamp and stop it when
+   * they leave. Only the two transitions play, so the caption is not repeated
+   * every frame (audit A-12).
+   */
+  updateLampBuzz() {
+    if (!this.started) return;
+    const at = this.nearestLitLamp();
+    if (at && !this.lampBuzzHandle) {
+      this.lampBuzzHandle = this.sound.play('lamp_buzz', { position: at });
+    } else if (!at && this.lampBuzzHandle) {
+      const handle = this.lampBuzzHandle;
+      this.lampBuzzHandle = null;
+      if (typeof handle.stop === 'function') handle.stop();
+    }
+  }
+
+  /**
    * The difficulty setting in force: read the level, keep its multipliers and
    * apply them where the game uses them - the Manager's speed, the clock's
    * minutes per second, and the noise bar (hidden on Overtime; the bar is
@@ -546,6 +746,8 @@ export class Game {
   }
 
   update(dt) {
+    if (!this.started) return;   // QA BUG-05: the night begins on the title click
+    if (this.ended) return;      // QA BUG-06: the night stops at 9:00 am
     if (this.hud.paused) return;
     if (this.caughtTimer > 0) {
       this.caughtTimer -= dt;
@@ -558,6 +760,7 @@ export class Game {
     const invert = this.settings.get('invertY') ? -1 : 1;
     this.player.applyMouse(mouse.yawDelta * sens, mouse.pitchDelta * sens * invert);
     this.player.update(dt, this.input, this.map);
+    this.playPlayerFootstep();
     this.updateRearrange(dt);
 
     // The torch: F toggles it, R swaps a spare in, and it burns as it burns.
@@ -571,7 +774,7 @@ export class Game {
       this.noise.emit(liftStep.noise.radius, liftStep.noise.x, liftStep.noise.z);
     }
     if (liftStep.event === 'arrived') {
-      this.hud.subtitle('cue.lift.ding');
+      // The ding is positional, so its own caption carries the real side (A-13).
       this.vfx.trigger('liftDoors', { x: this.world.liftButton.x, z: this.world.liftButton.z });
       this.sound.play('lift_ding', { position: this.world.liftButton });
       if (this.lift.floor !== this.floorNumber) this.loadFloor(this.lift.floor);
@@ -602,16 +805,24 @@ export class Game {
     });
     if (result.event === 'filed') this.fileTask();
     if (result.event === 'unlocked') this.email.receive(this.tasks.taskId);
+    // The server's beeps and the cue a completed hold makes (audit A-12).
+    if (result.event === 'beep') this.sound.play('server_beep', { position: this.tasks.task.origin });
+    if (result.event === 'complete') this.playTaskCue();
 
     this.sound.setListener({ x: this.player.position.x, z: this.player.position.z, yaw: this.player.yaw });
     this.sound.setDuck(duckAmount(distanceBetween(this.player.position, this.manager.position)));
     const caught = this.manager.update(dt, this.player, this.noise, { torchOn: this.torch.on });
     if (this.manager.state !== this.lastManagerState) {
-      if (this.manager.state === 'chase') this.hud.subtitle('cue.footsteps.slow');
+      if (this.manager.state === 'chase') {
+        // The direction word is the real side of him, not a fixed tag (A-13).
+        this.hud.subtitle(this.directedCue('cue.footsteps.slow', this.manager.position));
+      }
       this.lastManagerState = this.manager.state;
     }
     if (caught) this.caught();
     this.updateManagerFootsteps(dt);
+    this.updatePhoneRing(dt);
+    this.updateLampBuzz();
 
     if (this.liftFlash > 0) {
       this.liftFlash -= dt;
@@ -715,6 +926,10 @@ export class Game {
     // preset here with no other change.
     if (key === 'quality' && this.post) this.applyQuality(value);
     if (key === 'difficulty') this.applyDifficulty();
+    // A-05: reduce flicker - the lamps hold a steady level, no sine-pair flicker.
+    if (key === 'reduceFlicker' && this.lighting) this.lighting.setReduceFlicker(value);
+    // A-04: head bob - 0 % is no bob at all, 100 % is the full 3.5 cm dip.
+    if (key === 'headBob' && this.player) this.player.setHeadBob(value);
   }
 
   endNight() {
@@ -742,6 +957,7 @@ export class Game {
     this.caughtEl.classList.add('hidden');
     this.vfx.trigger('respawnFade');
     this.caughtLine += 1;
+    this.noise.clear();
     this.player.respawn();
     this.manager.startGrace(CONFIG.manager.caughtGrace);
   }

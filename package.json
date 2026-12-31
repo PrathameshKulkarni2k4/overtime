@@ -1,7 +1,7 @@
 {
   "name": "overtime",
   "private": true,
-  "version": "0.5.1",
+  "version": "1.0.0",
   "type": "module",
   "description": "Overtime - a night-shift office horror game in three.js",
   "scripts": {

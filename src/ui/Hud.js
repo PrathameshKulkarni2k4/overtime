@@ -51,6 +51,8 @@ export class Hud {
     // The subtitle line
     this.subtitleEl = document.getElementById('subtitle');
     this.subtitleTimer = null;
+    /** True while the line on screen is a quiet cue (the player's own footsteps). */
+    this.quietCue = false;
     if (this.subtitleEl && typeof this.subtitleEl.setAttribute === 'function') {
       this.subtitleEl.setAttribute('aria-label', STRINGS['subtitle.label']);
     }
@@ -131,10 +133,13 @@ export class Hud {
    * is accepted. A new cue replaces the one on screen and restarts the 2 s.
    *
    * @param {string} text a cue key from strings.js, or the cue itself
+   * @param {{quiet?: boolean}} [options] quiet: a cue that must never take the
+   *        line away from anything already on screen (the player's own
+   *        footsteps, which would otherwise caption over the Manager's)
    * @returns {boolean} true when the cue went on screen; false when subtitles
    *          are switched off or the cue is empty
    */
-  subtitle(text) {
+  subtitle(text, options = {}) {
     const cue = STRINGS[text] !== undefined ? STRINGS[text] : text;
     if (!cue || typeof cue !== 'string' || cue.trim() === '') return false;
     if (!this.settings.get('subtitles')) {
@@ -142,6 +147,13 @@ export class Hud {
       return false;
     }
     if (!this.subtitleEl) return false;
+
+    const quiet = Boolean(options && options.quiet);
+    const lineUp = this.subtitleEl.classList
+      && typeof this.subtitleEl.classList.contains === 'function'
+      && !this.subtitleEl.classList.contains('hidden');
+    if (quiet && lineUp && !this.quietCue) return false;
+    this.quietCue = quiet;
 
     this.subtitleEl.textContent = cue;
     this.subtitleEl.classList.remove('hidden');
@@ -154,6 +166,7 @@ export class Hud {
   hideSubtitle() {
     clearTimeout(this.subtitleTimer);
     this.subtitleTimer = null;
+    this.quietCue = false;
     if (this.subtitleEl) this.subtitleEl.classList.add('hidden');
   }
 
@@ -246,6 +259,9 @@ export class Hud {
       this.endingTimeEl.textContent = fill(STRINGS['end.time'], { time: this.formatDuration(timeMinutes) });
     }
     if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
+    // A-10: the ending has exactly one action. The keyboard focus goes to it,
+    // so a new night can be started without a pointer.
+    if (this.restartEl && typeof this.restartEl.focus === 'function') this.restartEl.focus();
     if (this.endingTasksEl) {
       this.endingTasksEl.textContent = '';
       for (const task of TASK_KEYS) {
