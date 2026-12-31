@@ -153,10 +153,11 @@ describe('the renderer numbers', () => {
     expect(createBackground(RENDER).getHex()).toBe(RENDER.background);
   });
 
-  it('carries the post numbers: bloom 0.35 / 0.6, grain 4 percent, vignette 10 percent', () => {
+  it('carries the post numbers: bloom 0.35 / 0.6, grain 1.5 percent, vignette 10 percent', () => {
     expect(RENDER.bloom.strength).toBe(0.35);
     expect(RENDER.bloom.radius).toBe(0.6);
-    expect(RENDER.grain.amount).toBe(0.04);
+    // Grain came down from 4 percent when the textured walls made it read as static.
+    expect(RENDER.grain.amount).toBe(0.015);
     // The M4 darkness fix: the vignette came down from 15 percent to 10.
     expect(RENDER.vignette.amount).toBe(0.1);
   });

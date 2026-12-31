@@ -542,6 +542,16 @@ export class Game {
   tileShell(map) {
     const cols = map[0].length;
     const rows = map.length;
+    // The walls are 2 m x 3 m boxes with 0..1 UVs: repeat the brick work so a
+    // brick reads at about 20 cm, not one giant brick per wall.
+    const wall = this.materials.get('plaster');
+    if (wall) {
+      for (const tex of [wall.map, wall.roughnessMap, wall.normalMap, wall.userData && wall.userData.heightMap]) {
+        if (!tex) continue;
+        tex.repeat.set(1.25, 3.75);
+        tex.needsUpdate = true;
+      }
+    }
     for (const name of ['carpet', 'ceiling']) {
       const material = this.materials.get(name);
       if (!material) continue;

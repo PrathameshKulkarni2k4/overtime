@@ -346,7 +346,7 @@ export const CONFIG = {
     bloom: { strength: 0.35, radius: 0.6, threshold: 0.8 },
     // Grain: 4 percent, stepped at 24 per second so it does not shimmer with
     // the frame rate. cellSize is the speck size in device pixels.
-    grain: { amount: 0.04, cellSize: 1, framesPerSecond: 24 },
+    grain: { amount: 0.015, cellSize: 1, framesPerSecond: 24 },
     // Vignette: 10 percent darkening at the corners, starting at 45 percent
     // of the way out from the centre. Was 15 percent at v0.5.0, which on a
     // dark frame is a fifth of the light gone where the corridor is.
