@@ -1,5 +1,7 @@
 # Overtime
 
+Play it: https://prathameshkulkarni2k4.github.io/overtime/
+
 Full game design: [DESIGN.md](DESIGN.md)
 
 A night-shift office horror game in three.js. Floor 1 grey-box: walk a dark office,
