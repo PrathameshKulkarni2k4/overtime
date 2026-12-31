@@ -54,6 +54,23 @@ export class Player {
     this.camera.rotation.x = this.pitch;
   }
 
+  /**
+   * Put the player on a spot — a new floor, the lift — and make it the place
+   * they wake up if the Manager catches them.
+   * @param {number} x
+   * @param {number} z
+   * @param {number} [yaw]
+   */
+  placeAt(x, z, yaw = Math.PI) {
+    this.spawn = { x, z };
+    this.position.set(x, 0, z);
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.noiseRadius = 0;
+    this.crouching = false;
+    this.syncCamera();
+  }
+
   respawn() {
     this.position.set(this.spawn.x, 0, this.spawn.z);
     this.yaw = Math.PI;

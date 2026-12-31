@@ -43,6 +43,80 @@ export const CONFIG = {
     ringColor: 0xe0a33c,
     ringOpacity: 0.9,
   },
+  // The building: five floors, one lift, one night.
+  building: {
+    firstFloor: 1,
+    lastFloor: 5,
+  },
+  // Keycard levels 1..5. Level 1 is in your pocket at 8:14 pm; each filed task
+  // raises it by one. A door or the lift opens when the level is at least the
+  // floor's requirement — which is why level 1 opens floors 1 and 2 only.
+  keycard: {
+    startLevel: 1,
+    maxLevel: 5,
+    requiredLevel: { 1: 1, 2: 1, 3: 2, 4: 3, 5: 4 },
+    // A refused door: a red light and a 2 m low tone, and it does not move.
+    refusedNoiseRadius: 2,
+    refusedToneHz: 110,
+    refusedColor: 0xff2a2a,
+    refusedFlashSeconds: 0.6,
+  },
+  // The lift: the only way between floors. The call button is silent, the
+  // arrival dings at 10 m, the car takes 4 s per floor and cannot be cancelled.
+  lift: {
+    buttonId: 'lift',
+    buttonHoldSeconds: 0.15,
+    secondsPerFloor: 4,
+    doorSeconds: 0.9,
+    rideStep: 1,
+    callNoiseRadius: 0,
+    arriveNoiseRadius: 10,
+    clickNoiseRadius: 2,
+    // floor -> chance that the first press at that stop does nothing but click
+    failChance: { 4: 0.5 },
+    clickSeconds: 0.25,
+    clickColor: 0x8a7a3a,
+    acceptedColor: 0x3c8f4f,
+    acceptedFlashSeconds: 0.4,
+    panelColor: 0x2a6f7a,
+    doorColor: 0x1d2126,
+    doorWidth: 1.6,
+    doorHeight: 2.2,
+    doorDepth: 0.12,
+    panelWidth: 0.16,
+    panelHeight: 0.24,
+    panelDepth: 0.08,
+    panelOffset: 0.75,
+    panelY: 1.25,
+  },
+  // The grey-box room itself: slab, ceiling, walls, and the build budget.
+  world: {
+    wallHeight: 3,
+    floorColor: 0x2a2f36,
+    ceilingColor: 0x1a1d22,
+    wallColor: 0x3b424c,
+    buildBudgetMs: 30,
+  },
+  // Floors 2-5 carry one task object each: the cabinet, the desk, the terminal, the pad.
+  floorTask: {
+    id: 'task-object',
+    holdSeconds: 1.5,
+    noiseRadius: 5,
+    warmupSeconds: 0,
+    dropSeconds: 1.5,
+    pickupNoise: 0,
+    width: 0.7,
+    height: 0.95,
+    depth: 0.5,
+    color: 0x4a5058,
+  },
+  // A hiding spot: a low desk you can get under.
+  hideSpot: {
+    width: 1.2,
+    height: 0.7,
+    depth: 0.6,
+    color: 0x30363d,
+  },
   // The M1 task: the printer. One task per floor, in order.
   task: {
     announceRadius: 3,

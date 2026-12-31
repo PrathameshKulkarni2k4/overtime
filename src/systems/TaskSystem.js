@@ -51,7 +51,7 @@ function resolveTask(config, id) {
 function objectiveFor(config, id) {
   const custom = config.task && config.task.objectives && config.task.objectives[id];
   if (custom) return custom;
-  return id === 'printer' ? STRINGS['objective.printer'] : OBJECTIVE_DEFAULTS[id];
+  return STRINGS[`objective.${id}`] || OBJECTIVE_DEFAULTS[id];
 }
 
 /**

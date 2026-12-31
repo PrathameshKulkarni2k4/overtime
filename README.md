@@ -1,5 +1,7 @@
 # Overtime
 
+Five floors, five tasks, one night: 8:14 pm to 9:00 am. Milestone M2 in progress.
+
 Play it: https://prathameshkulkarni2k4.github.io/overtime/
 
 Full game design: [DESIGN.md](DESIGN.md)
