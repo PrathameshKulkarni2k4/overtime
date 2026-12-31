@@ -11,7 +11,15 @@ import {
   resizePipeline,
   applyQuality,
 } from '../src/render/presets.js';
-import { createFog, createBackground } from '../src/render/renderer.js';
+import { createFog, createBackground, describeRenderer } from '../src/render/renderer.js';
+import {
+  isSoftwareRenderer,
+  createAdaptiveQuality,
+  bootQuality,
+  qualityFromSearch,
+  chooseBootQuality,
+  SOFTWARE_RENDERER_PATTERN,
+} from '../src/render/adaptive.js';
 import { AmbientOcclusionPass } from '../src/render/aoPass.js';
 import { GrainVignetteShader, ColorGradeShader } from '../src/render/shaders.js';
 import { POST_ORDER } from '../src/render/post.js';
@@ -145,11 +153,28 @@ describe('the renderer numbers', () => {
     expect(createBackground(RENDER).getHex()).toBe(RENDER.background);
   });
 
-  it('carries the post numbers: bloom 0.35 / 0.6, grain 4 percent, vignette 15 percent', () => {
+  it('carries the post numbers: bloom 0.35 / 0.6, grain 4 percent, vignette 10 percent', () => {
     expect(RENDER.bloom.strength).toBe(0.35);
     expect(RENDER.bloom.radius).toBe(0.6);
     expect(RENDER.grain.amount).toBe(0.04);
-    expect(RENDER.vignette.amount).toBe(0.15);
+    // The M4 darkness fix: the vignette came down from 15 percent to 10.
+    expect(RENDER.vignette.amount).toBe(0.1);
+  });
+
+  it('carries the M4 brightness fix: exposure 2, lamps 160 cd over 18 m, AO 0.55', () => {
+    expect(RENDER.toneMappingExposure).toBe(2);
+    expect(RENDER.lamps.intensity).toBe(160);
+    // The look book's reach: 18 m.
+    expect(RENDER.lamps.distance).toBe(18);
+    expect(RENDER.ao.intensity).toBe(0.55);
+  });
+
+  it('names the adaptive boot numbers: 30 frames, drop to low, software renderer rule', () => {
+    expect(RENDER.adaptive.sampleFrames).toBe(30);
+    expect(RENDER.adaptive.dropTo).toBe('low');
+    expect(RENDER.adaptive.softwareRenderer).toBe(true);
+    // The budget the samples are measured against is the frame budget itself.
+    expect(RENDER.frameBudgetMs).toBe(16.6);
   });
 
   it('puts ambient occlusion at half resolution', () => {
@@ -275,6 +300,33 @@ describe('the quality switch', () => {
     expect(lamps.filter((lamp) => lamp.light.visible)).toHaveLength(4);
   });
 
+  it('switches the scene target\'s MSAA with the preset: off on low, 4x on medium and high', () => {
+    const post = fakePost();
+    post.samples = [];
+    post.setSamples = function setSamples(n) { this.samples.push(n); };
+    const target = { renderer: fakeRenderer(), post, torchLight: fakeTorchLight(), lamps: [] };
+
+    applyQuality(target, 'low', RENDER);
+    applyQuality(target, 'medium', RENDER);
+    applyQuality(target, 'high', RENDER);
+    expect(post.samples).toEqual([0, 4, 4]);
+    expect(QUALITY_PRESETS.low.msaaSamples).toBe(0);
+    expect(QUALITY_PRESETS.medium.msaaSamples).toBe(4);
+    expect(QUALITY_PRESETS.high.msaaSamples).toBe(4);
+  });
+
+  it('leaves a post chain alone that has no setSamples, and a preset with no msaaSamples', () => {
+    const post = fakePost(); // no setSamples
+    const target = { renderer: fakeRenderer(), post, torchLight: fakeTorchLight(), lamps: [] };
+    expect(() => applyQuality(target, 'low', RENDER)).not.toThrow();
+
+    const called = [];
+    const withSamples = { setFlags() {}, setSamples: (n) => called.push(n) };
+    const custom = { ...RENDER, presets: { low: { ...RENDER.presets.low, msaaSamples: undefined } } };
+    applyQuality({ renderer: fakeRenderer(), post: withSamples, torchLight: fakeTorchLight(), lamps: [] }, 'low', custom);
+    expect(called).toEqual([]);
+  });
+
   it('returns the preset it applied, and reports its name', () => {
     const target = { renderer: fakeRenderer(), post: fakePost(), torchLight: fakeTorchLight(), lamps: [] };
     const preset = applyQuality(target, 'high', RENDER);
@@ -391,5 +443,149 @@ describe('the render module in node, with no WebGL context', () => {
     timer.push(-1);
     expect(timer.frameMs).toBe(0);
     expect(timer.withinBudget).toBe(false);
+  });
+});
+
+describe('the adaptive boot quality', () => {
+  const SWIFTSHADER =
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)';
+
+  it('knows a software renderer from a GPU', () => {
+    expect(isSoftwareRenderer(SWIFTSHADER)).toBe(true);
+    expect(isSoftwareRenderer('llvmpipe (LLVM 15.0.7, 256 bits)')).toBe(true);
+    expect(isSoftwareRenderer('Mesa OffScreen')).toBe(true);
+    expect(isSoftwareRenderer('ANGLE (NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)')).toBe(false);
+    expect(isSoftwareRenderer('Apple M1')).toBe(false);
+    expect(isSoftwareRenderer('')).toBe(false);
+    expect(isSoftwareRenderer(undefined)).toBe(false);
+    expect(SOFTWARE_RENDERER_PATTERN.test(SWIFTSHADER)).toBe(true);
+  });
+
+  it('drops to low after 30 slow frames, and only on the frame it decides', () => {
+    const adaptive = createAdaptiveQuality({ cfg: RENDER, from: 'medium' });
+    expect(adaptive.samples).toBe(RENDER.adaptive.sampleFrames);
+    expect(adaptive.budgetMs).toBe(RENDER.frameBudgetMs);
+
+    let dropped = null;
+    for (let i = 0; i < RENDER.adaptive.sampleFrames - 1; i++) {
+      expect(adaptive.push(0.033)).toBeNull();
+    }
+    expect(adaptive.decided).toBe(false);
+    dropped = adaptive.push(0.033); // the 30th frame: 33 ms, over the 16.6 ms budget
+    expect(dropped).toBe('low');
+    expect(adaptive.decided).toBe(true);
+    expect(adaptive.frames).toBe(RENDER.adaptive.sampleFrames);
+    expect(adaptive.medianMs).toBeCloseTo(33, 6);
+
+    // One way and one time: no second switch after the decision.
+    expect(adaptive.push(0.033)).toBeNull();
+    expect(adaptive.push(0.5)).toBeNull();
+  });
+
+  it('stays where it is when the machine holds the budget', () => {
+    const adaptive = createAdaptiveQuality({ cfg: RENDER, from: 'medium' });
+    for (let i = 0; i < RENDER.adaptive.sampleFrames; i++) {
+      expect(adaptive.push(1 / 70)).toBeNull(); // 14.3 ms
+    }
+    expect(adaptive.decided).toBe(true);
+    expect(adaptive.medianMs).toBeCloseTo(14.29, 1);
+    expect(adaptive.push(0.2)).toBeNull();
+  });
+
+  it('uses the median, so one compile hitch does not condemn a GPU', () => {
+    const adaptive = createAdaptiveQuality({ cfg: RENDER, from: 'medium' });
+    adaptive.push(0.4); // the shader compile hitch on frame one
+    for (let i = 1; i < RENDER.adaptive.sampleFrames; i++) adaptive.push(1 / 75);
+    expect(adaptive.decided).toBe(true);
+    expect(adaptive.medianMs).toBeLessThan(RENDER.frameBudgetMs);
+  });
+
+  it('ignores a zero or nonsense delta and does not count it', () => {
+    const adaptive = createAdaptiveQuality({ cfg: RENDER, from: 'medium' });
+    adaptive.push(0);
+    adaptive.push(NaN);
+    adaptive.push(-1);
+    expect(adaptive.frames).toBe(0);
+    expect(adaptive.decided).toBe(false);
+  });
+
+  it('does nothing when the game already booted at the drop-to preset', () => {
+    const adaptive = createAdaptiveQuality({ cfg: RENDER, from: 'low' });
+    for (let i = 0; i < RENDER.adaptive.sampleFrames; i++) adaptive.push(0.5);
+    expect(adaptive.decided).toBe(true);
+    expect(adaptive.push(0.5)).toBeNull();
+  });
+
+  it('reads ?quality= out of a query string, and nothing else', () => {
+    expect(qualityFromSearch('?quality=low', RENDER)).toBe('low');
+    expect(qualityFromSearch('?foo=1&quality=high', RENDER)).toBe('high');
+    expect(qualityFromSearch('?quality=HIGH', RENDER)).toBe('high');
+    expect(qualityFromSearch('?quality=ultra', RENDER)).toBeNull();
+    expect(qualityFromSearch('', RENDER)).toBeNull();
+    expect(qualityFromSearch(undefined, RENDER)).toBeNull();
+  });
+
+  it('boots at the URL preset, then the settings store, then the config', () => {
+    expect(bootQuality({ cfg: RENDER, search: '?quality=high' })).toEqual({ name: 'high', forced: true });
+    expect(bootQuality({ cfg: RENDER, search: '' })).toEqual({ name: RENDER.quality, forced: false });
+
+    const withQuality = { get: (key) => (key === 'quality' ? 'low' : undefined) };
+    expect(bootQuality({ cfg: RENDER, settings: withQuality, search: '' })).toEqual({ name: 'low', forced: true });
+
+    // A store value that names no preset falls through to the config.
+    const withBad = { get: (key) => (key === 'quality' ? 'ultra' : undefined) };
+    expect(bootQuality({ cfg: RENDER, settings: withBad, search: '' }).name).toBe(RENDER.quality);
+  });
+
+  it('boots a software renderer at low without measuring, and leaves a forced preset alone', () => {
+    const soft = chooseBootQuality({ cfg: RENDER, rendererName: SWIFTSHADER, search: '' });
+    expect(soft.name).toBe('low');
+    expect(soft.reason).toBe('software-renderer');
+
+    const gpu = chooseBootQuality({
+      cfg: RENDER,
+      rendererName: 'ANGLE (NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)',
+      search: '',
+    });
+    expect(gpu.name).toBe(RENDER.quality);
+    expect(gpu.reason).toBe('config');
+
+    // The player asked for high by name: the software rule must not undo it.
+    const asked = chooseBootQuality({ cfg: RENDER, rendererName: SWIFTSHADER, search: '?quality=high' });
+    expect(asked.name).toBe('high');
+    expect(asked.forced).toBe(true);
+    expect(asked.reason).toBe('url');
+
+    const fromStore = chooseBootQuality({
+      cfg: RENDER,
+      rendererName: SWIFTSHADER,
+      settings: { get: (key) => (key === 'quality' ? 'medium' : undefined) },
+      search: '',
+    });
+    expect(fromStore.name).toBe('medium');
+    expect(fromStore.forced).toBe(true);
+  });
+
+  it('names the renderer from the GL context, and survives not having one', () => {
+    expect(describeRenderer(null)).toBe('');
+    expect(describeRenderer({})).toBe('');
+    expect(describeRenderer({ getContext: () => null })).toBe('');
+
+    const gl = {
+      RENDERER: 0x1f01,
+      getExtension: (name) =>
+        name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null,
+      getParameter: (p) => (p === 0x9246 ? SWIFTSHADER : 'WebKit WebGL'),
+    };
+    expect(describeRenderer({ getContext: () => gl })).toBe(SWIFTSHADER);
+    expect(isSoftwareRenderer(describeRenderer({ getContext: () => gl }))).toBe(true);
+
+    const noDebug = {
+      RENDERER: 0x1f01,
+      getExtension: () => null,
+      getParameter: () => 'llvmpipe',
+    };
+    expect(describeRenderer({ getContext: () => noDebug })).toBe('llvmpipe');
+    expect(describeRenderer({ getContext: () => { throw new Error('context lost'); } })).toBe('');
   });
 });

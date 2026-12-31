@@ -95,13 +95,14 @@ export function createPostChain({ renderer, scene, camera, cfg = CONFIG.render }
   grade.uPivot.value = cfg.grade.pivot;
   grade.uTint.value = new THREE.Vector3().fromArray(cfg.grade.tint);
 
-  /** The chain's own state: which effects are on, and the grain's clock. */
+  /** The chain's own state: which effects are on, the grain's clock and the MSAA count. */
   const state = {
     flags: { ao: false, bloom: false, grain: false, vignette: false, grade: true },
     time: 0,
     width,
     height,
     pixelRatio: renderer.getPixelRatio(),
+    samples: cfg.msaaSamples,
   };
 
   const chain = {
@@ -156,6 +157,29 @@ export function createPostChain({ renderer, scene, camera, cfg = CONFIG.render }
       const bufferHeight = Math.max(1, Math.round(h * state.pixelRatio));
       film.uResolution.value.set(bufferWidth, bufferHeight);
       film.uAspect.value = bufferWidth / bufferHeight;
+      return chain;
+    },
+
+    /**
+     * The MSAA sample count of the scene target (0 = off). The low preset
+     * runs without MSAA: on a software rasteriser the 4x half-float target is
+     * the most expensive thing in the frame, and it measured 250 ms a frame
+     * against 366 ms with it. The target is rebuilt through the composer's
+     * own reset(), so the depth texture the AO pass reads is rebuilt with it.
+     * @param {number} samples
+     */
+    setSamples(samples) {
+      const n = Number.isFinite(samples) ? Math.max(0, Math.round(samples)) : 0;
+      if (n === state.samples) return chain;
+      state.samples = n;
+      const target = createSceneTarget(
+        Math.round(state.width * state.pixelRatio),
+        Math.round(state.height * state.pixelRatio),
+        { ...cfg, msaaSamples: n },
+      );
+      composer.reset(target);
+      composer.setPixelRatio(state.pixelRatio);
+      composer.setSize(state.width, state.height);
       return chain;
     },
 

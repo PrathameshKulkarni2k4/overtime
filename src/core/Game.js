@@ -29,12 +29,14 @@ import { createMaterialLibrary, applyMaterials } from '../art/index.js';
 import { Effects } from '../vfx/index.js';
 import {
   createRenderer,
+  describeRenderer,
   createFog,
   createBackground,
   createPostChain,
   createFrameTimer,
   applyQuality,
-  resolveQualityName,
+  chooseBootQuality,
+  createAdaptiveQuality,
   resizePipeline,
 } from '../render/index.js';
 
@@ -109,7 +111,22 @@ export class Game {
     });
     this.frameTimer = createFrameTimer(CONFIG.render);
     this.preset = null;
-    this.quality = resolveQualityName(this.settings, CONFIG.render);
+    // Which preset to boot at: ?quality= in the URL, then the settings store's
+    // 'quality' key when it has one, then CONFIG.render.quality - and a
+    // software renderer (SwiftShader, llvmpipe) drops to CONFIG.render.adaptive
+    // .dropTo straight away, because it cannot hold the frame budget at all.
+    // src/render/adaptive.js has the rule; the numbers are in CONFIG.render.
+    this.rendererName = describeRenderer(this.renderer);
+    const boot = chooseBootQuality({
+      settings: this.settings,
+      cfg: CONFIG.render,
+      search: typeof window !== 'undefined' && window.location ? window.location.search : '',
+      rendererName: this.rendererName,
+    });
+    this.quality = boot.name;
+    this.qualityReason = boot.reason;
+    // The measured rule only runs when nothing asked for a preset by name.
+    this.adaptive = boot.forced ? null : createAdaptiveQuality({ cfg: CONFIG.render, from: boot.name });
     this.applyQuality(this.quality);
     // Each key's state last frame, so a press can be told from a hold.
     this.keyState = new Map();
@@ -178,6 +195,22 @@ export class Game {
     this.quality = preset.name;
     if (this.player && this.post) this.resize();
     return preset;
+  }
+
+  /**
+   * One frame of the adaptive rule: measure the first
+   * CONFIG.render.adaptive.sampleFrames frames and drop to
+   * CONFIG.render.adaptive.dropTo when the median is over frameBudgetMs.
+   * @param {number} dt seconds since the last frame
+   * @returns {string|null} the preset it switched to, or null
+   */
+  checkAdaptiveQuality(dt) {
+    if (!this.adaptive) return null;
+    const dropTo = this.adaptive.push(dt);
+    if (!dropTo) return null;
+    this.qualityReason = 'measured-frame-time';
+    this.applyQuality(dropTo);
+    return dropTo;
   }
 
   /**
@@ -335,7 +368,10 @@ export class Game {
   /** Move the three lamps onto this floor's cells, adding or dropping lights to match. */
   applyLamps(cells) {
     const lamps = this.lighting.lamps;
-    while (lamps.length < cells.length) this.lighting.addLamp(0, 0);
+    // The lamp numbers are CONFIG.render.lamps: the light's own 45 cd default
+    // was the darkest thing in the M4 build.
+    const { intensity, distance } = CONFIG.render.lamps;
+    while (lamps.length < cells.length) this.lighting.addLamp(0, 0, intensity, distance);
     while (lamps.length > cells.length) {
       const lamp = lamps.pop();
       this.scene.remove(lamp.light);
@@ -646,6 +682,7 @@ export class Game {
    */
   render(dt = 0) {
     this.frameTimer.push(dt);
+    this.checkAdaptiveQuality(dt);
     this.renderer.info.reset();
     this.post.render(dt);
     this.frameTimer.setDrawCalls(this.renderer.info.render.calls);

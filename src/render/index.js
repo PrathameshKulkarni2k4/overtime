@@ -16,7 +16,7 @@
  * Nothing here touches the DOM: the HUD is the page's own layer, outside the
  * canvas, so the chain cannot reach it.
  */
-export { createRenderer, applyRendererSettings, createFog, createBackground } from './renderer.js';
+export { createRenderer, applyRendererSettings, describeRenderer, createFog, createBackground } from './renderer.js';
 export { createPostChain, createSceneTarget, POST_ORDER } from './post.js';
 export { AmbientOcclusionPass } from './aoPass.js';
 export { GrainVignetteShader, ColorGradeShader } from './shaders.js';
@@ -34,3 +34,11 @@ export {
   resizePipeline,
   applyQuality,
 } from './presets.js';
+export {
+  SOFTWARE_RENDERER_PATTERN,
+  isSoftwareRenderer,
+  createAdaptiveQuality,
+  bootQuality,
+  qualityFromSearch,
+  chooseBootQuality,
+} from './adaptive.js';

@@ -11,6 +11,7 @@
  *   post             the post passes that are on: ao, bloom, grain, vignette
  *   pointLights      how many of the floor's lamps stay lit
  *   textureSize      the largest texture the preset may ask for, in texels
+ *   msaaSamples      MSAA samples on the scene target (0 = off)
  *
  * The colour grade is on in every preset: it is one full-screen multiply and
  * it is the look. "Post off" on low means the effect passes are off.
@@ -186,6 +187,11 @@ export function applyQuality(target, name, cfg = CONFIG.render) {
   }
 
   if (post && typeof post.setFlags === 'function') post.setFlags(preset.flags);
+
+  // The scene target's MSAA: the low preset runs without it (see post.setSamples).
+  if (post && typeof post.setSamples === 'function' && Number.isFinite(preset.msaaSamples)) {
+    post.setSamples(preset.msaaSamples);
+  }
 
   return preset;
 }

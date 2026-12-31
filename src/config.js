@@ -250,14 +250,36 @@ export const CONFIG = {
   render: {
     // The preset the game starts on. Settings.js has no 'quality' key yet, so
     // this is the one that applies; the day the store has one, it wins - see
-    // resolveQualityName() in src/render/presets.js.
+    // resolveQualityName() in src/render/presets.js. A ?quality=low|medium|high
+    // URL parameter wins over both and switches the adaptation below off.
     quality: 'medium',
 
-    // WebGLRenderer: ACES filmic tone mapping at exposure 1, sRGB output, the
-    // device pixel ratio capped at 2, MSAA 4x on the scene target.
-    toneMappingExposure: 1,
+    // Adaptive boot quality (the M4 fix for the slow first frame loop). The
+    // game takes the median of its first `sampleFrames` frame times and drops
+    // to `dropTo` when that median is over frameBudgetMs. A renderer that
+    // reports itself as software (SwiftShader, llvmpipe, Mesa offscreen) boots
+    // at `dropTo` straight away, because it cannot hold the budget at all.
+    adaptive: {
+      sampleFrames: 30,
+      dropTo: 'low',
+      softwareRenderer: true,
+    },
+
+    // WebGLRenderer: ACES filmic tone mapping at exposure 2, sRGB output, the
+    // device pixel ratio capped at 2, MSAA 4x on the scene target. Exposure
+    // was 1 at v0.5.0: ACES has a hard toe, so the linear values the dark
+    // materials and the fog leave (0.005 - 0.02) came out around 2.6x darker
+    // than they went in and the office read as black.
+    toneMappingExposure: 2,
     pixelRatioCap: 2,
     msaaSamples: 4,
+    // The ceiling lamps (src/systems/Lighting.js): the PointLight intensity in
+    // candela and the distance in metres at which the falloff reaches zero -
+    // the look book's 18 m reach, at the book's 2.7 m height. The light's own
+    // default of 45 cd left the room black once ACES was in the chain; 160 cd
+    // gives pools of light the player can read a room by.
+    lamps: { intensity: 160, distance: 18 },
+
     // The floor under the pixel ratio, so a preset with a tiny resolution
     // scale can never ask for a zero-sized buffer.
     minPixelRatio: 0.1,
@@ -284,7 +306,9 @@ export const CONFIG = {
       // The sampling radius as a fraction of the frame height, so the effect
       // looks the same at every resolution.
       radiusFraction: 0.012,
-      intensity: 0.9,
+      // Was 0.9 at v0.5.0: on the high preset the occlusion pass stacked on
+      // top of the ACES toe and took the last of the light out of the corners.
+      intensity: 0.55,
       // Metres: a neighbour nearer than this does not count as an occluder,
       // and the occlusion ramps in over `falloff`.
       bias: 0.02,
@@ -301,9 +325,10 @@ export const CONFIG = {
     // Grain: 4 percent, stepped at 24 per second so it does not shimmer with
     // the frame rate. cellSize is the speck size in device pixels.
     grain: { amount: 0.04, cellSize: 1, framesPerSecond: 24 },
-    // Vignette: 15 percent darkening at the corners, starting at 45 percent
-    // of the way out from the centre.
-    vignette: { amount: 0.15, inner: 0.45 },
+    // Vignette: 10 percent darkening at the corners, starting at 45 percent
+    // of the way out from the centre. Was 15 percent at v0.5.0, which on a
+    // dark frame is a fifth of the light gone where the corridor is.
+    vignette: { amount: 0.1, inner: 0.45 },
     // The colour grade: lift and gain, contrast around mid grey, saturation,
     // then a tint. Cool shadows, a little less colour, a little more contrast.
     grade: { contrast: 1.06, saturation: 0.94, lift: 0, gain: 1, pivot: 0.18, tint: [0.98, 1.0, 1.06] },
@@ -327,6 +352,10 @@ export const CONFIG = {
         post: [],
         pointLights: 2,
         textureSize: 512,
+        // No MSAA on the scene target: the 4x half-float target is the most
+        // expensive thing in a software-rasterised frame (250 ms against
+        // 366 ms a frame on SwiftShader, measured the same way).
+        msaaSamples: 0,
       },
       medium: {
         resolutionScale: 1,
@@ -335,6 +364,7 @@ export const CONFIG = {
         post: ['bloom', 'grain', 'vignette'],
         pointLights: 4,
         textureSize: 1024,
+        msaaSamples: 4,
       },
       high: {
         resolutionScale: 1,
@@ -343,6 +373,7 @@ export const CONFIG = {
         post: ['ao', 'bloom', 'grain', 'vignette'],
         pointLights: 4,
         textureSize: 2048,
+        msaaSamples: 4,
       },
     },
   },

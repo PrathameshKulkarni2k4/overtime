@@ -47,6 +47,27 @@ export function applyRendererSettings(renderer, cfg = CONFIG.render) {
 }
 
 /**
+ * The GL renderer string, for the adaptive boot rule: the driver's own name
+ * when the browser exposes it (WEBGL_debug_renderer_info), otherwise the plain
+ * RENDERER string. '' when there is no context to ask.
+ * @param {THREE.WebGLRenderer} renderer
+ * @returns {string}
+ */
+export function describeRenderer(renderer) {
+  try {
+    const gl = renderer && typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+    if (!gl) return '';
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = debug
+      ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+      : gl.getParameter(gl.RENDERER);
+    return typeof name === 'string' ? name : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * The scene fog: FogExp2 at the density in CONFIG.render.fog.
  * @param {object} [cfg] CONFIG.render
  * @returns {THREE.FogExp2}
