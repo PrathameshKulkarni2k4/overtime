@@ -25,15 +25,28 @@ import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
 import { STRINGS } from '../ui/strings.js';
 import { createSound, duckAmount, distanceBetween } from '../audio/index.js';
+import { createMaterialLibrary, applyMaterials } from '../art/index.js';
+import { Effects } from '../vfx/index.js';
+import {
+  createRenderer,
+  createFog,
+  createBackground,
+  createPostChain,
+  createFrameTimer,
+  applyQuality,
+  resolveQualityName,
+  resizePipeline,
+} from '../render/index.js';
 
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // The renderer, the fog and the background come from the render module
+    // and its numbers from CONFIG.render (src/render/renderer.js).
+    this.renderer = createRenderer(canvas, CONFIG.render, window.devicePixelRatio);
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05070a);
-    this.scene.fog = new THREE.FogExp2(0x05070a, 0.035);
+    this.scene.background = createBackground(CONFIG.render);
+    this.scene.fog = createFog(CONFIG.render);
 
     this.noise = new NoiseField(CONFIG.noise.decayPerSecond);
     this.props = new Props(this.scene);
@@ -56,7 +69,9 @@ export class Game {
     this.email = new EmailPanel();
     this.events = new EventBus();
     this.input = new Input();
-    this.loop = new Loop({ update: (dt) => this.update(dt), render: () => this.render() });
+    // The render callback takes the frame delta: the post chain's grain clock
+    // and the frame-time readout both need it.
+    this.loop = new Loop({ update: (dt) => this.update(dt), render: (dt) => this.render(dt) });
 
     this.keycardLevel = CONFIG.keycard.startLevel;
     this.world = null;
@@ -81,9 +96,26 @@ export class Game {
     // The torch rides on the camera; the hiding spots are the current floor's.
     this.torch = new Torch(this.player.camera);
     this.hiding = new Hiding();
+
+    // The look (M4): the post chain over the scene, the quality preset and the
+    // frame-time readout. The HUD is the DOM layer over the canvas and is
+    // never in the chain. The preset comes from the settings store when it has
+    // a 'quality' key, otherwise from CONFIG.render.quality.
+    this.post = createPostChain({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.player.camera,
+      cfg: CONFIG.render,
+    });
+    this.frameTimer = createFrameTimer(CONFIG.render);
+    this.preset = null;
+    this.quality = resolveQualityName(this.settings, CONFIG.render);
+    this.applyQuality(this.quality);
     // Each key's state last frame, so a press can be told from a hold.
     this.keyState = new Map();
     this.interact.onComplete = (item) => this.onInteract(item);
+    this.materials = createMaterialLibrary({ scale: 0.5 });
+    this.vfx = Effects.create(this.scene, CONFIG);
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
 
     this.applySetting('fov', this.settings.get('fov'));
@@ -103,12 +135,59 @@ export class Game {
     this.resize();
   }
 
+  /**
+   * The canvas changed size (or the preset changed its resolution scale): the
+   * renderer and the composer's targets take the capped pixel ratio times the
+   * preset's scale, the canvas keeps its CSS size.
+   */
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
+    this.view = resizePipeline(
+      { renderer: this.renderer, post: this.post },
+      w,
+      h,
+      window.devicePixelRatio,
+      CONFIG.render,
+      this.preset,
+    );
     this.player.camera.aspect = w / h;
     this.player.camera.updateProjectionMatrix();
+    return this.view;
+  }
+
+  /**
+   * Switch quality preset: the renderer's shadow map, the torch's shadow, the
+   * lamp budget and the post chain's passes all follow it, and the resolution
+   * scale is re-applied.
+   * @param {'low'|'medium'|'high'} name
+   * @returns {object} the preset that is now in force
+   */
+  applyQuality(name) {
+    const preset = applyQuality(
+      {
+        renderer: this.renderer,
+        post: this.post,
+        torchLight: this.torch.light,
+        lamps: this.lighting.lamps,
+      },
+      name,
+      CONFIG.render,
+    );
+    this.preset = preset;
+    this.quality = preset.name;
+    if (this.player && this.post) this.resize();
+    return preset;
+  }
+
+  /**
+   * The frame-time readout the pause screen shows: the average frame time in
+   * ms over the last CONFIG.render.frameSamples frames, the fps, the frame
+   * budget and this frame's draw calls.
+   * @returns {{frameMs:number, fps:number, budgetMs:number, drawCalls:number, drawCallBudget:number, withinBudget:boolean}}
+   */
+  frameStats() {
+    return { ...this.frameTimer.readout(), quality: this.quality };
   }
 
   start() {
@@ -131,7 +210,10 @@ export class Game {
     const entry = FLOORS[floorNumber];
     if (!entry) throw new Error(`No layout for floor ${floorNumber}`);
 
-    if (this.world) this.world.dispose();
+    if (this.world) {
+      this.world.dispose();
+      this.materials.revive();
+    }
     this.floorNumber = floorNumber;
     this.floorName = entry.name;
     this.map = entry.map;
@@ -170,6 +252,13 @@ export class Game {
     // A new floor starts the rearrangement over: no cooldown, no swaps spent.
     this.rearrangeState = createRearrangeState(CONFIG.rearrange);
     this.rearrangeScan = 0;
+
+    applyMaterials(this.world.group, this.materials);
+    this.vfx.attachFloor({
+      number: floorNumber,
+      lamps: entry.lamps,
+      bounds: { minX: 0, maxX: entry.map[0].length * CONFIG.cell, minZ: 0, maxZ: entry.map.length * CONFIG.cell },
+    });
 
     this.applyLamps(entry.lamps);
     this.hud.setObjective(this.objectiveText);
@@ -256,6 +345,16 @@ export class Game {
       const at = this.world.center(cell);
       lamps[i].light.position.set(at.x, lamps[i].light.position.y, at.z);
     });
+    // The quality preset caps how many lamps stay lit (2 on low, 4 otherwise).
+    this.applyLampBudget();
+  }
+
+  /** Only the preset's number of point lights is lit; the rest stay in the scene, off. */
+  applyLampBudget() {
+    const budget = this.preset ? this.preset.pointLights : CONFIG.render.presets[CONFIG.render.quality].pointLights;
+    this.lighting.lamps.forEach((lamp, index) => {
+      lamp.light.visible = index < budget;
+    });
   }
 
   /**
@@ -301,6 +400,7 @@ export class Game {
     this.world.setGrid(result.grid);
     this.manager.grid = result.grid;
     this.events.emit('rearrange', result);
+    this.vfx.trigger('rearrange');
   }
 
   /** A completed hold on an interactable. */
@@ -308,6 +408,7 @@ export class Game {
     if (item.id === CONFIG.task.printer.id) {
       this.sound.play('printer', { position: { x: item.x, z: item.z } });
       this.props.dropPage();
+      this.vfx.trigger('paperPickup', { x: this.world.liftButton.x, z: this.world.liftButton.z });
       this.pageDropped = true;
     } else if (item.id === CONFIG.lift.buttonId) {
       this.pressLift();
@@ -365,6 +466,7 @@ export class Game {
     }
     if (liftStep.event === 'arrived') {
       this.hud.subtitle('cue.lift.ding');
+      this.vfx.trigger('liftDoors', { x: this.world.liftButton.x, z: this.world.liftButton.z });
       this.sound.play('lift_ding', { position: this.world.liftButton });
       if (this.lift.floor !== this.floorNumber) this.loadFloor(this.lift.floor);
     }
@@ -411,6 +513,11 @@ export class Game {
 
     this.clock.tick(dt);
     this.lighting.update(dt, this.clock.minutes);
+    this.vfx.update(dt, {
+      camera: this.player.camera,
+      torchOn: this.torch.on,
+      clockProgress: this.clock.progress,
+    });
     this.email.setVisible(this.input.down('Tab'));
 
     this.hud.update({
@@ -497,6 +604,9 @@ export class Game {
       this.player.camera.fov = value;
       this.player.camera.updateProjectionMatrix();
     }
+    // Settings.js has no quality key yet; if one is added, it switches the
+    // preset here with no other change.
+    if (key === 'quality' && this.post) this.applyQuality(value);
   }
 
   endNight() {
@@ -510,6 +620,7 @@ export class Game {
   /** The Manager has the player: black screen, a line, 20 minutes gone. */
   caught() {
     this.sound.play('caught_sting');
+    this.vfx.trigger('caughtCut');
     this.caughtTimer = CONFIG.caught.screenSeconds;
     this.clock.advance(CONFIG.clock.caughtPenalty);
     const index = (this.caughtLine % CONFIG.caught.lineCount) + 1;
@@ -521,12 +632,22 @@ export class Game {
   /** Fade back in: the player wakes at the lift, the Manager waits. */
   recoverFromCaught() {
     this.caughtEl.classList.add('hidden');
+    this.vfx.trigger('respawnFade');
     this.caughtLine += 1;
     this.player.respawn();
     this.manager.startGrace(CONFIG.manager.caughtGrace);
   }
 
-  render() {
-    this.renderer.render(this.scene, this.player.camera);
+  /**
+   * One frame: the scene through the whole post chain (the HUD is DOM, outside
+   * the canvas, so it is not in the chain), and the frame time and draw calls
+   * the pause screen reads.
+   * @param {number} [dt] seconds since the last frame
+   */
+  render(dt = 0) {
+    this.frameTimer.push(dt);
+    this.renderer.info.reset();
+    this.post.render(dt);
+    this.frameTimer.setDrawCalls(this.renderer.info.render.calls);
   }
 }

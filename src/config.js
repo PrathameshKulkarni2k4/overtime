@@ -244,4 +244,106 @@ export const CONFIG = {
     screenSeconds: 2,
     lineCount: 4,
   },
+  // The look (M4): the renderer, the post chain and the quality presets. Every
+  // number the render module uses is here; src/render/** reads them and keeps
+  // no copy (design book chapters 24, 25 and 34).
+  render: {
+    // The preset the game starts on. Settings.js has no 'quality' key yet, so
+    // this is the one that applies; the day the store has one, it wins - see
+    // resolveQualityName() in src/render/presets.js.
+    quality: 'medium',
+
+    // WebGLRenderer: ACES filmic tone mapping at exposure 1, sRGB output, the
+    // device pixel ratio capped at 2, MSAA 4x on the scene target.
+    toneMappingExposure: 1,
+    pixelRatioCap: 2,
+    msaaSamples: 4,
+    // The floor under the pixel ratio, so a preset with a tiny resolution
+    // scale can never ask for a zero-sized buffer.
+    minPixelRatio: 0.1,
+    background: 0x05070a,
+    // FogExp2 over the whole building.
+    fog: { color: 0x05070a, density: 0.035 },
+
+    // Shadows: one shadow-casting light (the torch), PCFSoft. The map size is
+    // per preset (1024 on medium, 2048 on high); the torch's shadow camera
+    // covers the torch's 8 m reach.
+    shadow: {
+      near: 0.1,
+      far: 12,
+      bias: -0.0008,
+      normalBias: 0.02,
+    },
+
+    // Post chain, in order: scene -> ao -> bloom -> film (grain + vignette)
+    // -> grade -> output. Each block is that pass's numbers.
+    ao: {
+      // Half resolution: the occlusion target is half the scene buffer in
+      // each direction, then blurred back up.
+      resolutionScale: 0.5,
+      // The sampling radius as a fraction of the frame height, so the effect
+      // looks the same at every resolution.
+      radiusFraction: 0.012,
+      intensity: 0.9,
+      // Metres: a neighbour nearer than this does not count as an occluder,
+      // and the occlusion ramps in over `falloff`.
+      bias: 0.02,
+      falloff: 0.35,
+      // Metres: fade the occlusion out far from the camera.
+      fadeStart: 8,
+      fadeEnd: 20,
+      // Depth taps per pixel.
+      samples: 8,
+    },
+    // UnrealBloomPass: strength 0.35, radius 0.6. The threshold is where a
+    // pixel starts to glow, in linear light - the lamps and the torch.
+    bloom: { strength: 0.35, radius: 0.6, threshold: 0.8 },
+    // Grain: 4 percent, stepped at 24 per second so it does not shimmer with
+    // the frame rate. cellSize is the speck size in device pixels.
+    grain: { amount: 0.04, cellSize: 1, framesPerSecond: 24 },
+    // Vignette: 15 percent darkening at the corners, starting at 45 percent
+    // of the way out from the centre.
+    vignette: { amount: 0.15, inner: 0.45 },
+    // The colour grade: lift and gain, contrast around mid grey, saturation,
+    // then a tint. Cool shadows, a little less colour, a little more contrast.
+    grade: { contrast: 1.06, saturation: 0.94, lift: 0, gain: 1, pivot: 0.18, tint: [0.98, 1.0, 1.06] },
+
+    // The frame budget the readout is measured against: 16.6 ms at 1080p,
+    // under 120 draw calls per floor, over the last 60 frames.
+    frameBudgetMs: 16.6,
+    drawCallBudget: 120,
+    frameSamples: 60,
+
+    // Low / Medium / High. `post` names the effect passes that are on (the
+    // colour grade is on in all three); `shadows` is 'baked' (no dynamic
+    // shadow) or 'torch' (the torch casts one) at `shadowMapSize`;
+    // `pointLights` is how many of the floor's lamps stay lit; `textureSize`
+    // is the largest texture the preset may ask for.
+    presets: {
+      low: {
+        resolutionScale: 0.7,
+        shadows: 'baked',
+        shadowMapSize: 1024,
+        post: [],
+        pointLights: 2,
+        textureSize: 512,
+      },
+      medium: {
+        resolutionScale: 1,
+        shadows: 'torch',
+        shadowMapSize: 1024,
+        post: ['bloom', 'grain', 'vignette'],
+        pointLights: 4,
+        textureSize: 1024,
+      },
+      high: {
+        resolutionScale: 1,
+        shadows: 'torch',
+        shadowMapSize: 2048,
+        post: ['ao', 'bloom', 'grain', 'vignette'],
+        pointLights: 4,
+        textureSize: 2048,
+      },
+    },
+  },
 };

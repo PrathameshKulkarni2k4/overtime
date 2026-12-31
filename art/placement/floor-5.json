@@ -1,0 +1,200 @@
+{
+  "floor": 5,
+  "name": "Executive",
+  "count": 30,
+  "props": [
+    {
+      "prop": "ceilingLamp",
+      "cx": 2,
+      "cz": 7,
+      "rotation": 0
+    },
+    {
+      "prop": "ceilingLamp",
+      "cx": 11,
+      "cz": 12,
+      "rotation": 0
+    },
+    {
+      "prop": "ceilingLamp",
+      "cx": 20,
+      "cz": 7,
+      "rotation": 0
+    },
+    {
+      "prop": "liftDoor",
+      "cx": 11,
+      "cz": 7,
+      "rotation": 0
+    },
+    {
+      "prop": "desk",
+      "cx": 19,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "sofa",
+      "cx": 18,
+      "cz": 2,
+      "rotation": 1.5708
+    },
+    {
+      "prop": "plant",
+      "cx": 20,
+      "cz": 2,
+      "rotation": -1.5708
+    },
+    {
+      "prop": "bookshelf",
+      "cx": 19,
+      "cz": 3,
+      "rotation": 3.1416
+    },
+    {
+      "prop": "desk",
+      "cx": 1,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "desk",
+      "cx": 2,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "desk",
+      "cx": 3,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "desk",
+      "cx": 4,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "desk",
+      "cx": 5,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "officeChair",
+      "cx": 19,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "officeChair",
+      "cx": 1,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "officeChair",
+      "cx": 2,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "officeChair",
+      "cx": 3,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "officeChair",
+      "cx": 4,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "officeChair",
+      "cx": 5,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "monitor",
+      "cx": 19,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "monitor",
+      "cx": 1,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "monitor",
+      "cx": 2,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "monitor",
+      "cx": 3,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "monitor",
+      "cx": 4,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "monitor",
+      "cx": 5,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "phone",
+      "cx": 19,
+      "cz": 1,
+      "rotation": 0,
+      "host": "desk"
+    },
+    {
+      "prop": "filingCabinet",
+      "cx": 7,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "filingCabinet",
+      "cx": 8,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "whiteboard",
+      "cx": 9,
+      "cz": 1,
+      "rotation": 0
+    },
+    {
+      "prop": "waterCooler",
+      "cx": 10,
+      "cz": 1,
+      "rotation": 0
+    }
+  ]
+}

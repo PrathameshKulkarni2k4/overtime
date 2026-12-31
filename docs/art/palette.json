@@ -1,0 +1,70 @@
+{
+  "colours": {
+    "void": "#05070A",
+    "wall": "#8C97A3",
+    "dado": "#3B4652",
+    "carpet": "#2A2F36",
+    "lamp": "#FFE2B0",
+    "torch": "#E8EEF5",
+    "alert": "#A63A2B",
+    "paper": "#E9E6E0"
+  },
+  "materials": [
+    {
+      "name": "office carpet",
+      "colour": "#2A2F36",
+      "roughness": 0.95,
+      "metalness": 0,
+      "texture": "fibre"
+    },
+    {
+      "name": "painted plaster",
+      "colour": "#8C97A3",
+      "roughness": 0.85,
+      "metalness": 0,
+      "texture": "roller"
+    },
+    {
+      "name": "dado panel",
+      "colour": "#3B4652",
+      "roughness": 0.6,
+      "metalness": 0,
+      "texture": "panel joint"
+    },
+    {
+      "name": "suspended ceiling",
+      "colour": "#8C97A3",
+      "roughness": 0.9,
+      "metalness": 0,
+      "texture": "tile grid"
+    },
+    {
+      "name": "laminate desk",
+      "colour": "#3B4652",
+      "roughness": 0.55,
+      "metalness": 0,
+      "texture": "laminate grain"
+    },
+    {
+      "name": "brushed metal",
+      "colour": "#8C97A3",
+      "roughness": 0.35,
+      "metalness": 0.9,
+      "texture": "brush"
+    },
+    {
+      "name": "glass",
+      "colour": "#E8EEF5",
+      "roughness": 0.05,
+      "metalness": 0,
+      "texture": "frost"
+    },
+    {
+      "name": "paper",
+      "colour": "#E9E6E0",
+      "roughness": 0.9,
+      "metalness": 0,
+      "texture": "fibre"
+    }
+  ]
+}
