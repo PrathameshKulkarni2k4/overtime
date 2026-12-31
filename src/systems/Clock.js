@@ -12,6 +12,14 @@ export class Clock {
     this.minutes = Math.min(this.endMinutes, this.minutes + dt * this.minutesPerSecond);
   }
 
+  /**
+   * Jump the clock forward by game minutes (filing a task, being caught).
+   * @param {number} minutes
+   */
+  advance(minutes) {
+    this.minutes = Math.min(this.endMinutes, this.minutes + minutes);
+  }
+
   get progress() {
     return (this.minutes - this.startMinutes) / (this.endMinutes - this.startMinutes);
   }

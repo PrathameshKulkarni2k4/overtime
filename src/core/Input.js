@@ -7,6 +7,7 @@ export class Input {
     this.target = target;
 
     this.onKeyDown = (e) => {
+      if (e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
     };

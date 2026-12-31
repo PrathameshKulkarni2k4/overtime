@@ -10,16 +10,22 @@
     <div id="hud">
       <div class="hud-top">
         <span id="clock">8:14 pm</span>
-        <span id="stamp">v0.1.0</span>
+        <span id="stamp">v0.0.0</span>
       </div>
-      <div id="objective">Objective: reach the printer room</div>
+      <div id="objective"></div>
       <div id="noise"><div id="noise-bar"></div></div>
       <div id="state">patrol</div>
     </div>
+    <div id="email-panel" class="hidden">
+      <div class="email-from" id="email-from"></div>
+      <div class="email-subject" id="email-subject"></div>
+      <div class="email-body" id="email-body"></div>
+    </div>
+    <div id="caught" class="hidden"><span id="caught-line"></span></div>
     <div id="overlay">
       <h1>OVERTIME</h1>
       <p>Click to look around</p>
-      <p class="keys">WASD move &middot; Shift run &middot; C crouch &middot; Esc release</p>
+      <p class="keys"></p>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

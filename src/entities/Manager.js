@@ -12,6 +12,7 @@ export class Manager {
     this.position = waypoints[0].clone();
     this.state = STATE.PATROL;
     this.target = waypoints[0].clone();
+    this.graceTimer = 0;
     this.mesh = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.35, 1.1, 4, 8),
       new THREE.MeshStandardMaterial({ color: 0x8a2f2f, roughness: 0.7, emissive: 0x220000 }),
@@ -20,7 +21,20 @@ export class Manager {
     scene.add(this.mesh);
   }
 
+  /**
+   * Stand still for a moment (after a catch), then resume the patrol.
+   * @param {number} seconds
+   */
+  startGrace(seconds) {
+    this.graceTimer = seconds;
+  }
+
   update(dt, player, noise) {
+    if (this.graceTimer > 0) {
+      this.graceTimer -= dt;
+      return false;
+    }
+
     const distToPlayer = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
 
     if (distToPlayer < CONFIG.manager.alertDistance && noise.heardAt(this.position.x, this.position.z)) {
