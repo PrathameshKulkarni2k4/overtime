@@ -51,8 +51,8 @@ export class Lighting {
     this.reduceFlicker = Boolean(on);
   }
 
-  addLamp(x, z, intensity = 45, distance = 18) {
-    const lamp = new THREE.PointLight(0xffe2b0, intensity, distance, 2);
+  addLamp(x, z, intensity = 45, distance = 18, decay = 2) {
+    const lamp = new THREE.PointLight(0xffe2b0, intensity, distance, decay);
     lamp.position.set(x, 2.7, z);
     this.scene.add(lamp);
     this.lamps.push({ light: lamp, base: intensity, seed: Math.random() * 100 });

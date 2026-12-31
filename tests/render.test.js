@@ -162,9 +162,11 @@ describe('the renderer numbers', () => {
     expect(RENDER.vignette.amount).toBe(0.1);
   });
 
-  it('carries the M4 brightness fix: exposure 1.5, lamps 160 cd over 18 m, AO 0.55', () => {
+  it('carries the brightness numbers: exposure 1.5, lamps 70 cd over 18 m at decay 1.3, AO 0.55', () => {
     expect(RENDER.toneMappingExposure).toBe(1.5);
-    expect(RENDER.lamps.intensity).toBe(160);
+    // M4 fix raised this to 160 cd; the hotspot pass flattened the falloff instead.
+    expect(RENDER.lamps.intensity).toBe(70);
+    expect(RENDER.lamps.decay).toBe(1.3);
     // The look book's reach: 18 m.
     expect(RENDER.lamps.distance).toBe(18);
     expect(RENDER.ao.intensity).toBe(0.55);

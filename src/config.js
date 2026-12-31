@@ -298,7 +298,9 @@ export const CONFIG = {
     // the look book's 18 m reach, at the book's 2.7 m height. The light's own
     // default of 45 cd left the room black once ACES was in the chain; 160 cd
     // gives pools of light the player can read a room by.
-    lamps: { intensity: 160, distance: 18 },
+    // decay 1.3 instead of three's default 2: a flatter falloff keeps the wall
+    // beside a lamp from blowing out while the middle of the room stays lit.
+    lamps: { intensity: 70, distance: 18, decay: 1.3 },
 
     // The floor under the pixel ratio, so a preset with a tiny resolution
     // scale can never ask for a zero-sized buffer.

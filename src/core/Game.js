@@ -465,8 +465,8 @@ export class Game {
     const lamps = this.lighting.lamps;
     // The lamp numbers are CONFIG.render.lamps: the light's own 45 cd default
     // was the darkest thing in the M4 build.
-    const { intensity, distance } = CONFIG.render.lamps;
-    while (lamps.length < cells.length) this.lighting.addLamp(0, 0, intensity, distance);
+    const { intensity, distance, decay } = CONFIG.render.lamps;
+    while (lamps.length < cells.length) this.lighting.addLamp(0, 0, intensity, distance, decay);
     while (lamps.length > cells.length) {
       const lamp = lamps.pop();
       this.scene.remove(lamp.light);
