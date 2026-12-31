@@ -270,7 +270,7 @@ export const CONFIG = {
     // was 1 at v0.5.0: ACES has a hard toe, so the linear values the dark
     // materials and the fog leave (0.005 - 0.02) came out around 2.6x darker
     // than they went in and the office read as black.
-    toneMappingExposure: 2,
+    toneMappingExposure: 1.5,
     pixelRatioCap: 2,
     msaaSamples: 4,
     // The ceiling lamps (src/systems/Lighting.js): the PointLight intensity in

@@ -161,8 +161,8 @@ describe('the renderer numbers', () => {
     expect(RENDER.vignette.amount).toBe(0.1);
   });
 
-  it('carries the M4 brightness fix: exposure 2, lamps 160 cd over 18 m, AO 0.55', () => {
-    expect(RENDER.toneMappingExposure).toBe(2);
+  it('carries the M4 brightness fix: exposure 1.5, lamps 160 cd over 18 m, AO 0.55', () => {
+    expect(RENDER.toneMappingExposure).toBe(1.5);
     expect(RENDER.lamps.intensity).toBe(160);
     // The look book's reach: 18 m.
     expect(RENDER.lamps.distance).toBe(18);

@@ -287,6 +287,7 @@ export class Game {
     this.rearrangeScan = 0;
 
     applyMaterials(this.world.group, this.materials);
+    this.tileShell(entry.map);
     this.vfx.attachFloor({
       number: floorNumber,
       lamps: entry.lamps,
@@ -437,6 +438,25 @@ export class Game {
     this.manager.grid = result.grid;
     this.events.emit('rearrange', result);
     this.vfx.trigger('rearrange');
+  }
+
+  /**
+   * The floor and ceiling are one 48 x 32 m plane each, so their UVs run 0..1
+   * across the whole floor: repeat the texture once per 2 m cell or a single
+   * 1024 px map is stretched over the entire room.
+   */
+  tileShell(map) {
+    const cols = map[0].length;
+    const rows = map.length;
+    for (const name of ['carpet', 'ceiling']) {
+      const material = this.materials.get(name);
+      if (!material) continue;
+      for (const tex of [material.map, material.roughnessMap, material.normalMap]) {
+        if (!tex) continue;
+        tex.repeat.set(cols, rows);
+        tex.needsUpdate = true;
+      }
+    }
   }
 
   /** A completed hold on an interactable. */
