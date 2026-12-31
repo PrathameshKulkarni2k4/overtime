@@ -1,4 +1,4 @@
-import { STRINGS } from './strings.js';
+import { STRINGS, TASK_KEYS } from './strings.js';
 
 /**
  * The email panel. Holding Tab shows the current email; releasing hides it.
@@ -15,8 +15,9 @@ export class EmailPanel {
   }
 
   /**
-   * Receive an email by its strings key ('printer', 'file', ... or 'reminder.printer').
-   * The newest email is the one the panel shows.
+   * Receive an email and make it the one the panel shows.
+   * Any of the five task keys works: 'printer', 'file', 'stamp', 'server',
+   * 'signature'. A reminder key ('reminder.printer', ...) works too.
    * @param {string} key
    */
   receive(key) {
@@ -24,12 +25,39 @@ export class EmailPanel {
     this.render();
   }
 
+  /** The sender line for a key: 'From: <sender>'. The fifth email has no sender. */
+  senderLine(key) {
+    const from = STRINGS[`email.${key}.from`];
+    return `${STRINGS['email.label.from']}: ${from ?? ''}`;
+  }
+
+  /** True when the string table holds an email under this key. */
+  has(key) {
+    return STRINGS[`email.${key}.subject`] !== undefined || STRINGS[`email.${key}.body`] !== undefined;
+  }
+
   render() {
-    if (!this.key) return;
-    const from = STRINGS[`email.${this.key}.from`];
-    this.fromEl.textContent = `${STRINGS['email.label.from']}: ${from ?? ''}`;
-    this.subjectEl.textContent = `${STRINGS['email.label.subject']}: ${STRINGS[`email.${this.key}.subject`] ?? ''}`;
-    this.bodyEl.textContent = STRINGS[`email.${this.key}.body`] ?? STRINGS[this.key] ?? STRINGS['email.empty'];
+    if (!this.key) {
+      if (this.fromEl) this.fromEl.textContent = '';
+      if (this.subjectEl) this.subjectEl.textContent = '';
+      if (this.bodyEl) this.bodyEl.textContent = STRINGS['email.empty'];
+      return;
+    }
+
+    if (this.has(this.key)) {
+      if (this.fromEl) this.fromEl.textContent = this.senderLine(this.key);
+      if (this.subjectEl) {
+        this.subjectEl.textContent = `${STRINGS['email.label.subject']}: ${STRINGS[`email.${this.key}.subject`] ?? ''}`;
+      }
+      if (this.bodyEl) this.bodyEl.textContent = STRINGS[`email.${this.key}.body`] ?? '';
+      return;
+    }
+
+    // A reminder, or any key that carries its own text: the panel shows the
+    // text as the body and leaves the sender and subject lines blank.
+    if (this.fromEl) this.fromEl.textContent = '';
+    if (this.subjectEl) this.subjectEl.textContent = '';
+    if (this.bodyEl) this.bodyEl.textContent = STRINGS[this.key] ?? STRINGS['email.empty'];
   }
 
   /**
@@ -42,3 +70,6 @@ export class EmailPanel {
     this.panelEl.classList.toggle('hidden', !visible);
   }
 }
+
+/** The five task keys the panel can be handed, in order. */
+export const EMAIL_KEYS = TASK_KEYS;

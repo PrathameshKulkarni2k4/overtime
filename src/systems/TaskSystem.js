@@ -10,38 +10,85 @@ export const TASK_STATE = {
   FILED: 'filed',
 };
 
-const OBJECTIVE_KEYS = {
-  [TASK_STATE.ANNOUNCED]: 'objective.printer',
-  [TASK_STATE.AVAILABLE]: 'objective.printer',
-  [TASK_STATE.IN_PROGRESS]: 'objective.printer',
-  [TASK_STATE.COMPLETE]: 'objective.filed',
-  [TASK_STATE.FILED]: 'objective.done',
-};
+/** The five tasks, in the order their emails arrive. One per floor. */
+export const TASK_ORDER = ['printer', 'file', 'stamp', 'server', 'signature'];
 
 /**
- * Build the task state machine for the M1 printer task. Pure: no three.js,
- * no DOM, no clock — the caller applies the events it returns.
+ * Module defaults for the five tasks; `config.task.<id>` overrides any key of
+ * its own task, so the printer still comes from src/config.js unchanged.
+ * M1's config.js only describes the printer: see the M2 report for the keys
+ * to promote into it.
+ */
+const TASK_DEFAULTS = {
+  printer: { floor: 2, object: 'printer', holdSeconds: 4, noiseRadius: 14, warmupSeconds: 0.5, dropSeconds: 4.6, pickupNoise: 2, reward: 'report page 1', keycard: 1, breakable: false, beepSeconds: 0 },
+  file: { floor: 2, object: 'file', holdSeconds: 3, noiseRadius: 5, warmupSeconds: 0.5, reward: 'keycard 2', keycard: 2, breakable: false, beepSeconds: 0 },
+  stamp: { floor: 3, object: 'stamp', holdSeconds: 2, noiseRadius: 6, warmupSeconds: 0.5, reward: 'keycard 3', keycard: 3, breakable: false, beepSeconds: 0 },
+  server: { floor: 4, object: 'server', holdSeconds: 10, noiseRadius: 9, warmupSeconds: 0, reward: 'keycard 4', keycard: 4, breakable: true, beepSeconds: 2 },
+  signature: { floor: 5, object: 'signature', holdSeconds: 3, noiseRadius: 5, warmupSeconds: 0.5, reward: 'the exit', keycard: 0, breakable: false, beepSeconds: 0 },
+};
+
+/** Where each task's object stands, in world metres. `config.props.<object>` wins. */
+const ORIGIN_DEFAULTS = {
+  printer: { x: 25, z: 27 }, file: { x: 18, z: 22 }, stamp: { x: 16, z: 26 },
+  server: { x: 30, z: 18 }, signature: { x: 24, z: 8 },
+};
+
+/** Objective lines for tasks 2-5: STRINGS has no key for them yet. */
+const OBJECTIVE_DEFAULTS = {
+  file: 'Find your file in the HR archive',
+  stamp: 'Stamp the expense sheet at the finance desk',
+  server: 'Copy the report to the server',
+  signature: 'Get the final signature from the corner office',
+};
+
+function resolveTask(config, id) {
+  const override = (config.task && config.task[id]) || {};
+  const merged = { id, ...TASK_DEFAULTS[id], ...override };
+  const origin = (config.props && config.props[merged.object]) || ORIGIN_DEFAULTS[merged.object];
+  return { ...merged, origin: { x: origin.x, z: origin.z } };
+}
+
+function objectiveFor(config, id) {
+  const custom = config.task && config.task.objectives && config.task.objectives[id];
+  if (custom) return custom;
+  return id === 'printer' ? STRINGS['objective.printer'] : OBJECTIVE_DEFAULTS[id];
+}
+
+/**
+ * Build the task state machine for the five M2 tasks. Pure: no three.js, no
+ * DOM, no clock — the caller applies the events it returns.
  * @param {object} [config] the CONFIG object (or a test double of it)
- * @returns {{update: Function, state: string, objectiveText: string}} the task system
  */
 export function createTaskSystem(config = CONFIG) {
-  const task = config.task.printer;
-  const origin = config.props.printer;
-  const terminalId = config.task.terminalId;
+  const tasks = TASK_ORDER.map((id) => resolveTask(config, id));
+  const { terminalId, announceRadius, fileHoldSeconds } = config.task;
 
+  let index = 0; // the task the player is on
+  let filed = 0; // how many tasks are behind them
   let state = TASK_STATE.ANNOUNCED;
   let hold = 0;
+  let beepTimer = 0;
   let committed = false;
   let fileHold = 0;
 
-  function beginWork() {
-    state = TASK_STATE.IN_PROGRESS;
-    hold = 0;
-    committed = false;
+  const current = () => tasks[index];
+
+  function reset() {
+    hold = 0; beepTimer = 0; committed = false; fileHold = 0;
   }
 
+  /** One fixed step of the hold. Returns 'complete', 'beep' or null. */
   function work(dt, onObject) {
-    if (onObject) {
+    const task = current();
+    if (task.breakable) {
+      // A breakable hold is dropped the moment the player lets go.
+      if (!onObject) {
+        state = TASK_STATE.AVAILABLE;
+        reset();
+        return null;
+      }
+      hold += dt;
+    } else if (onObject) {
       hold += dt;
       if (hold >= task.warmupSeconds) committed = true;
     } else if (committed) {
@@ -51,9 +98,15 @@ export function createTaskSystem(config = CONFIG) {
       hold = 0;
       return null;
     }
-    if (hold < task.holdSeconds) return null;
-    hold = 0;
-    committed = false;
+
+    let beep = false;
+    if (task.beepSeconds > 0 && onObject) {
+      beepTimer += dt;
+      if (beepTimer >= task.beepSeconds) { beepTimer -= task.beepSeconds; beep = true; }
+    }
+
+    if (hold < task.holdSeconds) return beep ? 'beep' : null;
+    reset();
     state = TASK_STATE.COMPLETE;
     return 'complete';
   }
@@ -62,34 +115,42 @@ export function createTaskSystem(config = CONFIG) {
    * Advance the task one fixed step.
    * @param {number} dt seconds
    * @param {{playerPos: {x:number,z:number}, holding: boolean, targetId: string|null}} ctx
-   * @returns {{event: string|null}} 'complete' or 'filed' on the step they happen
+   * @returns {{event: string|null}} 'complete', 'beep', 'filed' or 'unlocked'
    */
   function update(dt, { playerPos, holding, targetId }) {
+    const task = current();
     const onObject = holding && targetId === task.object;
     const onTerminal = holding && targetId === terminalId;
 
     switch (state) {
       case TASK_STATE.ANNOUNCED: {
-        const d = Math.hypot(playerPos.x - origin.x, playerPos.z - origin.z);
-        if (d > config.task.announceRadius) return { event: null };
+        const d = Math.hypot(playerPos.x - task.origin.x, playerPos.z - task.origin.z);
+        if (d > announceRadius) return { event: null };
         state = TASK_STATE.AVAILABLE;
         return { event: null };
       }
       case TASK_STATE.AVAILABLE:
-        if (onObject) beginWork();
+        if (onObject) { state = TASK_STATE.IN_PROGRESS; reset(); }
         return { event: null };
       case TASK_STATE.IN_PROGRESS:
         return { event: work(dt, onObject) };
       case TASK_STATE.COMPLETE:
-        if (!onTerminal) {
-          fileHold = 0;
-          return { event: null };
-        }
+        if (!onTerminal) { fileHold = 0; return { event: null }; }
         fileHold += dt;
-        if (fileHold < config.task.fileHoldSeconds) return { event: null };
+        if (fileHold < fileHoldSeconds) return { event: null };
         fileHold = 0;
         state = TASK_STATE.FILED;
+        filed = index + 1;
         return { event: 'filed' };
+      case TASK_STATE.FILED:
+        // Still holding the terminal: the filing is not over yet.
+        if (onTerminal) return { event: null };
+        // The next email arrives: the next task unlocks, in order.
+        if (index >= tasks.length - 1) return { event: null };
+        index += 1;
+        state = TASK_STATE.ANNOUNCED;
+        reset();
+        return { event: 'unlocked' };
       default:
         return { event: null };
     }
@@ -97,31 +158,38 @@ export function createTaskSystem(config = CONFIG) {
 
   return {
     update,
-    get state() {
-      return state;
-    },
+    get state() { return state; },
+    /** The task the player is on, with its numbers. */
+    get task() { return current(); },
+    get taskId() { return current().id; },
+    get index() { return index; },
+    get totalTasks() { return tasks.length; },
+    get tasks() { return tasks; },
     /** The HUD objective line for the current state. */
     get objectiveText() {
-      return STRINGS[OBJECTIVE_KEYS[state]];
+      if (state === TASK_STATE.FILED) {
+        return index < tasks.length - 1
+          ? objectiveFor(config, tasks[index + 1].id)
+          : STRINGS['objective.done'];
+      }
+      if (state === TASK_STATE.COMPLETE) return STRINGS['objective.filed'];
+      return objectiveFor(config, current().id);
     },
-    /** 0..1 through the printer hold, for the progress ring. */
-    get progress() {
-      return Math.min(1, hold / task.holdSeconds);
-    },
+    /** 0..1 through the current task's hold, for the progress ring. */
+    get progress() { return Math.min(1, hold / current().holdSeconds); },
     /** True once the job can no longer be cancelled. */
-    get committed() {
-      return committed;
-    },
+    get committed() { return committed; },
     /** Game minutes filing this task adds to the clock. */
-    get clockJump() {
-      return config.clock.taskJump;
-    },
-    /** Keycard level this task has earned (0 until it is filed). */
+    get clockJump() { return config.clock.taskJump; },
+    /** Keycard level earned so far: 0, then +1 for each keycard task filed. */
     get keycardLevel() {
-      return state === TASK_STATE.FILED ? config.task.keycardGain : 0;
+      return tasks.slice(0, filed).reduce((level, t) => level + (t.keycard ? 1 : 0), 0);
     },
-    get reward() {
-      return task.reward;
-    },
+    get reward() { return current().reward; },
+    /** The noise radius the hold makes, in metres. */
+    get noiseRadius() { return current().noiseRadius; },
+    get holdSeconds() { return current().holdSeconds; },
+    get breakable() { return current().breakable; },
+    get beepSeconds() { return current().beepSeconds; },
   };
 }

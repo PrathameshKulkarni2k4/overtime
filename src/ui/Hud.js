@@ -1,4 +1,4 @@
-import { STRINGS } from './strings.js';
+import { STRINGS, TASK_KEYS, ENDING_KEYS, CAUGHT_LINE_COUNT, fill } from './strings.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
 const BUILD_TIME = typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : 'dev';
@@ -9,35 +9,182 @@ function formatBuildTime(iso) {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
+/**
+ * The DOM layer over the canvas: the HUD, the caught overlay and the two
+ * ending screens. Every player-facing string comes from strings.js.
+ *
+ * The HUD is the clock, the objective line, the noise bar, the Manager state
+ * word, the build stamp and the keycard level - and nothing else.
+ */
 export class Hud {
   constructor() {
+    // The HUD
     this.clockEl = document.getElementById('clock');
     this.stateEl = document.getElementById('state');
     this.noiseEl = document.getElementById('noise-bar');
     this.objectiveEl = document.getElementById('objective');
     this.stampEl = document.getElementById('stamp');
-    this.stampEl.textContent = STRINGS['hud.stamp']
-      .replace('{version}', VERSION)
-      .replace('{time}', formatBuildTime(BUILD_TIME));
+    this.keycardEl = document.getElementById('keycard');
+
+    // The caught overlay
+    this.caughtEl = document.getElementById('caught');
+    this.caughtLineEl = document.getElementById('caught-line');
+
+    // The ending screens
+    this.endingEl = document.getElementById('ending');
+    this.endingTitleEl = document.getElementById('ending-title');
+    this.endingLineEl = document.getElementById('ending-line');
+    this.endingTasksLabelEl = document.getElementById('ending-tasks-label');
+    this.endingTasksEl = document.getElementById('ending-tasks');
+    this.endingTimeEl = document.getElementById('ending-time');
+    this.restartEl = document.getElementById('ending-restart');
+
+    /** Set by Game to start a new night; the default reloads the page. */
+    this.onNewNight = null;
+
+    this.keycardLevel = null;
+
+    if (this.stampEl) {
+      this.stampEl.textContent = fill(STRINGS['hud.stamp'], {
+        version: VERSION,
+        time: formatBuildTime(BUILD_TIME),
+      });
+    }
+    this.setKeycard(0);
+
+    // The caught overlay cannot be skipped: while it is up, the UI swallows
+    // every input that could dismiss it or restart the night behind it.
+    // keyup is let through so a key held when the Manager arrives is released.
+    this.swallowInput = (event) => {
+      if (!this.caughtEl || this.caughtEl.classList.contains('hidden')) return;
+      if (event.type === 'keyup') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    for (const type of ['keydown', 'mousedown', 'pointerdown', 'click', 'contextmenu', 'touchstart']) {
+      window.addEventListener(type, this.swallowInput, true);
+    }
+
+    if (this.restartEl) {
+      this.restartEl.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.newNight();
+      });
+    }
   }
 
   /**
    * Draw one frame of HUD state.
-   * @param {{clock: object, state: string, noise: number, maxNoise: number, objective: string}} view
+   * @param {{clock: object, state: string, noise: number, maxNoise: number,
+   *          objective: string, keycard?: number}} view
    */
-  update({ clock, state, noise, maxNoise, objective }) {
+  update({ clock, state, noise, maxNoise, objective, keycard }) {
     this.clockEl.textContent = clock.label;
     this.stateEl.textContent = STRINGS[`hud.state.${state}`] ?? state;
     this.noiseEl.style.width = `${Math.min(100, (noise / maxNoise) * 100)}%`;
     if (objective) this.setObjective(objective);
+    if (typeof keycard === 'number') this.setKeycard(keycard);
   }
 
   /** Set the objective line (already-translated text from the task system). */
   setObjective(text) {
-    this.objectiveEl.textContent = STRINGS['hud.objective'].replace('{text}', text);
+    if (this.objectiveEl) {
+      this.objectiveEl.textContent = fill(STRINGS['hud.objective'], { text });
+    }
   }
 
-  /** Fill the static markup (title overlay) from the string table. */
+  /**
+   * Set the keycard level shown on the HUD: 'KEYCARD 2'.
+   * @param {number} level 0 = no card yet
+   */
+  setKeycard(level) {
+    const value = Number.isFinite(level) ? Math.max(0, Math.round(level)) : 0;
+    if (value === this.keycardLevel) return;
+    this.keycardLevel = value;
+    if (this.keycardEl) this.keycardEl.textContent = fill(STRINGS['hud.keycard'], { level: value });
+  }
+
+  /**
+   * Show the caught overlay with one of its four lines.
+   * It stays up until hideCaught(): there is no key, click or timer here that
+   * dismisses it (the 2 s is Game's caught timer, not the UI's).
+   * @param {number} index 1..4, wrapping
+   */
+  showCaught(index = 1) {
+    const n = (((Math.round(index) - 1) % CAUGHT_LINE_COUNT) + CAUGHT_LINE_COUNT) % CAUGHT_LINE_COUNT + 1;
+    if (this.caughtLineEl) this.caughtLineEl.textContent = STRINGS[`caught.${n}`];
+    if (this.caughtEl) this.caughtEl.classList.remove('hidden');
+  }
+
+  /** Take the caught overlay down. Called when the 2 s are up. */
+  hideCaught() {
+    if (this.caughtEl) this.caughtEl.classList.add('hidden');
+  }
+
+  /**
+   * Show an ending screen: the ending line, the five tasks with their state,
+   * the time the night took, and the "start a new night" action.
+   * @param {'filed'|'left'} kind 'filed' = Ending A, 'left' = Ending B
+   * @param {{filedTasks?: string[], timeMinutes?: number}} [view] the task keys
+   *        that were filed, and the game minutes the night took
+   */
+  showEnding(kind, { filedTasks = [], timeMinutes = 0 } = {}) {
+    const ending = ENDING_KEYS.includes(kind) ? kind : 'filed';
+    const filed = new Set(filedTasks);
+    if (this.endingEl) {
+      this.endingEl.dataset.ending = ending;
+      this.endingEl.classList.remove('hidden');
+    }
+    if (this.endingTitleEl) this.endingTitleEl.textContent = STRINGS[`end.title.${ending}`];
+    if (this.endingLineEl) this.endingLineEl.textContent = STRINGS[`end.${ending}`];
+    if (this.endingTasksLabelEl) this.endingTasksLabelEl.textContent = STRINGS['end.tasks.label'];
+    if (this.endingTimeEl) {
+      this.endingTimeEl.textContent = fill(STRINGS['end.time'], { time: this.formatDuration(timeMinutes) });
+    }
+    if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
+    if (this.endingTasksEl) {
+      this.endingTasksEl.textContent = '';
+      for (const task of TASK_KEYS) {
+        const done = filed.has(task);
+        const item = document.createElement('li');
+        item.className = `ending-task ${done ? 'is-filed' : 'is-missed'}`;
+        item.textContent = fill(STRINGS[done ? 'end.task.filed' : 'end.task.missed'], {
+          task: STRINGS[`end.task.${task}`],
+        });
+        this.endingTasksEl.appendChild(item);
+      }
+    }
+  }
+
+  /** Hide the ending screens. */
+  hideEnding() {
+    if (this.endingEl) this.endingEl.classList.add('hidden');
+  }
+
+  /**
+   * Format game minutes as '2 h 40 m' (or '40 m' under an hour).
+   * @param {number} minutes
+   */
+  formatDuration(minutes) {
+    const total = Math.max(0, Math.round(minutes));
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    return hours > 0
+      ? fill(STRINGS['end.time.hours'], { hours, minutes: mins })
+      : fill(STRINGS['end.time.minutes'], { minutes: mins });
+  }
+
+  /**
+   * Begin a fresh night: Game's handler if it set one, otherwise a page reload.
+   * Game may replace this with `hud.onNewNight = () => ...`.
+   */
+  newNight() {
+    if (typeof this.onNewNight === 'function') return this.onNewNight();
+    if (typeof location !== 'undefined' && typeof location.reload === 'function') location.reload();
+    return undefined;
+  }
+
+  /** Fill the static markup (title overlay, ending labels) from the string table. */
   applyStaticText() {
     const title = document.querySelector('#overlay h1');
     const hint = document.querySelector('#overlay p:not(.keys)');
@@ -45,5 +192,7 @@ export class Hud {
     if (title) title.textContent = STRINGS['title.heading'];
     if (hint) hint.textContent = STRINGS['title.hint'];
     if (keys) keys.textContent = STRINGS['title.keys'];
+    if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
+    if (this.endingTasksLabelEl) this.endingTasksLabelEl.textContent = STRINGS['end.tasks.label'];
   }
 }

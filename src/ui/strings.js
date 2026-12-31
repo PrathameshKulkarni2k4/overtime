@@ -2,7 +2,25 @@
  * Every player-facing string in the game, as a flat key -> string object.
  * No other module may hardcode player-facing text.
  * The email copy is the design book, chapter 22, verbatim.
+ *
+ * Conventions:
+ *  - `{name}` is a placeholder, filled by the caller (see `fill()` in Hud.js).
+ *  - The objective lines are one line each and never longer than
+ *    OBJECTIVE_MAX_LENGTH (60) characters; tests/ui-strings.test.js enforces it.
  */
+
+/** The five task keys, in the order the night hands them out. */
+export const TASK_KEYS = ['printer', 'file', 'stamp', 'server', 'signature'];
+
+/** The longest an objective line may be, in characters. */
+export const OBJECTIVE_MAX_LENGTH = 60;
+
+/** The number of lines the caught screen cycles through (caught.1 .. caught.4). */
+export const CAUGHT_LINE_COUNT = 4;
+
+/** The two endings: 'filed' (Ending A) and 'left' (Ending B). */
+export const ENDING_KEYS = ['filed', 'left'];
+
 export const STRINGS = {
   // Title / start overlay
   'title.heading': 'OVERTIME',
@@ -11,13 +29,19 @@ export const STRINGS = {
 
   // HUD
   'hud.objective': 'Objective: {text}',
+  'hud.keycard': 'KEYCARD {level}',
   'hud.stamp': 'v{version} · built {time}',
   'hud.state.patrol': 'patrol',
   'hud.state.investigate': 'investigate',
   'hud.state.chase': 'chase',
 
-  // Objective lines
+  // Objective lines - one per task, and one for each end of a task.
+  // 60 characters or fewer, one line each.
   'objective.printer': 'Reach the printer room',
+  'objective.file': 'Pull your record from the archive',
+  'objective.stamp': 'Stamp the expense sheet',
+  'objective.server': 'Copy the report from the server room',
+  'objective.signature': 'Sign the report in the corner office',
   'objective.filed': 'Take the page to a terminal',
   'objective.done': 'Task filed - wait for the next email',
 
@@ -26,7 +50,8 @@ export const STRINGS = {
   'email.label.subject': 'Subject',
   'email.empty': '(no mail)',
 
-  // The five task emails
+  // The five task emails. The fifth email's sender is empty on purpose:
+  // there is nobody to put in the From line.
   'email.printer.from': 'Facilities',
   'email.printer.subject': 'Re: printer access (floor 2)',
   'email.printer.body':
@@ -68,4 +93,33 @@ export const STRINGS = {
   // Ending lines
   'end.filed': 'The report is filed. Nobody is in yet.',
   'end.left': 'You can leave. It will still be due on Monday.',
+
+  // Ending screens
+  'end.title.filed': 'Ending A - the night is over',
+  'end.title.left': 'Ending B - the night is over',
+  'end.tasks.label': 'The night',
+  'end.task.filed': '{task} - filed',
+  'end.task.missed': '{task} - not filed',
+  'end.task.printer': 'Printer page',
+  'end.task.file': 'Your record',
+  'end.task.stamp': 'Expense sheet',
+  'end.task.server': 'Server copy',
+  'end.task.signature': 'Signature',
+  'end.time': 'Time taken: {time}',
+  'end.time.hours': '{hours} h {minutes} m',
+  'end.time.minutes': '{minutes} m',
+  'end.restart': 'Start a new night',
 };
+
+/**
+ * Fill `{name}` placeholders in a string from the table.
+ * An unknown placeholder is left as-is so a missing value is visible, not blank.
+ * @param {string} template a value from STRINGS
+ * @param {Record<string, string|number>} values
+ * @returns {string}
+ */
+export function fill(template, values) {
+  return String(template ?? '').replace(/\{(\w+)\}/g, (match, name) =>
+    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match,
+  );
+}

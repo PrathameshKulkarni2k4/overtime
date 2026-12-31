@@ -1,22 +1,51 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; color: #d8dee9; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 #game { display: block; width: 100vw; height: 100vh; }
-#hud { position: fixed; inset: 0; pointer-events: none; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px; }
-.hud-top { display: flex; justify-content: space-between; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa5b1; }
-#objective { font-size: 13px; color: #7f8c99; }
+
+/* The HUD: clock, objective, noise bar, Manager state, build stamp, keycard.
+   It never covers the clock or the noise bar and it never takes a click. */
+#hud { position: fixed; inset: 0; pointer-events: none; padding: 18px 22px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.hud-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa5b1; }
+#clock { color: #d8dee9; }
+#keycard { font-size: 11px; letter-spacing: 0.14em; color: #e0a33c; }
+#stamp { font-size: 11px; color: #8b98a5; }
+#objective { font-size: 13px; color: #9aa5b1; }
 #noise { width: 180px; height: 6px; background: #16202a; border: 1px solid #24303c; }
 #noise-bar { height: 100%; width: 0%; background: #e0a33c; transition: width 80ms linear; }
-#state { margin-top: auto; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #6c7a89; }
-#overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; }
+#state { margin-top: auto; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #8b98a5; }
+
+/* Title overlay */
+#overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; z-index: 12; }
 #overlay.hidden { display: none; }
 #overlay h1 { margin: 0; font-size: 42px; letter-spacing: 0.3em; font-weight: 400; }
 #overlay p { margin: 0; font-size: 13px; color: #8b98a5; }
-#overlay .keys { color: #5f6b78; font-size: 12px; }
+#overlay .keys { color: #8b98a5; font-size: 12px; }
+
+/* Email panel (hold Tab) */
 #email-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 82vw); padding: 20px 24px; background: rgba(8, 12, 18, 0.94); border: 1px solid #24303c; pointer-events: none; z-index: 5; }
 #email-panel.hidden { display: none; }
-#email-panel .email-from { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #e0a33c; }
+#email-panel .email-from { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #e0a33c; min-height: 1em; }
 #email-panel .email-subject { margin: 6px 0 14px; font-size: 16px; color: #d8dee9; }
 #email-panel .email-body { font-size: 13px; line-height: 1.6; color: #9aa5b1; white-space: pre-wrap; }
-#caught { position: fixed; inset: 0; display: grid; place-content: center; background: #000; text-align: center; z-index: 10; }
+
+/* The caught screen: a black sheet that cannot be clicked, keyed or scrolled past.
+   It is only ever taken down by the Hud's hideCaught(). */
+#caught { position: fixed; inset: 0; display: grid; place-content: center; background: #000; text-align: center; z-index: 20; pointer-events: all; cursor: default; user-select: none; }
 #caught.hidden { display: none; }
 #caught span { font-size: 15px; letter-spacing: 0.14em; color: #9aa5b1; }
+
+/* The ending screens: Ending A (filed) and Ending B (left). */
+#ending { position: fixed; inset: 0; display: grid; place-content: center; background: rgba(3, 6, 10, 0.92); z-index: 16; pointer-events: all; }
+#ending.hidden { display: none; }
+#ending .ending-card { width: min(520px, 84vw); padding: 28px 32px; background: rgba(8, 12, 18, 0.96); border: 1px solid #24303c; }
+#ending .ending-title { margin: 0 0 14px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
+#ending .ending-line { margin: 0 0 22px; font-size: 19px; line-height: 1.5; color: #d8dee9; }
+#ending .ending-label { margin: 0 0 8px; font-size: 11px; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
+#ending .ending-tasks { margin: 0 0 20px; padding: 0; list-style: none; }
+#ending .ending-task { font-size: 13px; line-height: 1.9; color: #9aa5b1; }
+#ending .ending-task.is-filed { color: #e0a33c; }
+#ending .ending-task.is-missed { color: #b98a8a; }
+#ending .ending-time { margin: 0 0 22px; font-size: 13px; color: #9aa5b1; }
+#ending .ending-restart { padding: 10px 18px; font: inherit; font-size: 13px; letter-spacing: 0.08em; color: #05070a; background: #e0a33c; border: 1px solid #e0a33c; border-radius: 0; cursor: pointer; }
+#ending .ending-restart:hover { background: #f0b955; border-color: #f0b955; }
+#ending .ending-restart:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
