@@ -84,9 +84,11 @@ describe('Floor layouts', () => {
     expect(findSpawn(FLOOR_1, CONFIG.cell)).toEqual({ x: 3, z: 3 });
     expect(FLOORS[1].patrol).toBe(FLOOR_1_PATROL);
     expect(FLOORS[1].spawn).toBeNull(); // findSpawn still decides, as in M1
-    // M1 placed three lamps at spawn + (6,4), (24,14) and (12,24) metres.
+    // M1 placed three lamps at spawn + (6,4), (24,14) and (12,24) metres; the
+    // last two sat inside wall cells (BUG-02), so each moved one cell onto the
+    // open cell beside it: (13,8) -> (13,7) and (7,13) -> (8,13).
     const cells = FLOORS[1].lamps.map(({ cx, cz }) => [(cx + 0.5) * CONFIG.cell, (cz + 0.5) * CONFIG.cell]);
-    expect(cells).toEqual([[9, 7], [27, 17], [15, 27]]);
+    expect(cells).toEqual([[9, 7], [27, 15], [17, 27]]);
   });
 });
 

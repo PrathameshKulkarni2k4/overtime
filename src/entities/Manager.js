@@ -45,9 +45,30 @@ export function advanceStepTimer(timer, dt, manager) {
   return { timer: stepSecondsFor(manager.state), stepped: true };
 }
 
+/**
+ * Where a noise the Manager can hear was made. Read from the floor he stands
+ * on (BUG-04): the same world cell on another floor is a different place.
+ * @param {object} noise the NoiseField
+ * @param {number} floor the floor the Manager is on
+ * @returns {{x:number,z:number}}
+ */
+function originFor(noise, floor) {
+  if (typeof noise.originOn === 'function') return noise.originOn(floor);
+  return noise.origin ?? { x: 0, z: 0 };
+}
+
 export class Manager {
-  constructor(scene, waypoints, grid) {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {THREE.Vector3[]} waypoints
+   * @param {string[]} grid the floor's map
+   * @param {number} [floor] the floor he is on; Game sets it on loadFloor()
+   */
+  constructor(scene, waypoints, grid, floor) {
     this.grid = grid;
+    // Which floor he stands on: he hears noise made on this floor only. Undefined
+    // until Game names one, which reads as the NoiseField's default floor.
+    this.floor = floor;
     this.waypoints = waypoints;
     this.index = 0;
     this.position = waypoints[0].clone();
@@ -71,6 +92,14 @@ export class Manager {
     );
     this.mesh.position.set(this.position.x, 0.9, this.position.z);
     scene.add(this.mesh);
+  }
+
+  /**
+   * Put him on a floor: he hears noise made on this floor only.
+   * @param {number} floor
+   */
+  setFloor(floor) {
+    this.floor = floor;
   }
 
   /**
@@ -133,7 +162,16 @@ export class Manager {
     this.target.set(spot.x, 0, spot.z);
   }
 
-  update(dt, player, noise, { torchOn = false } = {}) {
+  /**
+   * One frame. `floor` in the options is the floor he is on for this frame; it
+   * falls back to this.floor (Game sets it on loadFloor()).
+   * @param {number} dt seconds
+   * @param {{position:{x:number,z:number}, hidden?:boolean}} player
+   * @param {object} noise the NoiseField
+   * @param {{torchOn?: boolean, floor?: number}} [options]
+   * @returns {boolean} true on the frame he catches the player
+   */
+  update(dt, player, noise, { torchOn = false, floor = this.floor } = {}) {
     this.moving = false;
     if (this.graceTimer > 0) {
       this.graceTimer -= dt;
@@ -154,7 +192,9 @@ export class Manager {
     }
 
     const distToPlayer = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
-    const heardClose = distToPlayer < CONFIG.manager.alertDistance && noise.heardAt(this.position.x, this.position.z);
+    // His own floor only: a noise made on another floor is not heard here.
+    const heardHere = noise.heardAt(this.position.x, this.position.z, floor);
+    const heardClose = distToPlayer < CONFIG.manager.alertDistance && heardHere;
 
     if (this.canSee(player, torchOn) || heardClose) {
       this.state = STATE.CHASE;
@@ -162,9 +202,10 @@ export class Manager {
     } else if (this.state === STATE.CHASE) {
       this.state = STATE.PATROL;
       this.target.copy(this.waypoints[this.index]);
-    } else if (noise.heardAt(this.position.x, this.position.z) && this.state === STATE.PATROL) {
+    } else if (heardHere && this.state === STATE.PATROL) {
+      const origin = originFor(noise, floor);
       this.state = STATE.INVESTIGATE;
-      this.target.set(noise.origin.x, 0, noise.origin.z);
+      this.target.set(origin.x, 0, origin.z);
     }
 
     const baseSpeed = this.state === STATE.CHASE
