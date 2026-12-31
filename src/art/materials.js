@@ -18,11 +18,28 @@
  *
  * Works in node: three's MeshStandardMaterial is plain JS, so the tests can
  * build the library and read it back.
+ *
+ * M6 adds two things to every material: a height map (the same field the
+ * normal map comes from) and, for the wall, the floor and the dado, the
+ * parallax occlusion patch on the standard material's fragment shader. Both
+ * are switched from the options this file takes, so nothing outside the art
+ * module has to change:
+ *
+ *   createMaterialLibrary({ parallax: { enabled: true, strength: 1, steps: 12 } })
+ *   library.setParallax({ enabled: false })     // back to the plain material
  */
 
 import * as THREE from 'three';
 import { MATERIALS, MATERIAL_NAMES, MATERIAL_BY_NAME, isMaterialName, materialSpec } from './palette.js';
 import { createTextureSet, disposeTextureSet } from './textures.js';
+import {
+  PARALLAX_DEFAULTS,
+  PARALLAX_MATERIALS,
+  hasParallax,
+  installParallax,
+  normalizeParallax,
+  setMaterialParallax,
+} from './parallax.js';
 
 /** The key on a mesh's userData that names its material. */
 export const MATERIAL_KEY = 'materialName';
@@ -32,9 +49,11 @@ export const MATERIAL_KEY = 'materialName';
  *
  * @param {object} spec a spec from ./palette.js
  * @param {object} [textures] its texture set from ./textures.js
+ * @param {{parallax?:object}} [options] `parallax` is the switch described in
+ *   ./parallax.js; it only takes effect on the wall, the floor and the dado.
  * @returns {THREE.MeshStandardMaterial}
  */
-export function createMaterial(spec, textures = null) {
+export function createMaterial(spec, textures = null, options = {}) {
   const material = new THREE.MeshStandardMaterial({
     color: spec.color,
     roughness: spec.roughness,
@@ -46,11 +65,35 @@ export function createMaterial(spec, textures = null) {
     normalMap: textures?.normalMap ?? null,
   });
   material.name = spec.name;
-  // The maps carry the whole relief, so the scale stays at one.
-  if (material.normalMap) material.normalScale.set(1, 1);
+  // The normal map carries the relief; the scale turns it up until it reads
+  // under a single lamp. Per material, from the palette.
+  if (material.normalMap) {
+    const scale = spec.normalScale ?? 1;
+    material.normalScale.set(scale, scale);
+  }
   // Glass: see through it, and do not let it write depth over what is behind.
   if (spec.transparent) material.depthWrite = false;
   material.userData.materialName = spec.name;
+
+  // The height map is not a material slot of three's: the parallax shader
+  // reads it as its own uniform, so it lives on userData for the wiring and
+  // the tests to find.
+  material.userData.heightMap = textures?.heightMap ?? null;
+
+  const parallax = normalizeParallax(options.parallax ?? PARALLAX_DEFAULTS);
+  if (hasParallax(spec.name) && textures?.heightMap) {
+    installParallax(material, parallax, textures.heightMap, spec.parallaxDepth ?? 0);
+  } else {
+    material.userData.parallax = {
+      enabled: false,
+      strength: parallax.strength,
+      steps: parallax.steps,
+      depth: spec.parallaxDepth ?? 0,
+      applied: false,
+      uniforms: null,
+    };
+  }
+
   material.needsUpdate = true;
   return material;
 }
@@ -59,13 +102,16 @@ export function createMaterial(spec, textures = null) {
  * Build the eight materials and their textures.
  *
  * @param {{scale?:number, anisotropy?:number, colorSize?:number,
- *          roughnessSize?:number, normalSize?:number,
- *          names?:string[]}} [options] `scale` shrinks all three map sizes
- *   (0.5 gives 512 / 256 / 256) for a machine that cannot spare the full set.
+ *          roughnessSize?:number, normalSize?:number, heightSize?:number,
+ *          parallax?:object, names?:string[]}} [options] `scale` shrinks the
+ *   map sizes (0.5 gives 512 / 256 / 256 / 256) for a machine that cannot
+ *   spare the full set; `parallax` is the switch from ./parallax.js.
  * @returns {{materials: Record<string, THREE.MeshStandardMaterial>,
  *            names: string[], textures: Record<string, object>,
+ *            parallax: object,
  *            get(name:string): THREE.MeshStandardMaterial|undefined,
  *            has(name:string): boolean,
+ *            setParallax(options?:object): object,
  *            apply(root:object, options?:object): number,
  *            dispose(): void, revive(): void}}
  */
@@ -73,23 +119,49 @@ export function createMaterialLibrary(options = {}) {
   const names = options.names ?? MATERIAL_NAMES;
   const materials = {};
   const textures = {};
+  const parallax = normalizeParallax(options.parallax ?? PARALLAX_DEFAULTS);
 
   for (const name of names) {
     const spec = materialSpec(name);
     const set = createTextureSet(name, options);
     textures[name] = set;
-    materials[name] = createMaterial(spec, set);
+    materials[name] = createMaterial(spec, set, { parallax });
   }
 
   const library = {
     materials,
     names: [...names],
     textures,
+    /** The parallax switch this library was built with. */
+    parallax: { ...parallax },
     get(name) {
       return materials[name];
     },
     has(name) {
       return Object.prototype.hasOwnProperty.call(materials, name);
+    },
+    /**
+     * Turn parallax off (or change its depth and step count) after the
+     * library was built. The depth and the steps are uniform values and cost
+     * nothing; switching `enabled` changes the program, so those materials are
+     * flagged for a recompile.
+     *
+     * @param {{enabled?:boolean, strength?:number, steps?:number}} [next]
+     * @returns {object} the library, so it chains
+     */
+    setParallax(next = {}) {
+      const config = normalizeParallax({
+        enabled: next.enabled === undefined ? library.parallax.enabled : next.enabled,
+        strength: next.strength === undefined ? library.parallax.strength : next.strength,
+        steps: next.steps === undefined ? library.parallax.steps : next.steps,
+      });
+      library.parallax = config;
+      for (const name of Object.keys(materials)) {
+        const record = materials[name].userData.parallax;
+        if (!record || !record.uniforms) continue;
+        setMaterialParallax(materials[name], config);
+      }
+      return library;
     },
     /** See applyMaterials(). */
     apply(root, applyOptions = {}) {
@@ -115,6 +187,7 @@ export function createMaterialLibrary(options = {}) {
         material.map && (material.map.needsUpdate = true);
         material.roughnessMap && (material.roughnessMap.needsUpdate = true);
         material.normalMap && (material.normalMap.needsUpdate = true);
+        material.userData.heightMap && (material.userData.heightMap.needsUpdate = true);
       }
       return library;
     },
@@ -200,3 +273,4 @@ export function buildMaterials(options = {}) {
 }
 
 export { MATERIALS, MATERIAL_NAMES, MATERIAL_BY_NAME, isMaterialName, materialSpec };
+export { PARALLAX_MATERIALS, hasParallax };

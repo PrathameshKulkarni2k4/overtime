@@ -47,9 +47,18 @@ export const TEXTURE_MAPS = Object.freeze(['map', 'roughnessMap', 'normalMap']);
  * The eight materials. `color` is always one of the eight palette entries and
  * `colorName` says which one, so a test can prove it.
  *
- * `textureSet` names the noise recipe in ./textures.js that builds this
- * material's three maps. `normalStrength` scales the height field before it is
- * turned into a normal map (1 = the recipe's own scale).
+ * `textureSet` names the pattern recipe in ./patterns.js that builds this
+ * material's four maps (colour, roughness, normal and height).
+ *
+ * `normalStrength` scales the height field before it is turned into a normal
+ * map (1 = the recipe's own scale) — the slope, baked into the map.
+ * `normalScale` is the multiplier the material puts on that normal map at draw
+ * time. Both were raised in M6: the bump has to read under a single lamp from
+ * across a dark room, and a normal map that is nearly flat reads as a decal.
+ *
+ * `parallaxDepth` is how deep the surface is, in tile units, when the parallax
+ * occlusion shader marches through the height map at strength 1. Only the
+ * wall, the floor and the dado have one (see ./parallax.js); the rest are 0.
  *
  * Notes on the mapping that the book leaves open:
  *  - suspended ceiling tiles are off-white, so they take `paper`;
@@ -71,7 +80,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'carpet',
-    normalStrength: 1.6,
+    normalStrength: 2.4,
+    normalScale: 1.6,
+    parallaxDepth: 0.018,
   }),
   Object.freeze({
     name: 'plaster',
@@ -83,7 +94,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'plaster',
-    normalStrength: 1.2,
+    normalStrength: 2.6,
+    normalScale: 1.9,
+    parallaxDepth: 0.038,
   }),
   Object.freeze({
     name: 'dado',
@@ -95,7 +108,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'dado',
-    normalStrength: 1.8,
+    normalStrength: 2.8,
+    normalScale: 2.1,
+    parallaxDepth: 0.052,
   }),
   Object.freeze({
     name: 'ceiling',
@@ -107,7 +122,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'ceiling',
-    normalStrength: 1.4,
+    normalStrength: 2.4,
+    normalScale: 1.7,
+    parallaxDepth: 0,
   }),
   Object.freeze({
     name: 'laminate',
@@ -119,7 +136,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'laminate',
-    normalStrength: 0.9,
+    normalStrength: 2.0,
+    normalScale: 1.4,
+    parallaxDepth: 0,
   }),
   Object.freeze({
     name: 'metal',
@@ -131,7 +150,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'metal',
-    normalStrength: 1.1,
+    normalStrength: 1.6,
+    normalScale: 1.3,
+    parallaxDepth: 0,
   }),
   Object.freeze({
     name: 'glass',
@@ -143,7 +164,9 @@ export const MATERIALS = Object.freeze([
     transparent: true,
     opacity: 0.28,
     textureSet: 'glass',
-    normalStrength: 0.6,
+    normalStrength: 0.8,
+    normalScale: 0.8,
+    parallaxDepth: 0,
   }),
   Object.freeze({
     name: 'paper',
@@ -155,7 +178,9 @@ export const MATERIALS = Object.freeze([
     transparent: false,
     opacity: 1,
     textureSet: 'paper',
-    normalStrength: 0.7,
+    normalStrength: 1.2,
+    normalScale: 1.15,
+    parallaxDepth: 0,
   }),
 ]);
 

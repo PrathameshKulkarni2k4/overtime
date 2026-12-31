@@ -22,8 +22,9 @@ import {
   rollerNoise,
   gridNoise,
   scratchNoise,
-  SAMPLERS,
 } from '../src/art/noise.js';
+
+import { SAMPLERS } from '../src/art/patterns.js';
 
 import {
   TEXTURE_SIZES,
@@ -507,8 +508,12 @@ describe('the material library', () => {
       expect(material.map?.isDataTexture, `${name} map`).toBe(true);
       expect(material.roughnessMap?.isDataTexture, `${name} roughnessMap`).toBe(true);
       expect(material.normalMap?.isDataTexture, `${name} normalMap`).toBe(true);
-      expect(material.normalScale.x).toBe(1);
-      expect(material.normalScale.y).toBe(1);
+      // M6: the normal scale is no longer 1 — it is the palette's own number,
+      // raised so the bump reads under a single lamp. Glass stays gentle.
+      expect(material.normalScale.x).toBe(MATERIAL_BY_NAME[name].normalScale);
+      expect(material.normalScale.y).toBe(MATERIAL_BY_NAME[name].normalScale);
+      if (name === 'glass') expect(material.normalScale.x).toBeLessThan(1);
+      else expect(material.normalScale.x).toBeGreaterThan(1);
     }
   });
 

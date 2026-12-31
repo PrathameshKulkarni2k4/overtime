@@ -68,54 +68,105 @@ function entryFor(layout) {
 }
 
 /**
+ * The architectural dressing every room gets, read off the grid itself: a
+ * door frame in every doorway, the exit sign over the lift opening, a wall
+ * clock on a wall face near the lift, and the skirting along every wall base.
+ *
+ *   doorway   a one- or three-cell opening in a wall run
+ *   liftDoor  the lift opening itself — the exit sign hangs over it
+ *   wall      a floor cell's side that meets a wall, nearest the lift first
+ *   wallBase  every wall face — the skirting goes on last, and takes no cell
+ */
+const ARCHITECTURE = [
+  { type: 'doorFrame', anchor: 'doorway' },
+  { type: 'exitSign', anchor: 'liftDoor' },
+  { type: 'wallClock', anchor: 'wall', count: 2 },
+  { type: 'skirting', anchor: 'wallBase' },
+];
+
+/**
  * The set dressing plan: which props each floor gets and which part of the
  * layout they are anchored to. No position is written here — an anchor names a
  * cell the layout already carries (the lamp cells, the lift cell, the task
- * cell) or the open floor, and World resolves it to free floor cells.
+ * cell), a wall face of the grid, a doorway of the grid, or the open floor,
+ * and World resolves it to free floor cells.
  *
- *   lamp  the floor's lamp cells, from the meta
- *   lift  the cells nearest the lift cell — the reception lobby
- *   task  the cells nearest the task cell — the archive cabinet on floor 2,
- *         the server room terminal on floor 4, the corner office on floor 5
- *   open  the open-plan floor, in map scan order
+ *   lamp     the floor's lamp cells, from the meta
+ *   lift     the cells nearest the lift cell — the reception lobby
+ *   task     the cells nearest the task cell — the archive cabinet on floor 2,
+ *            the server room terminal on floor 4, the corner office on floor 5
+ *   open     the open-plan floor, in map scan order
+ *   onDesk   a workstation prop on a desk that is already placed
+ *   doorway  a doorway cell of the grid (M6)
+ *   wall     a wall face of the grid (M6)
+ *   wallBase the wall base of every wall face (M6)
  *
  * A prop faces its anchor; open-plan props face the nearest patrol waypoint.
  */
 const DRESSING = {
-  // Reception: the sofa, the plant and the cooler by the lift, desks beyond.
+  // Reception: the sofa, the plant and the cooler by the lift, desks beyond,
+  // and the lobby's coat stand, box and extinguisher.
   Reception: [
+    ...ARCHITECTURE,
     { type: 'ceilingLamp', anchor: 'lamp' },
     { type: 'liftDoor', anchor: 'liftDoor' },
     { type: 'sofa', anchor: 'lift', count: 1 },
     { type: 'plant', anchor: 'lift', count: 1 },
     { type: 'waterCooler', anchor: 'lift', count: 1 },
     { type: 'desk', anchor: 'lift', count: 1 },
+    { type: 'coatStand', anchor: 'lift', count: 1 },
+    { type: 'cardboardBox', anchor: 'lift', count: 1 },
+    { type: 'fireExtinguisher', anchor: 'lift', count: 1 },
+    { type: 'bin', anchor: 'lift', count: 1 },
     { type: 'desk', anchor: 'open', count: 5 },
     { type: 'officeChair', anchor: 'onDesk', count: 6 },
     { type: 'monitor', anchor: 'onDesk', count: 6 },
     { type: 'phone', anchor: 'onDesk', count: 1 },
+    { type: 'keyboard', anchor: 'onDesk', count: 6 },
+    { type: 'mug', anchor: 'onDesk', count: 6 },
+    { type: 'paperStack', anchor: 'onDesk', count: 3 },
+    { type: 'stickyNote', anchor: 'onDesk', count: 4 },
     { type: 'filingCabinet', anchor: 'open', count: 2 },
     { type: 'bookshelf', anchor: 'open', count: 1 },
     { type: 'whiteboard', anchor: 'open', count: 1 },
     { type: 'printer', anchor: 'open', count: 1 },
+    { type: 'bin', anchor: 'open', count: 2 },
+    { type: 'cableRun', anchor: 'open', count: 1 },
+    { type: 'floorLamp', anchor: 'open', count: 1 },
   ],
-  // HR: the archive — the filing cabinets around the archive cabinet cell.
+  // HR: the archive — filing cabinets and boxed files around the archive
+  // cabinet cell, with more cabinets and boxes through the open plan.
   HR: [
+    ...ARCHITECTURE,
     { type: 'ceilingLamp', anchor: 'lamp' },
     { type: 'liftDoor', anchor: 'liftDoor' },
     { type: 'filingCabinet', anchor: 'task', count: 4 },
+    { type: 'cardboardBox', anchor: 'task', count: 3 },
     { type: 'bookshelf', anchor: 'task', count: 2 },
     { type: 'waterCooler', anchor: 'lift', count: 1 },
     { type: 'plant', anchor: 'lift', count: 1 },
+    { type: 'coatStand', anchor: 'lift', count: 1 },
     { type: 'desk', anchor: 'open', count: 5 },
     { type: 'officeChair', anchor: 'onDesk', count: 5 },
     { type: 'monitor', anchor: 'onDesk', count: 5 },
     { type: 'phone', anchor: 'onDesk', count: 2 },
+    { type: 'keyboard', anchor: 'onDesk', count: 5 },
+    { type: 'mug', anchor: 'onDesk', count: 5 },
+    { type: 'paperStack', anchor: 'onDesk', count: 4 },
+    { type: 'stickyNote', anchor: 'onDesk', count: 3 },
+    { type: 'filingCabinet', anchor: 'open', count: 3 },
+    { type: 'cardboardBox', anchor: 'open', count: 3 },
     { type: 'whiteboard', anchor: 'open', count: 1 },
     { type: 'printer', anchor: 'open', count: 1 },
+    { type: 'bin', anchor: 'open', count: 2 },
+    { type: 'cableRun', anchor: 'open', count: 1 },
+    { type: 'fireExtinguisher', anchor: 'open', count: 1 },
+    { type: 'floorLamp', anchor: 'open', count: 1 },
   ],
-  // Finance: the desk the task is worked at, and rows of open-plan desks.
+  // Finance: the desk the task is worked at, rows of open-plan desks, and the
+  // paper a finance floor carries.
   Finance: [
+    ...ARCHITECTURE,
     { type: 'ceilingLamp', anchor: 'lamp' },
     { type: 'liftDoor', anchor: 'liftDoor' },
     { type: 'desk', anchor: 'task', count: 1 },
@@ -123,27 +174,52 @@ const DRESSING = {
     { type: 'officeChair', anchor: 'onDesk', count: 7 },
     { type: 'monitor', anchor: 'onDesk', count: 7 },
     { type: 'phone', anchor: 'onDesk', count: 2 },
+    { type: 'keyboard', anchor: 'onDesk', count: 7 },
+    { type: 'mug', anchor: 'onDesk', count: 7 },
+    { type: 'paperStack', anchor: 'onDesk', count: 5 },
+    { type: 'stickyNote', anchor: 'onDesk', count: 5 },
     { type: 'filingCabinet', anchor: 'open', count: 3 },
     { type: 'whiteboard', anchor: 'open', count: 1 },
     { type: 'printer', anchor: 'open', count: 1 },
     { type: 'waterCooler', anchor: 'open', count: 1 },
     { type: 'plant', anchor: 'open', count: 1 },
+    { type: 'bin', anchor: 'open', count: 2 },
+    { type: 'coatStand', anchor: 'open', count: 1 },
+    { type: 'fireExtinguisher', anchor: 'open', count: 1 },
+    { type: 'floorLamp', anchor: 'open', count: 2 },
+    { type: 'cardboardBox', anchor: 'open', count: 2 },
+    { type: 'cableRun', anchor: 'open', count: 1 },
   ],
-  // IT: the server room — the racks around the terminal cell.
+  // IT: the server room — racks around the terminal cell with cable runs
+  // between them, and the boxes a server floor is full of.
   IT: [
+    ...ARCHITECTURE,
     { type: 'ceilingLamp', anchor: 'lamp' },
     { type: 'liftDoor', anchor: 'liftDoor' },
-    { type: 'serverRack', anchor: 'task', count: 5 },
+    { type: 'serverRack', anchor: 'task', count: 7 },
+    { type: 'cableRun', anchor: 'task', count: 3 },
     { type: 'desk', anchor: 'open', count: 5 },
     { type: 'officeChair', anchor: 'onDesk', count: 5 },
     { type: 'monitor', anchor: 'onDesk', count: 5 },
+    { type: 'keyboard', anchor: 'onDesk', count: 5 },
+    { type: 'mug', anchor: 'onDesk', count: 5 },
+    { type: 'paperStack', anchor: 'onDesk', count: 3 },
+    { type: 'stickyNote', anchor: 'onDesk', count: 3 },
+    { type: 'cableRun', anchor: 'open', count: 2 },
     { type: 'filingCabinet', anchor: 'open', count: 2 },
     { type: 'whiteboard', anchor: 'open', count: 1 },
     { type: 'printer', anchor: 'open', count: 1 },
     { type: 'waterCooler', anchor: 'open', count: 1 },
+    { type: 'bin', anchor: 'open', count: 1 },
+    { type: 'coatStand', anchor: 'open', count: 1 },
+    { type: 'fireExtinguisher', anchor: 'open', count: 1 },
+    { type: 'floorLamp', anchor: 'open', count: 1 },
+    { type: 'cardboardBox', anchor: 'open', count: 1 },
   ],
-  // Executive: the corner office the task is worked in, and the floor beyond.
+  // Executive: the corner office the task is worked in — the sofa and the
+  // plant stand in it, and two more plants soften the floor beyond.
   Executive: [
+    ...ARCHITECTURE,
     { type: 'ceilingLamp', anchor: 'lamp' },
     { type: 'liftDoor', anchor: 'liftDoor' },
     { type: 'desk', anchor: 'task', count: 1 },
@@ -154,9 +230,21 @@ const DRESSING = {
     { type: 'officeChair', anchor: 'onDesk', count: 6 },
     { type: 'monitor', anchor: 'onDesk', count: 6 },
     { type: 'phone', anchor: 'onDesk', count: 1 },
+    { type: 'keyboard', anchor: 'onDesk', count: 6 },
+    { type: 'mug', anchor: 'onDesk', count: 6 },
+    { type: 'paperStack', anchor: 'onDesk', count: 4 },
+    { type: 'stickyNote', anchor: 'onDesk', count: 4 },
+    { type: 'sofa', anchor: 'open', count: 1 },
+    { type: 'plant', anchor: 'open', count: 2 },
     { type: 'filingCabinet', anchor: 'open', count: 2 },
     { type: 'whiteboard', anchor: 'open', count: 1 },
     { type: 'waterCooler', anchor: 'open', count: 1 },
+    { type: 'bin', anchor: 'open', count: 2 },
+    { type: 'coatStand', anchor: 'open', count: 1 },
+    { type: 'fireExtinguisher', anchor: 'open', count: 1 },
+    { type: 'floorLamp', anchor: 'open', count: 2 },
+    { type: 'cardboardBox', anchor: 'open', count: 1 },
+    { type: 'cableRun', anchor: 'open', count: 1 },
   ],
 };
 
@@ -169,6 +257,12 @@ const ON_DESK = {
   officeChair: { offset: [0, 0.75], onTop: false },
   monitor: { offset: [0, -0.14], onTop: true },
   phone: { offset: [0.42, -0.1], onTop: true },
+  // The desk clutter of M6: the keyboard in front of the monitor, the mug to
+  // the left of it, the paper stack on the right, the sticky note at the back.
+  keyboard: { offset: [0, 0.1], onTop: true },
+  mug: { offset: [-0.46, 0.06], onTop: true },
+  paperStack: { offset: [0.4, 0.16], onTop: true },
+  stickyNote: { offset: [-0.46, -0.24], onTop: true },
 };
 
 /** Every floor cell of a grid, in scan order. */
@@ -187,6 +281,122 @@ const QUARTER = Math.PI / 2;
 /** The nearest quarter turn to an angle. */
 function quarterTurn(angle) {
   return Math.round(angle / QUARTER) * QUARTER;
+}
+
+/**
+ * The four sides of a cell, in a fixed order, as a unit step in cells.
+ * North is -z, the same axis the lift door sits on.
+ */
+const SIDES = [
+  { dx: 0, dz: -1 },
+  { dx: 1, dz: 0 },
+  { dx: 0, dz: 1 },
+  { dx: -1, dz: 0 },
+];
+
+/** The character a grid holds at a cell, or '#' off the map. */
+function gridAt(grid, cx, cz) {
+  return grid[cz]?.[cx] ?? '#';
+}
+
+/**
+ * The wall faces of a grid: every floor cell and the side of it that meets a
+ * wall, in scan order. This is where the skirting runs and where a wall clock
+ * hangs; nothing here is a literal position, it is read off the map.
+ * @param {string[]} grid
+ * @returns {Array<{cx:number,cz:number,dx:number,dz:number}>}
+ */
+export function wallFaces(grid) {
+  const faces = [];
+  for (let cz = 0; cz < grid.length; cz++) {
+    for (let cx = 0; cx < grid[cz].length; cx++) {
+      if (grid[cz][cx] === '#') continue;
+      for (const side of SIDES) {
+        if (gridAt(grid, cx + side.dx, cz + side.dz) === '#') {
+          faces.push({ cx, cz, dx: side.dx, dz: side.dz });
+        }
+      }
+    }
+  }
+  return faces;
+}
+
+/**
+ * The doorways of a grid: an opening of one cell, or three cells with the
+ * middle one taken, in a wall run.
+ *
+ * An opening is a run of floor cells along a wall line that has open floor on
+ * both sides of the line — the passage runs through it. The opening is read
+ * off the grid, so nothing here is a literal position: a wider run is a room
+ * front rather than a doorway and gets no frame.
+ *
+ * @param {string[]} grid
+ * @returns {Array<{cx:number,cz:number,axis:string}>} `axis` is the passage axis
+ */
+export function doorwayCells(grid) {
+  const doors = [];
+  const open = (x, z) => gridAt(grid, x, z) !== '#';
+  const wall = (x, z) => !open(x, z);
+  const wide = grid[0].length;
+  const tall = grid.length;
+
+  /**
+   * Is a run of `width` cells at (cx, cz) along a wall line a doorway?
+   * It has to be flanked by walls in that line, and the corners have to be
+   * open: a one-cell gap needs all four, a three-cell opening needs one at
+   * each end. That is what tells a door from a slot between two wall blocks
+   * or from a passage running the length of a room block.
+   */
+  const takeRun = (cx, cz, end, axis) => {
+    const width = axis === 'z' ? end - cx + 1 : end - cz + 1;
+    if (width !== 1 && width !== 3) return;
+    const flanked = axis === 'z'
+      ? wall(cx - 1, cz) && wall(end + 1, cz)
+      : wall(cx, cz - 1) && wall(cx, end + 1);
+    if (!flanked) return;
+    // The four cells off the two ends of the opening, two per end.
+    const startCorners = axis === 'z'
+      ? [wall(cx - 1, cz - 1), wall(cx - 1, cz + 1)]
+      : [wall(cx - 1, cz - 1), wall(cx + 1, cz - 1)];
+    const endCorners = axis === 'z'
+      ? [wall(end + 1, cz - 1), wall(end + 1, cz + 1)]
+      : [wall(cx - 1, end + 1), wall(cx + 1, end + 1)];
+    // A one-cell gap needs every corner open, or it is a slot between wall
+    // blocks; a three-cell opening needs one open corner at each end.
+    if (width === 1) {
+      if (startCorners[0] || startCorners[1] || endCorners[0] || endCorners[1]) return;
+    } else if ((startCorners[0] && startCorners[1]) || (endCorners[0] && endCorners[1])) {
+      return;
+    }
+    if (axis === 'z') doors.push({ cx: cx + Math.floor(width / 2), cz, axis });
+    else doors.push({ cx, cz: cz + Math.floor(width / 2), axis });
+  };
+
+  // Openings in an east-west wall run: the passage runs along z.
+  for (let cz = 1; cz < tall - 1; cz++) {
+    let cx = 0;
+    while (cx < wide) {
+      if (!open(cx, cz) || !open(cx, cz - 1) || !open(cx, cz + 1)) { cx++; continue; }
+      let end = cx;
+      while (end + 1 < wide && open(end + 1, cz) && open(end + 1, cz - 1) && open(end + 1, cz + 1)) end++;
+      takeRun(cx, cz, end, 'z');
+      cx = end + 1;
+    }
+  }
+
+  // Openings in a north-south wall run: the passage runs along x.
+  for (let cx = 1; cx < wide - 1; cx++) {
+    let cz = 0;
+    while (cz < tall) {
+      if (!open(cx, cz) || !open(cx - 1, cz) || !open(cx + 1, cz)) { cz++; continue; }
+      let end = cz;
+      while (end + 1 < tall && open(cx, end + 1) && open(cx - 1, end + 1) && open(cx + 1, end + 1)) end++;
+      takeRun(cx, cz, end, 'x');
+      cz = end + 1;
+    }
+  }
+
+  return doors;
 }
 
 /** A cell list sorted by distance from an anchor cell, ties in scan order. */
@@ -394,6 +604,8 @@ export class World {
     for (const hide of this.features.hides ?? []) add(hide);
     for (const lamp of this.lamps) add(lamp);
     for (const point of this.entry?.patrol ?? []) add(point);
+    // A doorway is a way through the floor, so nothing stands in one either.
+    for (const door of doorwayCells(this.grid)) add(door);
     return set;
   }
 
@@ -409,6 +621,11 @@ export class World {
     const dx = target.cx - cx;
     const dz = target.cz - cz;
     return quarterTurn(Math.atan2(dx, dz));
+  }
+
+  /** The rotation that turns a wall prop off its wall face and into the room. */
+  rotationFromWall(face) {
+    return quarterTurn(Math.atan2(-face.dx, -face.dz));
   }
 
   /** The rotation that turns an open-plan prop toward the nearest patrol waypoint. */
@@ -435,7 +652,11 @@ export class World {
     const look = CONFIG.world;
     const plan = this.features.dressing ?? DRESSING[this.entry?.name] ?? [];
     const cells = floorCells(this.grid);
+    const faces = wallFaces(this.grid);
+    const doors = doorwayCells(this.grid);
+    const doorwayKeys = new Set(doors.map(({ cx, cz }) => `${cx},${cz}`));
     const used = this.reservedCells();
+    const wallUsed = new Set();
     const placements = [];
     const put = (type, cx, cz, rotation, mount) => {
       placements.push({
@@ -450,7 +671,32 @@ export class World {
       });
     };
 
-    for (const row of plan) {
+    // A prop fixed to a wall face: pushed out to the face, facing into the room.
+    // Its contact shadow stays on the slab at the foot of the wall, so it hugs
+    // the wall and takes no floor cell from the dressing that stands in one.
+    const putOnWall = (type, face, y) => {
+      const off = cell / 2 - PROPS[type].size.depth / 2;
+      placements.push({
+        type,
+        cx: face.cx,
+        cz: face.cz,
+        x: (face.cx + 0.5) * cell + face.dx * off,
+        y,
+        z: (face.cz + 0.5) * cell + face.dz * off,
+        rotation: this.rotationFromWall(face),
+        shadowY: 0.012,
+        trim: true,
+      });
+    };
+
+    // The skirting runs along every wall base, so it goes on after the props
+    // that stand on a cell — otherwise it would take every cell it touched.
+    const rows = [
+      ...plan.filter((row) => row.anchor !== 'wallBase'),
+      ...plan.filter((row) => row.anchor === 'wallBase'),
+    ];
+
+    for (const row of rows) {
       // The ceiling lamps go on the lamp cells themselves, straight from the meta.
       if (row.anchor === 'lamp') {
         for (const lamp of this.lamps) put(row.type, lamp.cx, lamp.cz, 0, 'ceiling');
@@ -458,7 +704,9 @@ export class World {
       }
 
       // The lift's inner leaves sit in front of the grey door frame, on the
-      // lift cell, so the call panel beside them stays clear.
+      // lift cell, so the call panel beside them stays clear. The exit sign
+      // hangs over the same opening at the height the kit names: the lift is
+      // the way out of the floor.
       if (row.anchor === 'liftDoor') {
         const lift = this.features.lift;
         if (!lift) continue;
@@ -469,10 +717,12 @@ export class World {
           cx: lift.cx,
           cz: lift.cz,
           x: at.x,
-          y: 0,
+          y: PROPS[row.type].hangHeight ?? 0,
           z: doorZ,
           rotation: 0,
           shadowY: 0.012,
+          // The sign is hung over the lift, not stood on it.
+          trim: PROPS[row.type].mount === 'wall',
         });
         continue;
       }
@@ -507,6 +757,64 @@ export class World {
             shadowY: rig.onTop ? top + 0.005 : 0.012,
           });
           sat += 1;
+        }
+        continue;
+      }
+
+      // A doorway: the frame stands in the gap, the sign hangs over it. Both
+      // are read off the grid, and both face the way the passage runs.
+      if (row.anchor === 'doorway') {
+        const prop = PROPS[row.type];
+        if (!prop) continue;
+        const list = row.count === undefined ? doors : doors.slice(0, row.count);
+        for (const door of list) {
+          const at = this.center(door);
+          placements.push({
+            type: row.type,
+            cx: door.cx,
+            cz: door.cz,
+            x: at.x,
+            y: prop.hangHeight ?? 0,
+            z: at.z,
+            rotation: door.axis === 'z' ? 0 : QUARTER,
+            shadowY: 0.012,
+            trim: true,
+          });
+        }
+        continue;
+      }
+
+      // A wall face: the wall clock and the skirting, pushed out to the wall.
+      // The nearest faces to the lift come first, so the clock reads as part of
+      // the lobby rather than of the corridor's far end.
+      if (row.anchor === 'wall' || row.anchor === 'wallBase') {
+        const prop = PROPS[row.type];
+        if (!prop) continue;
+        const y = prop.hangHeight ?? 0;
+        if (row.anchor === 'wallBase') {
+          for (const face of faces) {
+            if (doorwayKeys.has(`${face.cx},${face.cz}`)) continue; // never across a doorway
+            putOnWall(row.type, face, y);
+          }
+          continue;
+        }
+        const lift = this.features.lift;
+        const pool = faces.filter((face) => !wallUsed.has(`${face.cx},${face.cz}`)
+          && !doorwayKeys.has(`${face.cx},${face.cz}`));
+        const ordered = lift
+          ? pool
+            .map((face, i) => ({ face, i, d: Math.hypot(face.cx - lift.cx, face.cz - lift.cz) }))
+            .sort((a, b) => a.d - b.d || a.i - b.i)
+            .map(({ face }) => face)
+          : pool;
+        let hung = 0;
+        for (const face of ordered) {
+          if (hung >= row.count) break;
+          const key = `${face.cx},${face.cz}`;
+          if (wallUsed.has(key)) continue;
+          wallUsed.add(key);
+          putOnWall(row.type, face, y);
+          hung++;
         }
         continue;
       }

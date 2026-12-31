@@ -1,15 +1,19 @@
 /**
- * The procedural texture generator (M4).
+ * The procedural texture generator (M4, extended in M6).
  *
- * Builds, from the noise in ./noise.js and nothing else, a colour map, a
- * roughness map and a normal map for each of the eight materials. No image file
- * is downloaded, shipped or decoded: every texel is computed here.
+ * Builds, from the patterns in ./patterns.js and the noise in ./noise.js and
+ * nothing else, a colour map, a roughness map, a normal map and a height map
+ * for each of the eight materials. No image file is downloaded, shipped or
+ * decoded: every texel is computed here.
  *
  *   colour     1024 px, tiling, sRGB
  *   roughness   512 px, tiling, linear
  *   normal      512 px, tiling, derived from the same height field
+ *   height      512 px, tiling, linear, the same height field again — the map
+ *               the parallax occlusion shader marches through
  *
- * Seamless by construction: every noise wraps at the edge, so the map wraps.
+ * Seamless by construction: every noise and every pattern wraps at the edge,
+ * so the map wraps.
  *
  * Works in the browser and in node. It builds THREE.DataTexture objects, which
  * are plain typed arrays and need no canvas, so there is no `document` here at
@@ -18,15 +22,22 @@
  * Typical use (the wiring):
  *
  *   import { createTextureSet, TEXTURE_SIZES } from './art/textures.js';
- *   const { map, roughnessMap, normalMap } = createTextureSet('carpet');
+ *   const { map, roughnessMap, normalMap, heightMap } = createTextureSet('carpet');
  */
 
 import * as THREE from 'three';
 import { materialSpec } from './palette.js';
-import { SAMPLERS, clamp01 } from './noise.js';
+import { clamp01 } from './noise.js';
+import { SAMPLERS } from './patterns.js';
 
 /** The sizes the design book fixes, in pixels. */
 export const TEXTURE_SIZES = Object.freeze({ color: 1024, roughness: 512, normal: 512 });
+
+/**
+ * The height map's size in pixels. Kept out of TEXTURE_SIZES, which is the
+ * three-map set the book fixes and a test pins exactly.
+ */
+export const HEIGHT_SIZE = 512;
 
 /** True when there is a DOM to draw into. The generator does not need one. */
 export function hasDOM() {
@@ -143,14 +154,21 @@ export function buildColorMap(spec, size) {
  *
  * @param {object} spec a material spec from ./palette.js
  * @param {number} size pixels per side
+ * @param {object} [field] a sampleField() result to reuse instead of sampling
+ *   the recipe again — the three 512 px maps are built from one height field
  * @returns {{data: Uint8Array, size: number}}
  */
-export function buildRoughnessMap(spec, size) {
+export function buildRoughnessMap(spec, size, field = null) {
   const n = Math.max(1, Math.round(size));
-  const { height } = sampleField(spec.textureSet, n);
+  const { height, shade } = field ?? sampleField(spec.textureSet, n);
   const data = new Uint8Array(n * n * 4);
   for (let i = 0; i < n * n; i++) {
-    const value = clamp01(spec.roughness + (height[i] - 0.5) * 0.22);
+    // Both fields move the roughness: the height says where the surface is
+    // recessed (mortar, grout, a panel joint — rougher) and the shade says
+    // which brick or tile it is, so the variation follows the pattern and not
+    // just the bumps. Never more than 0.11 off the material's own roughness.
+    const swing = (height[i] - 0.5) * 0.16 + (shade[i] - 0.5) * 0.06;
+    const value = clamp01(spec.roughness + Math.max(-0.11, Math.min(0.11, swing)));
     const byte = Math.round(value * 255);
     const o = i * 4;
     data[o] = byte;
@@ -167,15 +185,60 @@ export function buildRoughnessMap(spec, size) {
  *
  * @param {object} spec a material spec from ./palette.js
  * @param {number} size pixels per side
+ * @param {object} [field] a sampleField() result to reuse (see above)
  * @returns {{data: Uint8Array, size: number}}
  */
-export function buildNormalMap(spec, size) {
+export function buildNormalMap(spec, size, field = null) {
   const n = Math.max(1, Math.round(size));
-  const { height } = sampleField(spec.textureSet, n);
+  const { height } = field ?? sampleField(spec.textureSet, n);
   // The strength is quoted for the 512 px normal map; a bigger map has smaller
   // steps per pixel, so scale with the size to keep the same relief.
   const strength = spec.normalStrength * (n / TEXTURE_SIZES.normal);
   return { data: heightToNormal(height, n, strength), size: n };
+}
+
+/**
+ * The height map: the very height field the normal map is built from, stored
+ * as bytes so the parallax shader can march through it.
+ *
+ * The field is stretched to the full 0..255 range before it is written, so a
+ * shallow material (glass, paper) gives the shader as much to work with as a
+ * deep one (brick, panel) and the depth is set in one place, by the parallax
+ * strength. The stretch is a plain linear remap of the whole field, so the map
+ * tiles exactly as the field does: it changes no shape, only the range.
+ *
+ * The height goes into R, G and B alike, so a shader may read whichever
+ * channel it likes; the existing maps do the same with roughness.
+ *
+ * @param {object} spec a material spec from ./palette.js
+ * @param {number} size pixels per side
+ * @param {object} [field] a sampleField() result to reuse (see above)
+ * @returns {{data: Uint8Array, size: number, min: number, max: number}}
+ */
+export function buildHeightMap(spec, size, field = null) {
+  const n = Math.max(1, Math.round(size));
+  const { height } = field ?? sampleField(spec.textureSet, n);
+  const data = new Uint8Array(n * n * 4);
+
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < height.length; i++) {
+    const v = height[i];
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  const span = max - min;
+  const inv = span > 1e-6 ? 1 / span : 0;
+
+  for (let i = 0; i < n * n; i++) {
+    const byte = span > 1e-6 ? Math.round(clamp01((height[i] - min) * inv) * 255) : 128;
+    const o = i * 4;
+    data[o] = byte;
+    data[o + 1] = byte;
+    data[o + 2] = byte;
+    data[o + 3] = 255;
+  }
+  return { data, size: n, min, max };
 }
 
 /**
@@ -205,12 +268,13 @@ export function createDataTexture(data, size, options = {}) {
  *
  * @param {string} name a material name from ./palette.js
  * @param {{colorSize?:number, roughnessSize?:number, normalSize?:number,
- *          scale?:number, anisotropy?:number}} [options] `scale` multiplies all
- *   three sizes (0.5 gives 512 / 256 / 256) for a machine that cannot spare the
- *   full set.
+ *          heightSize?:number, scale?:number, anisotropy?:number}} [options]
+ *   `scale` multiplies all the sizes (0.5 gives 512 / 256 / 256 / 256) for a
+ *   machine that cannot spare the full set.
  * @returns {{name:string, map:THREE.DataTexture, roughnessMap:THREE.DataTexture,
- *            normalMap:THREE.DataTexture, sizes:{color:number, roughness:number,
- *            normal:number}}}
+ *            normalMap:THREE.DataTexture, heightMap:THREE.DataTexture,
+ *            sizes:{color:number, roughness:number, normal:number},
+ *            heightSize:number}}
  */
 export function createTextureSet(name, options = {}) {
   const spec = materialSpec(name);
@@ -218,14 +282,22 @@ export function createTextureSet(name, options = {}) {
   const colorSize = Math.max(4, Math.round((options.colorSize ?? TEXTURE_SIZES.color) * scale));
   const roughnessSize = Math.max(4, Math.round((options.roughnessSize ?? TEXTURE_SIZES.roughness) * scale));
   const normalSize = Math.max(4, Math.round((options.normalSize ?? TEXTURE_SIZES.normal) * scale));
+  const heightSize = Math.max(4, Math.round((options.heightSize ?? HEIGHT_SIZE) * scale));
 
   const color = buildColorMap(spec, colorSize);
-  const roughness = buildRoughnessMap(spec, roughnessSize);
-  const normal = buildNormalMap(spec, normalSize);
+  // Roughness, normal and height all read the same height field, and at the
+  // same size they are the same field: sample the recipe once for all three.
+  const shared = roughnessSize === normalSize && normalSize === heightSize
+    ? sampleField(spec.textureSet, normalSize)
+    : null;
+  const roughness = buildRoughnessMap(spec, roughnessSize, shared);
+  const normal = buildNormalMap(spec, normalSize, shared);
+  const height = buildHeightMap(spec, heightSize, shared);
 
   return {
     name,
     sizes: { color: colorSize, roughness: roughnessSize, normal: normalSize },
+    heightSize,
     map: createDataTexture(color.data, colorSize, {
       colorSpace: THREE.SRGBColorSpace,
       anisotropy: options.anisotropy,
@@ -240,6 +312,13 @@ export function createTextureSet(name, options = {}) {
       colorSpace: THREE.NoColorSpace,
       anisotropy: options.anisotropy,
       name: `${name}.normal`,
+    }),
+    // The depth the parallax shader marches through: linear, tiling, and never
+    // colour-managed — a height is a number, not a colour.
+    heightMap: createDataTexture(height.data, heightSize, {
+      colorSpace: THREE.NoColorSpace,
+      anisotropy: options.anisotropy,
+      name: `${name}.height`,
     }),
   };
 }
@@ -264,4 +343,5 @@ export function disposeTextureSet(set) {
   set.map?.dispose?.();
   set.roughnessMap?.dispose?.();
   set.normalMap?.dispose?.();
+  set.heightMap?.dispose?.();
 }

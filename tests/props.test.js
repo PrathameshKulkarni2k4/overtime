@@ -2,7 +2,16 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { CONFIG } from '../src/config.js';
 import { World, FLOORS } from '../src/world/World.js';
-import { PROP_KIT, PROP_IDS, PROPS, TRIANGLE_BUDGET, buildProp, propTable } from '../src/world/Kit.js';
+import {
+  PROP_KIT,
+  PROP_IDS,
+  PROPS,
+  TRIANGLE_BUDGET,
+  FURNITURE_IDS,
+  DRESSING_IDS,
+  buildProp,
+  propTable,
+} from '../src/world/Kit.js';
 
 const FLOOR_NUMBERS = [1, 2, 3, 4, 5];
 
@@ -17,15 +26,27 @@ function trianglesOf(geometry) {
 }
 
 describe('Prop kit: the table', () => {
-  it('carries fourteen prop types, named as the brief lists them', () => {
-    expect(PROP_KIT).toHaveLength(14);
-    expect(PROP_IDS).toHaveLength(14);
-    expect(new Set(PROP_IDS).size).toBe(14);
-    expect(PROP_KIT.map((p) => p.name).sort()).toEqual([
+  it('carries the fourteen furniture props of the brief, named as it lists them', () => {
+    expect(FURNITURE_IDS).toHaveLength(14);
+    expect(FURNITURE_IDS.map((id) => PROPS[id].name).sort()).toEqual([
       'bookshelf', 'ceiling lamp housing', 'desk', 'filing cabinet', 'lift door',
       'monitor', 'office chair', 'phone', 'plant', 'printer', 'server rack',
       'sofa', 'water cooler', 'whiteboard',
     ]);
+  });
+
+  it('carries the fourteen dressing props of M6 on top of them', () => {
+    expect(DRESSING_IDS).toHaveLength(14);
+    expect(DRESSING_IDS.map((id) => PROPS[id].name).sort()).toEqual([
+      'bin', 'cable run', 'cardboard box', 'coat stand', 'door frame', 'exit sign',
+      'fire extinguisher', 'floor lamp', 'keyboard', 'mug', 'paper stack',
+      'skirting strip', 'sticky note', 'wall clock',
+    ]);
+    // The whole kit: no id twice, every id in the table.
+    expect(PROP_KIT).toHaveLength(28);
+    expect(PROP_IDS).toHaveLength(28);
+    expect(new Set(PROP_IDS).size).toBe(28);
+    expect(propTable()).toHaveLength(28);
   });
 
   it('gives the desk the brief\'s 1.2 x 0.7 x 0.75 m', () => {
@@ -61,6 +82,14 @@ describe('Prop kit: the table', () => {
     }
   });
 
+  it('builds every prop from more than one part, so no prop is a single box', () => {
+    for (const prop of PROP_KIT) {
+      const parts = prop.build();
+      expect(parts.length, `${prop.id} parts`).toBeGreaterThan(1);
+      for (const part of parts) part.dispose();
+    }
+  });
+
   it('gives every prop one material and a contact-shadow quad under it', () => {
     for (const prop of PROP_KIT) {
       const built = buildProp(prop.id);
@@ -90,15 +119,28 @@ describe('Prop kit: the table', () => {
 
   it('reports a full row per prop in the table: size, triangles, material, shadow', () => {
     const table = propTable();
-    expect(table).toHaveLength(14);
+    expect(table).toHaveLength(28);
     for (const row of table) {
       expect(row.width).toBeGreaterThan(0);
       expect(row.height).toBeGreaterThan(0);
       expect(row.depth).toBeGreaterThan(0);
       expect(row.triangles).toBeLessThan(TRIANGLE_BUDGET);
       expect(typeof row.color).toBe('number');
+      expect(typeof row.detail).toBe('string');
+      expect(row.detail.length, `${row.id} detail`).toBeGreaterThan(0);
       expect(row.shadow.width).toBeGreaterThan(row.width);
       expect(row.shadow.depth).toBeGreaterThan(row.depth);
+    }
+  });
+
+  it('marks the exit sign as the one emissive prop, and hangs the wall props at a height', () => {
+    const emissive = propTable().filter((row) => PROPS[row.id].material.emissive !== undefined);
+    expect(emissive.map((row) => row.id)).toEqual(['exitSign']);
+    for (const id of PROP_IDS) {
+      const prop = PROPS[id];
+      if (prop.mount !== 'wall') continue;
+      expect(prop.hangHeight, `${id} hangHeight`).toBeGreaterThan(0);
+      expect(prop.hangHeight, `${id} hangHeight`).toBeLessThan(CONFIG.world.wallHeight);
     }
   });
 });
@@ -154,6 +196,10 @@ describe('Set dressing', () => {
         if (placement.type === 'ceilingLamp') continue;
         expect(at(entry.map, cell), `floor ${n} ${placement.type} at ${cell.cx},${cell.cz}`).not.toBe('#');
         if (placement.type === 'liftDoor') continue;
+        // Trim hugs a wall or a doorway and takes no floor cell of its own: the
+        // skirting runs along every wall base, the door frame stands in the
+        // opening, and the clock and the exit sign hang above both.
+        if (placement.trim) continue;
         // A workstation prop shares its desk's cell, and stands within it.
         if (placement.host) {
           const half = CONFIG.cell / 2;
@@ -174,11 +220,19 @@ describe('Set dressing', () => {
       const { cell } = world;
       for (const placement of world.propPlacements) {
         // The position is the cell centre, and the rotation is a quarter turn.
-        // A workstation prop is offset within its desk's cell, not placed free.
+        // A workstation prop is offset within its desk's cell, not placed free;
+        // a wall prop is pushed out to the wall face of its cell, by half a
+        // cell less half its own depth — read off the kit, not written here.
         if (!placement.host) {
-          expect(placement.x, `floor ${n} ${placement.type} x`).toBeCloseTo((placement.cx + 0.5) * cell, 6);
-          if (placement.type !== 'liftDoor') {
-            expect(placement.z, `floor ${n} ${placement.type} z`).toBeCloseTo((placement.cz + 0.5) * cell, 6);
+          const dx = placement.x - (placement.cx + 0.5) * cell;
+          const dz = placement.z - (placement.cz + 0.5) * cell;
+          expect(Math.abs(dx), `floor ${n} ${placement.type} x`).toBeLessThanOrEqual(cell / 2 + 1e-9);
+          expect(Math.abs(dz), `floor ${n} ${placement.type} z`).toBeLessThanOrEqual(cell / 2 + 1e-9);
+          if (!placement.trim) {
+            expect(placement.x, `floor ${n} ${placement.type} x`).toBeCloseTo((placement.cx + 0.5) * cell, 6);
+            if (placement.type !== 'liftDoor') {
+              expect(placement.z, `floor ${n} ${placement.type} z`).toBeCloseTo((placement.cz + 0.5) * cell, 6);
+            }
           }
         }
         expect(Math.abs((placement.rotation / (Math.PI / 2)) % 1), `floor ${n} rotation`).toBeLessThan(1e-9);
