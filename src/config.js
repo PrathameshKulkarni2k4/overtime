@@ -26,6 +26,6 @@ export const CONFIG = {
   clock: {
     startMinutes: 20 * 60 + 14,
     endMinutes: 24 * 60 + 9 * 60,
-    minutesPerSecond: 2,
+    minutesPerSecond: 0.4,
   },
 };
