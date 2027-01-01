@@ -147,3 +147,19 @@ the `filed` or the `left` ending, and takes five tasks to complete.
   repository tree, so this release cannot quote it directly; `docs/art/look.md` is the in-tree
   summary of its chapters 24 and 26 to 31.
 - Built with three.js (MIT), Vite and Vitest.
+
+## Measuring 60 fps
+
+Every frame-time number recorded during development was taken on a software rasteriser
+(SwiftShader), which is not a GPU measurement. The game carries its own benchmark so the
+real number is one run away:
+
+1. Open https://prathameshkulkarni2k4.github.io/overtime/?bench=10
+2. Press Enter (the night starts and the camera sweeps the room for 10 seconds)
+3. Press Esc: the pause card prints `bench N frames in 10 s: median X ms, p95 Y ms, Z fps`
+   next to the live readout, and the same line is logged to the console.
+
+The check for v1.0.1 is a median of 16.6 ms or under at 1080p on a laptop with integrated
+graphics, at the preset the game chose for itself.
+
+**Measured on a real GPU: pending** — no GPU was available in the build environment.

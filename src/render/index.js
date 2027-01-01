@@ -21,6 +21,7 @@ export { createPostChain, createSceneTarget, POST_ORDER } from './post.js';
 export { AmbientOcclusionPass } from './aoPass.js';
 export { GrainVignetteShader, ColorGradeShader } from './shaders.js';
 export { createFrameTimer } from './frameStats.js';
+export { createBench, formatBench } from './bench.js';
 export {
   QUALITY_PRESETS,
   QUALITY_NAMES,

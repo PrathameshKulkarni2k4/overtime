@@ -152,7 +152,8 @@ export class PauseScreen {
       drawCalls: Math.round(drawCalls),
       quality,
     });
-    return stats.withinBudget === false ? `${line}${STRINGS['pause.stats.over']}` : line;
+    const base = stats.withinBudget === false ? `${line}${STRINGS['pause.stats.over']}` : line;
+    return typeof stats.bench === 'string' && stats.bench ? `${base} · ${stats.bench}` : base;
   }
 
   /**

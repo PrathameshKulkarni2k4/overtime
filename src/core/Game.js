@@ -22,6 +22,7 @@ import { Clock } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
 import { nextLatch, holdingFor } from '../systems/InteractMode.js';
+import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
 import { STRINGS } from '../ui/strings.js';
@@ -135,6 +136,8 @@ export class Game {
     this.caughtLine = 0;
     this.filedTasks = [];
     this.ended = false;
+    this.bench = null;
+    this.benchResult = null;
     this.interactLatch = false;   // holdToInteract: 'toggle' mode latch
     // The night has started once the title overlay is down: the cues that
     // belong to the night (a ringing phone, a buzzing lamp) wait for it.
@@ -292,8 +295,32 @@ export class Game {
    * budget and this frame's draw calls.
    * @returns {{frameMs:number, fps:number, budgetMs:number, drawCalls:number, drawCallBudget:number, withinBudget:boolean}}
    */
+  /** ?bench=10 in the URL turns on the scripted frame-time window. */
+  benchSecondsFromUrl() {
+    if (typeof window === 'undefined' || !window.location) return 0;
+    const match = /[?&]bench=(\d+(?:\.\d+)?)/i.exec(window.location.search || '');
+    if (!match) return 0;
+    const seconds = Number(match[1]);
+    return Number.isFinite(seconds) && seconds > 0 ? Math.min(60, seconds) : 0;
+  }
+
+  /**
+   * The benchmark window: the camera sweeps the room while the frame deltas
+   * are collected, then the result is logged and shown in the pause card.
+   */
+  updateBench(dt) {
+    if (!this.bench || this.benchResult) return;
+    if (this.player) this.player.yaw += 0.6 * dt;   // sweep the view
+    if (!this.bench.push(dt)) return;
+    this.benchResult = this.bench.result();
+    const line = formatBench(this.benchResult);
+    if (line && typeof console !== 'undefined') console.log(`[overtime] ${line} (${this.quality})`);
+  }
+
   frameStats() {
-    return { ...this.frameTimer.readout(), quality: this.quality };
+    const out = { ...this.frameTimer.readout(), quality: this.quality };
+    if (this.benchResult) out.bench = formatBench(this.benchResult);
+    return out;
   }
 
   start() {
@@ -309,6 +336,8 @@ export class Game {
    */
   startNight() {
     if (!this.overlay || this.overlay.classList.contains('hidden')) return false;
+    const benchSeconds = this.benchSecondsFromUrl();
+    if (benchSeconds) this.bench = createBench({ seconds: benchSeconds });
     this.overlay.classList.add('hidden');
     this.started = true;
     this.input.requestLock(this.canvas);
@@ -1018,5 +1047,6 @@ export class Game {
     this.renderer.info.reset();
     this.post.render(dt);
     this.frameTimer.setDrawCalls(this.renderer.info.render.calls);
+    this.updateBench(dt);
   }
 }
