@@ -358,6 +358,7 @@ export const STRINGS = {
     '[far] the building settles and stops',
   'cue.lift.ding.elsewhere':
     '[far] a lift dings on another floor',
+  'hud.terminal.notYet': 'Not yet — print the page first',
   'hud.terminal.reply':
     'Hold E — reply to the blank sender',
   'hud.terminal.replied':

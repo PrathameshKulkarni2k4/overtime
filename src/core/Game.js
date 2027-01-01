@@ -576,6 +576,25 @@ export class Game {
    * @param {object} [entry] the floor's FLOORS entry
    * @returns {boolean} true when the note is on offer
    */
+  /**
+   * Which floor-1 props can actually be worked right now. The printer only
+   * while its task is not done; the terminal only once the task is complete
+   * (to file it) or while the reply is offered. Before this the terminal took
+   * a hold and grew the ring forever, because filing needs a completed task -
+   * the owner held E at it for a minute and nothing happened.
+   */
+  refreshWorkItems() {
+    const items = this.props && this.props.interactables;
+    if (!Array.isArray(items) || !this.tasks) return;
+    const state = this.tasks.state;
+    const done = state === 'complete' || state === 'filed';
+    const taskId = this.tasks.task ? this.tasks.task.id : '';
+    for (const item of items) {
+      if (item.id === CONFIG.task.printer.id) item.ready = taskId === CONFIG.task.printer.id && !done;
+      else if (item.id === CONFIG.task.terminalId) item.ready = done || this.tasks.canReply === true;
+    }
+  }
+
   refreshNoteItem(entry = FLOORS[this.floorNumber]) {
     const items = this.interact && this.interact.items;
     if (!Array.isArray(items)) return false;
@@ -1142,6 +1161,7 @@ export class Game {
       hasTarget,
     });
     const holding = holdingFor({ toggleMode, latch: this.interactLatch, eDown, togglePress, hidden: this.hiding.hidden });
+    this.refreshWorkItems();
     const target = this.interact.update(dt, { playerPos: this.player.position, holding });
     if (this.interactLatch && !target) this.interactLatch = false;
     const result = this.tasks.update(dt, {
@@ -1311,6 +1331,17 @@ export class Game {
       this.hud.setActionHint(own);
       return;
     }
+    // The terminal that cannot be worked yet: say why, rather than show nothing.
+    const term = this.props && this.props.interactables
+      ? this.props.interactables.find((i) => i.id === CONFIG.task.terminalId)
+      : null;
+    if (term && term.ready === false && !this.hiding.hidden) {
+      const near = Math.hypot(this.player.position.x - term.x, this.player.position.z - term.z);
+      if (near <= CONFIG.interact.range) {
+        this.hud.setActionHint(STRINGS['hud.terminal.notYet'] ?? '');
+        return;
+      }
+    }
     const b = this.world && this.world.liftButton;
     if (!b || this.hiding.hidden || this.paused || this.ended) {
       this.hud.setActionHint('');
@@ -1350,6 +1381,10 @@ export class Game {
       // Twist 3: the second action, under the prompt the player already reads.
       if (this.tasks.canReply) return STRINGS['hud.terminal.reply'] ?? '';
       if (this.tasks.replied) return STRINGS['hud.terminal.replied'] ?? '';
+      // Nothing to file yet: say so rather than let a ring grow on the screen.
+      if (this.tasks.state !== 'complete' && this.tasks.state !== 'filed') {
+        return STRINGS['hud.terminal.notYet'] ?? '';
+      }
       return '';
     }
     return null;

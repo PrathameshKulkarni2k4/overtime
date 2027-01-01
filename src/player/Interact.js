@@ -44,6 +44,9 @@ export class Interact {
     let best = null;
     let bestDist = CONFIG.interact.range;
     for (const item of this.items) {
+      // An item that cannot be worked yet (the terminal before the page is
+      // printed) takes no target, so no ring grows on it.
+      if (item.ready === false) continue;
       const d = Math.hypot(item.x - playerPos.x, item.z - playerPos.z);
       if (d <= bestDist) {
         bestDist = d;
