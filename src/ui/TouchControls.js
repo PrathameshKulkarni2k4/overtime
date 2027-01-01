@@ -22,7 +22,11 @@
 import { CONFIG } from '../config.js';
 import { STRINGS } from './strings.js';
 
-/** The ids the layer binds, in the order index.html declares them. */
+/**
+ * The ids the layer binds, in the order index.html declares them. Each button
+ * is an icon over a word: the id ending in -label is the span the word goes in,
+ * so the icon in the markup is never overwritten by a text write.
+ */
 export const TOUCH_ELEMENT_IDS = [
   'touch',
   'touch-move',
@@ -30,11 +34,16 @@ export const TOUCH_ELEMENT_IDS = [
   'touch-stick',
   'touch-knob',
   'touch-run',
-  'touch-interact',
-  'touch-crouch',
-  'touch-torch',
-  'touch-email',
   'touch-pause',
+  'touch-pause-label',
+  'touch-email',
+  'touch-email-label',
+  'touch-torch',
+  'touch-torch-label',
+  'touch-crouch',
+  'touch-crouch-label',
+  'touch-interact',
+  'touch-interact-label',
   'touch-rotate',
 ];
 
@@ -94,6 +103,12 @@ export class TouchControls {
     this.torchEl = byId('touch-torch');
     this.emailEl = byId('touch-email');
     this.pauseEl = byId('touch-pause');
+    // The word under each icon. The icon itself is never written to.
+    this.interactLabelEl = byId('touch-interact-label');
+    this.crouchLabelEl = byId('touch-crouch-label');
+    this.torchLabelEl = byId('touch-torch-label');
+    this.emailLabelEl = byId('touch-email-label');
+    this.pauseLabelEl = byId('touch-pause-label');
     this.rotateEl = byId('touch-rotate');
 
     /** True while the layer is on screen. Input sets this from isTouch. */
@@ -160,11 +175,20 @@ export class TouchControls {
     label(this.el, STRINGS['touch.label']);
     label(this.moveEl, STRINGS['touch.move.label']);
     label(this.lookEl, STRINGS['touch.look.label']);
-    set(this.interactEl, STRINGS['touch.interact']);
-    set(this.crouchEl, STRINGS['touch.crouch']);
-    set(this.torchEl, STRINGS['touch.torch']);
-    set(this.emailEl, STRINGS['touch.email']);
-    set(this.pauseEl, STRINGS['touch.pause']);
+    // A button is an icon over a word. The icon is decoration (aria-hidden in
+    // the markup) and carries no text; the word goes in its own span and is
+    // also the button's accessible name, so the two can never drift apart.
+    const buttons = [
+      ['touch.interact', this.interactEl, this.interactLabelEl],
+      ['touch.crouch', this.crouchEl, this.crouchLabelEl],
+      ['touch.torch', this.torchEl, this.torchLabelEl],
+      ['touch.email', this.emailEl, this.emailLabelEl],
+      ['touch.pause', this.pauseEl, this.pauseLabelEl],
+    ];
+    for (const [key, button, word] of buttons) {
+      set(word, STRINGS[key]);
+      label(button, STRINGS[key]);
+    }
     set(this.runEl, STRINGS['touch.run']);
     set(this.rotateEl, STRINGS['touch.rotate']);
   }
@@ -188,39 +212,57 @@ export class TouchControls {
     on(this.lookEl, 'pointerup', (event) => this.endPointer(event));
     on(this.lookEl, 'pointercancel', (event) => this.endPointer(event));
 
-    // Interact: hold, like E.
-    on(this.interactEl, 'pointerdown', (event) => {
-      this.swallow(event);
-      this.press(BUTTON_CODES.interact);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
-      on(this.interactEl, type, () => this.release(BUTTON_CODES.interact));
-    }
+    // A button owns the finger that lands on it. The look zone covers the same
+    // half of the screen and sits underneath, so the press is swallowed before
+    // it can reach the zone, and the button captures the pointer so a slide
+    // off the glass keeps the gesture here instead of handing it to the drag.
+    const buttonDown = (el, act, releaseOn, letGo) => {
+      on(el, 'pointerdown', (event) => {
+        this.swallow(event);
+        this.capture(el, pointerId(event));
+        act(event);
+      });
+      if (!letGo) return;
+      for (const type of releaseOn) {
+        on(el, type, (event) => {
+          this.uncapture(el, event);
+          letGo(event);
+        });
+      }
+    };
+
+    // Interact: hold, like E. Sliding off or a cancelled touch lets go too, so
+    // the key never sticks down under a finger that has left the button.
+    buttonDown(this.interactEl, () => this.press(BUTTON_CODES.interact),
+      ['pointerup', 'pointercancel', 'pointerleave'],
+      () => this.release(BUTTON_CODES.interact));
 
     // Crouch: toggle, so a thumb can leave the button and the player stays low.
-    on(this.crouchEl, 'pointerdown', (event) => {
-      this.swallow(event);
-      this.toggle(BUTTON_CODES.crouch);
-    });
+    buttonDown(this.crouchEl, () => this.toggle(BUTTON_CODES.crouch));
 
     // Torch: one press. Game reads F with pressed(), which needs one frame.
-    on(this.torchEl, 'pointerdown', (event) => {
-      this.swallow(event);
-      this.tap(BUTTON_CODES.torch);
-    });
+    buttonDown(this.torchEl, () => this.tap(BUTTON_CODES.torch));
 
     // Email: toggle. The panel shows while Tab is down (Game), and a phone
     // player cannot hold a button and read a five-line email at the same time.
-    on(this.emailEl, 'pointerdown', (event) => {
-      this.swallow(event);
-      this.toggle(BUTTON_CODES.email);
-    });
+    buttonDown(this.emailEl, () => this.toggle(BUTTON_CODES.email));
 
     // Pause: the same call the Esc key makes.
-    on(this.pauseEl, 'pointerdown', (event) => {
-      this.swallow(event);
+    buttonDown(this.pauseEl, () => {
       if (typeof this.onPause === 'function') this.onPause();
     });
+  }
+
+  /** Let a button's pointer go, so the next press on it starts clean. */
+  uncapture(el, event) {
+    const id = pointerId(event);
+    if (el && typeof el.releasePointerCapture === 'function') {
+      try {
+        el.releasePointerCapture(id);
+      } catch {
+        // a pointer the browser already let go of needs no release
+      }
+    }
   }
 
   /* ------------------------------------------------------------- the stick */

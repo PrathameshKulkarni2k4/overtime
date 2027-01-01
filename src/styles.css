@@ -132,8 +132,15 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
    Two zones, one per half: the left half is the floating stick (the touch point
    is the origin), the right half is the look drag. touch-action: none on both,
    or the browser scrolls the page instead of handing the move to the game.
-   Every button is at least 48 px on both sides, and the cluster sits inside the
-   safe-area insets so a notch or a home bar never covers it. */
+   Both zones sit underneath the buttons, so a finger that lands on a button
+   never starts a look drag: the button takes the pointer and captures it.
+
+   The cluster is the phone-shooter shape: one big primary action under the
+   right thumb, two secondary actions in an arc above and to the left of it,
+   and the two small utilities out of the thumb path in the top corner, under
+   the build stamp. Every button is at least 48 px on both sides, no two are
+   closer than 8 px, and each group sits inside the safe-area insets so a
+   notch, a rounded corner or a home bar never covers it. */
 #touch { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 #touch.hidden { display: none; }
 #touch .touch-zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
@@ -150,23 +157,60 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #touch-stick #touch-run { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); display: none; font-size: 11px; letter-spacing: 0.14em; color: #e0a33c; }
 #touch-stick.is-sprint #touch-run { display: block; }
 
-/* The action cluster: a primary button in the corner with the rest in an arc
-   around it, the way phone shooters lay out their controls - the thumb lands on
-   Interact without looking, and the small buttons sit where a reach can find
-   them. Round, translucent, 64 px (48 px for the two small ones). */
-#touch-buttons { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 210px; height: 210px; pointer-events: none; z-index: 3; }
-#touch .touch-btn { position: absolute; display: grid; place-items: center; min-width: 64px; min-height: 64px; width: 64px; height: 64px; padding: 0; font: inherit; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #d8dee9; background: rgba(3, 6, 10, 0.55); border: 1.5px solid rgba(216, 222, 233, 0.38); border-radius: 50%; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform 80ms ease-out, background 80ms linear; }
-#touch .touch-btn:active { transform: scale(0.94); }
-/* The held state: the amber fill AND the button's own word, never colour alone. */
-#touch .touch-btn.is-down { color: #05070a; background: #e0a33c; border-color: #e0a33c; }
-#touch-interact { right: 0; bottom: 0; min-width: 96px; min-height: 96px; width: 96px; height: 96px; font-size: 12px; border-width: 2px; background: rgba(3, 6, 10, 0.66); }
-#touch-crouch { right: 104px; bottom: 0; }
-#touch-torch { right: 20px; bottom: 104px; }
-#touch-email { right: 116px; bottom: 92px; min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 9px; }
-#touch-pause { right: 132px; bottom: 152px; min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 9px; }
+/* The action arc: INTERACT 96 px in the corner, CROUCH and TORCH 64 px on a
+   92 px arc above and to the left of it. The box is 172 px square, the
+   smallest box that holds the arc: the two 64 px buttons clear the 96 px one by
+   12 px and each other by 66 px, so a thumb cannot hit two at once. */
+#touch-buttons { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 172px; height: 172px; pointer-events: none; z-index: 3; }
+
+/* The utility pair: PAUSE and EMAIL, 48 px, stacked in the top-right corner
+   under the build stamp - out of the thumb path, where a reach cannot find
+   them by accident. The gap is 10 px. */
+#touch-utility { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(54px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; pointer-events: none; z-index: 3; }
+
+/* One button: an icon over its word, on a round translucent plate. The icon is
+   decoration and carries no text; the word under it is what the button says,
+   and it comes from the string table (touch.*), never from the markup.
+
+   The plate is rgba(3, 6, 10, 0.66), not a lighter glass: the button sits on
+   the live 3D frame, so its contrast is measured against the brightest pixel
+   of a lit ceiling (#f0eadf), which the plate composites to #545452 and holds
+   the label #d8dee9 at 5.65:1 - see tests/touch.test.js, which does the
+   arithmetic. A lighter plate at 0.55 would drop the label to 3.85:1. */
+#touch .touch-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 64px; min-height: 64px; width: 64px; height: 64px; padding: 0; font: inherit; font-size: 9px; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: #d8dee9; background: var(--touch-plate, rgba(3, 6, 10, 0.66)); border: 1.5px solid rgba(216, 222, 233, 0.38); border-radius: 50%; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 90ms ease-out, background 90ms linear, border-color 90ms linear, color 90ms linear, box-shadow 90ms linear; }
+/* The arc's buttons are placed one by one; the utilities stack in the column. */
+#touch-buttons .touch-btn { position: absolute; }
+#touch .touch-btn .touch-ico { display: block; width: 26px; height: 26px; pointer-events: none; }
+#touch .touch-btn .touch-ico svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* The pause bars are the one glyph that needs a heavier stroke to read at
+   20 px: two bars, no fill, so it is the same line weight everywhere else. */
+#touch .touch-btn .touch-ico svg.ico-heavy { stroke-width: 2.8; }
+#touch .touch-btn .touch-label { display: block; white-space: nowrap; pointer-events: none; }
+
+/* The pressed state, in three signals at once: the plate fills amber, the
+   button sinks to 92% and the word goes dark on the amber - colour, size and
+   the word together, never colour alone. :active is the finger on the glass;
+   .is-down is the state TouchControls holds (a hold on Interact, a latch on
+   Crouch and Email, the tap window on Torch), so a button that stays down
+   still reads as down after the finger lifts. */
+#touch .touch-btn:active, #touch .touch-btn.is-down { color: #05070a; background: #e0a33c; border-color: #f0b955; transform: scale(0.92); box-shadow: 0 0 0 5px rgba(224, 163, 60, 0.2); }
+
+/* Per-button sizes and places. Two ids deep so these beat the shared
+   `#touch .touch-btn` rule above, which is more specific than a lone id.
+   The primary's darker plate is a variable and not a background of its own,
+   because a `#touch #touch-interact` background would out-specify the pressed
+   fill below and leave dark ink on a dark plate - an invisible word. */
+#touch #touch-interact { --touch-plate: rgba(3, 6, 10, 0.74); right: 0; bottom: 0; min-width: 96px; min-height: 96px; width: 96px; height: 96px; font-size: 11px; border-width: 2px; }
+#touch #touch-interact .touch-ico { width: 34px; height: 34px; }
+#touch #touch-crouch { right: 108px; bottom: 16px; }
+#touch #touch-torch { right: 16px; bottom: 108px; }
+#touch #touch-crouch .touch-ico, #touch #touch-torch .touch-ico { width: 26px; height: 26px; }
+#touch #touch-email, #touch #touch-pause { min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 8px; }
+#touch #touch-email .touch-ico, #touch #touch-pause .touch-ico { width: 20px; height: 20px; }
 
 /* The portrait hint: a phone held upright gets a wider, shorter view. The
-   banner takes no touches, so it never blocks the stick or the look drag. */
+   banner takes no touches, so it never blocks the stick or the look drag, and
+   it sits clear of the utility pair in the top-right corner. */
 #touch-rotate { position: absolute; left: 50%; top: calc(96px + env(safe-area-inset-top)); transform: translateX(-50%); display: none; margin: 0; padding: 5px 12px; background: rgba(3, 6, 10, 0.88); border: 1px solid #24303c; border-left: 3px solid #e0a33c; font-size: 12px; letter-spacing: 0.06em; color: #d8dee9; pointer-events: none; }
 @media (orientation: portrait) { #touch-rotate { display: block; } }
 
@@ -185,6 +229,11 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
   #email-panel { width: min(560px, 90vw); padding: 14px 16px; }
   #email-panel .email-subject { font-size: 14px; margin: 4px 0 10px; }
   #email-panel .email-body { font-size: 12px; }
+
+  /* The touch buttons keep their sizes here - a thumb target is a thumb
+     target - so the cluster still fits a 360 x 640 portrait screen. Only the
+     utility pair tucks up, because the HUD strip above it is shorter. */
+  #touch-utility { top: calc(48px + env(safe-area-inset-top)); }
 
   /* The pause card and the ending card: the same one-tap targets, and the
      restart question's buttons are as tall as the touch buttons. */

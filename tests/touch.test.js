@@ -513,14 +513,47 @@ describe('M6: the five buttons', () => {
 
   it('every button label comes from the string table', () => {
     const touch = makeTouch();
-    expect(env.byId('touch-interact').textContent).toBe(STRINGS['touch.interact']);
-    expect(env.byId('touch-crouch').textContent).toBe(STRINGS['touch.crouch']);
-    expect(env.byId('touch-torch').textContent).toBe(STRINGS['touch.torch']);
-    expect(env.byId('touch-email').textContent).toBe(STRINGS['touch.email']);
-    expect(env.byId('touch-pause').textContent).toBe(STRINGS['touch.pause']);
+    // The word goes in the button's own label span, and it is the button's
+    // accessible name too; nothing is written over the icon beside it.
+    for (const [id, key] of [
+      ['touch-interact', 'touch.interact'],
+      ['touch-crouch', 'touch.crouch'],
+      ['touch-torch', 'touch.torch'],
+      ['touch-email', 'touch.email'],
+      ['touch-pause', 'touch.pause'],
+    ]) {
+      expect(env.byId(`${id}-label`).textContent, id).toBe(STRINGS[key]);
+      expect(env.byId(id).getAttribute('aria-label'), id).toBe(STRINGS[key]);
+      expect(env.byId(id).textContent, `${id} writes no text of its own`).toBe('');
+    }
     expect(env.byId('touch-rotate').textContent).toBe(STRINGS['touch.rotate']);
     expect(env.byId('touch').getAttribute('aria-label')).toBe(STRINGS['touch.label']);
     expect(touch).toBeTruthy();
+  });
+
+  it('each button captures its own pointer, so a press never becomes a look drag', () => {
+    const touch = makeTouch();
+    const button = env.byId('touch-interact');
+    const down = touchEvent(4, 300, 600);
+    button.fire('pointerdown', down);
+    expect(button.captured).toContain(4); // the finger belongs to the button
+    expect(down.stopped).toBe(true); // the look zone underneath sees nothing
+    expect(touch.lookId).toBe(null);
+    expect(touch.stickId).toBe(null);
+    // and the capture is handed back when the finger lifts
+    button.fire('pointerup', touchEvent(4, 300, 600));
+    expect(touch.down('KeyE')).toBe(false);
+    expect(button.classList.contains('is-down')).toBe(false);
+  });
+
+  it('every button holds a press the same way: the pointer is captured on the way down', () => {
+    makeTouch();
+    for (const id of ['touch-interact', 'touch-crouch', 'touch-torch', 'touch-email', 'touch-pause']) {
+      const button = env.byId(id);
+      button.fire('pointerdown', touchEvent(9, 300, 600));
+      expect(button.captured, id).toContain(9);
+      button.fire('pointercancel', touchEvent(9, 300, 600));
+    }
   });
 
   it('reset() drops every finger, key and latch (the pause screen calls it)', () => {
@@ -739,6 +772,79 @@ describe('M6: the markup the touch layer binds', () => {
     }
   });
 
+  /* ---------------------------------------------------------------- the icons */
+
+  /** The whole <button>…</button> block for one button id. */
+  function buttonBlock(id) {
+    const open = new RegExp(`<button[^>]*id="${id}"[^>]*>`).exec(html);
+    expect(open, id).toBeTruthy();
+    const end = html.indexOf('</button>', open.index);
+    expect(end, `${id} is closed`).toBeGreaterThan(open.index);
+    return html.slice(open.index, end);
+  }
+
+  it('every button is an inline SVG icon over a word span', () => {
+    for (const id of ['touch-interact', 'touch-crouch', 'touch-torch', 'touch-email', 'touch-pause']) {
+      const block = buttonBlock(id);
+      // an icon: an inline svg in a span that says nothing to a screen reader
+      expect(block, id).toMatch(/<span class="touch-ico" aria-hidden="true"><svg[^>]*viewBox="0 0 24 24"/);
+      expect(block, id).toContain('</svg></span>');
+      // a drawing, not an empty box: at least one shape inside the svg
+      const svg = /<svg[^>]*>([\s\S]*?)<\/svg>/.exec(block);
+      expect(svg[1].trim().length, `${id} draws something`).toBeGreaterThan(0);
+      expect(svg[1], id).toMatch(/<(path|rect|circle|line|polyline|polygon)\b/);
+      // and the word underneath, in its own span, filled from the string table
+      expect(block, id).toContain(`<span class="touch-label" id="${id}-label"></span>`);
+    }
+  });
+
+  it('the icons are the five the brief asked for, one each', () => {
+    // torch: a torch body with beam rays; crouch: a figure and the floor;
+    // email: an envelope; pause: two bars; interact: a hand.
+    const shapes = {
+      'touch-torch': /<path d="M9 4h6v3l-1\.8 2\.4V20[^"]*" \/>/, // the torch body
+      'touch-crouch': /<circle cx="10" cy="5" r="2" \/>/, // the head
+      'touch-email': /<rect x="3" y="6\.4" width="18" height="11\.2" rx="1\.6" \/>/, // the envelope
+      'touch-pause': /<path d="M9\.4 5v14M14\.6 5v14" \/>/, // the two bars
+      'touch-interact': /<path d="M9\.4 12\.4V5\.6a1\.5 1\.5 0 0 1 3 0v5" \/>/, // the hand
+    };
+    for (const [id, shape] of Object.entries(shapes)) {
+      expect(buttonBlock(id), id).toMatch(shape);
+    }
+    // the torch's beam is three rays above the body, not a second icon
+    expect(buttonBlock('touch-torch')).toContain('M12 1.6v1.6M7.4 2.2l1 1.3M16.6 2.2l-1 1.3');
+    // the envelope's flap
+    expect(buttonBlock('touch-email')).toContain('M3.8 7.6 12 13.2l8.2-5.6');
+    // the crouched figure stands on a floor line
+    expect(buttonBlock('touch-crouch')).toContain('M4 20.6h16');
+  });
+
+  it('the icon is drawn in the button\'s own colour, so it follows the press state', () => {
+    const ico = /#touch \.touch-btn \.touch-ico svg \{([^}]*)\}/.exec(css);
+    expect(ico, 'a rule for the button icons').toBeTruthy();
+    expect(ico[1]).toMatch(/stroke:\s*currentColor/);
+    expect(ico[1]).toMatch(/fill:\s*none/);
+    // no hardcoded colour inside an icon: it takes the text colour
+    for (const id of ['touch-interact', 'touch-crouch', 'touch-torch', 'touch-email', 'touch-pause']) {
+      expect(buttonBlock(id), id).not.toMatch(/(fill|stroke)="#/);
+    }
+    // the pause bars get the one heavier stroke
+    expect(html).toContain('<svg class="ico-heavy" viewBox="0 0 24 24" focusable="false">');
+    expect(css).toMatch(/#touch \.touch-btn \.touch-ico svg\.ico-heavy \{[^}]*stroke-width: 2\.8/);
+  });
+
+  it('the word sits in the button, under the icon, and never over it', () => {
+    const btn = /#touch \.touch-btn \{([^}]*)\}/.exec(css);
+    expect(btn[1]).toMatch(/flex-direction: column/);
+    expect(btn[1]).toMatch(/align-items: center/);
+    // the label is a span of its own, so writing the word cannot wipe the icon
+    const label = /#touch \.touch-btn \.touch-label \{([^}]*)\}/.exec(css);
+    expect(label[1]).toMatch(/white-space: nowrap/);
+    // and neither the icon nor the word steals the press from the button
+    expect(css).toMatch(/#touch \.touch-btn \.touch-ico \{[^}]*pointer-events: none/);
+    expect(label[1]).toMatch(/pointer-events: none/);
+  });
+
   it('the viewport allows the safe-area insets to be read', () => {
     expect(html).toMatch(/<meta name="viewport"[^>]*viewport-fit=cover/);
   });
@@ -758,6 +864,217 @@ describe('M6: the markup the touch layer binds', () => {
     expect(Number(minH[1])).toBeGreaterThanOrEqual(48);
     // and the pause card's own buttons on a small screen
     expect(css).toMatch(/@media[^{]*\{[\s\S]*#pause \.pause-resume[^{]*\{[^}]*min-height: 48px/);
+  });
+
+  /* --------------------------------------------------------------- the layout */
+
+  /**
+   * A rule's body, by its exact selector. A grouped rule (`a, b { … }`) is
+   * found by any one of its selectors, so a button that shares a rule with its
+   * neighbour is still read back on its own.
+   */
+  function cssRule(selector) {
+    // the comments go first: a comment block carries no selector of its own
+    const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of bare.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const parts = m[1].split(',').map((part) => part.trim());
+      if (parts.includes(selector)) return m[2];
+    }
+    throw new Error(`no rule in src/styles.css for ${selector}`);
+  }
+
+  /** A length in px out of a rule body, or null when it does not state one. */
+  function px(body, prop) {
+    const m = new RegExp(`(?:^|[;\\s])${prop}:\\s*(\\d+)px`).exec(body);
+    return m ? Number(m[1]) : null;
+  }
+
+  /**
+   * A button's box, in px measured from the bottom-right corner of its group:
+   * right is how far its right edge is from that corner, bottom how far its
+   * bottom edge is, w and h its own size. The per-button rules are two ids
+   * deep, so they are the ones that win over the shared `#touch .touch-btn`.
+   */
+  function buttonBox(id) {
+    const body = cssRule(`#touch #${id}`);
+    const shared = cssRule('#touch .touch-btn');
+    const box = {
+      right: px(body, 'right') ?? 0,
+      bottom: px(body, 'bottom') ?? 0,
+      // a button that does not state its own size takes the shared 64 px one
+      w: px(body, 'width') ?? px(shared, 'width'),
+      h: px(body, 'height') ?? px(shared, 'height'),
+    };
+    expect(box.w, `${id} states its width`).toBeGreaterThanOrEqual(48);
+    expect(box.h, `${id} states its height`).toBeGreaterThanOrEqual(48);
+    return box;
+  }
+
+  it('the sizes are the ones the arc is drawn to: 96 / 64 / 48', () => {
+    // The shared rule carries the 64 px default and the two ids deep rules
+    // carry each button's own size - a lone id would lose to `#touch .touch-btn`.
+    for (const [id, size] of Object.entries({
+      'touch-interact': 96,
+      'touch-crouch': 64,
+      'touch-torch': 64,
+      'touch-email': 48,
+      'touch-pause': 48,
+    })) {
+      const box = buttonBox(id);
+      expect(box.w, `${id} width`).toBe(size);
+      expect(box.h, `${id} height`).toBe(size);
+      // and the floor in min-width/min-height is never below that size, so the
+      // size holds if the content ever wants more room
+      const body = cssRule(`#touch #${id}`);
+      const shared = cssRule('#touch .touch-btn');
+      expect(px(body, 'min-width') ?? px(shared, 'min-width'), `${id} min-width`).toBeGreaterThanOrEqual(size);
+      expect(px(body, 'min-height') ?? px(shared, 'min-height'), `${id} min-height`).toBeGreaterThanOrEqual(size);
+    }
+  });
+
+  it('the arc: interact in the corner, crouch to its left, torch above it', () => {
+    const interact = buttonBox('touch-interact');
+    const crouch = buttonBox('touch-crouch');
+    const torch = buttonBox('touch-torch');
+    // the primary action is the corner button, under the right thumb
+    expect(interact.right).toBe(0);
+    expect(interact.bottom).toBe(0);
+    // crouch sits beside it, torch above it: the two ends of the arc
+    expect(crouch.right).toBeGreaterThan(interact.w);
+    expect(crouch.bottom).toBeLessThan(interact.h);
+    expect(torch.bottom).toBeGreaterThan(interact.h);
+    expect(torch.right).toBeLessThan(interact.w);
+  });
+
+  it('no two buttons in the arc are closer than 8 px, and they stay inside the cluster box', () => {
+    const ids = ['touch-interact', 'touch-crouch', 'touch-torch'];
+    const boxes = Object.fromEntries(ids.map((id) => [id, buttonBox(id)]));
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = boxes[ids[i]];
+        const b = boxes[ids[j]];
+        // the gap between two boxes, edge to edge, in the plane of the group
+        const dx = Math.max(a.right - (b.right + b.w), b.right - (a.right + a.w), 0);
+        const dy = Math.max(a.bottom - (b.bottom + b.h), b.bottom - (a.bottom + a.h), 0);
+        expect(Math.hypot(dx, dy), `${ids[i]} and ${ids[j]}`).toBeGreaterThanOrEqual(8);
+      }
+    }
+    // the group box the stylesheet declares holds all three
+    const group = cssRule('#touch-buttons');
+    const w = px(group, 'width');
+    const h = px(group, 'height');
+    for (const [id, box] of Object.entries(boxes)) {
+      expect(box.right + box.w, `${id} fits right to left`).toBeLessThanOrEqual(w);
+      expect(box.bottom + box.h, `${id} fits bottom to top`).toBeLessThanOrEqual(h);
+    }
+    // and the group sits inside the safe-area insets, off the corner by 14 px
+    expect(group).toMatch(/right: calc\(14px \+ env\(safe-area-inset-right\)\)/);
+    expect(group).toMatch(/bottom: calc\(14px \+ env\(safe-area-inset-bottom\)\)/);
+  });
+
+  it('the cluster still fits a 360 x 640 portrait screen', () => {
+    const group = cssRule('#touch-buttons');
+    const w = px(group, 'width');
+    const h = px(group, 'height');
+    const inset = 14; // the plain offset the cluster keeps off the corner
+    expect(w + 2 * inset, 'fits across a 360 px screen').toBeLessThanOrEqual(360);
+    expect(h + 2 * inset, 'fits up a 640 px screen').toBeLessThanOrEqual(640);
+    // the utility pair is 48 px each in a column, so it fits the same screen
+    // and leaves the middle of it free
+    const utility = cssRule('#touch-utility');
+    expect(px(utility, 'gap')).toBeGreaterThanOrEqual(8);
+    expect(2 * 48 + px(utility, 'gap') + inset, 'the utility column').toBeLessThanOrEqual(640);
+    // and the portrait hint is still the one line at the top centre
+    expect(css).toMatch(/@media \(orientation: portrait\) \{ #touch-rotate \{ display: block; \} \}/);
+  });
+
+  it('the utilities sit in the top corner, out of the thumb path, inside the safe area', () => {
+    const utility = cssRule('#touch-utility');
+    expect(utility).toMatch(/right: calc\(14px \+ env\(safe-area-inset-right\)\)/);
+    expect(utility).toMatch(/top: calc\(54px \+ env\(safe-area-inset-top\)\)/);
+    expect(utility).toMatch(/flex-direction: column/);
+    // under the build stamp: clear of the HUD's top strip, which ends near 40 px
+    const top = Number(/top:\s*calc\((\d+)px/.exec(utility)[1]);
+    expect(top, 'clear of the HUD top strip').toBeGreaterThanOrEqual(40);
+    // the markup puts pause and email there, and only those two
+    const block = /<div id="touch-utility">([\s\S]*?)<\/div>/.exec(html);
+    expect(block, '#touch-utility is in the markup').toBeTruthy();
+    expect(block[1]).toContain('id="touch-pause"');
+    expect(block[1]).toContain('id="touch-email"');
+    for (const id of ['touch-interact', 'touch-crouch', 'touch-torch']) {
+      expect(block[1], `${id} is not a utility`).not.toContain(`id="${id}"`);
+    }
+    // and the arc holds the three thumb buttons, none of the utilities
+    const arc = /<div id="touch-buttons">([\s\S]*?)<\/div>/.exec(html);
+    expect(arc, '#touch-buttons is in the markup').toBeTruthy();
+    for (const id of ['touch-interact', 'touch-crouch', 'touch-torch']) {
+      expect(arc[1], id).toContain(`id="${id}"`);
+    }
+    for (const id of ['touch-email', 'touch-pause']) {
+      expect(arc[1], `${id} is not in the arc`).not.toContain(`id="${id}"`);
+    }
+    // the group boxes themselves take no touches, so the gaps are look drag
+    expect(cssRule('#touch-buttons')).toMatch(/pointer-events: none/);
+    expect(utility).toMatch(/pointer-events: none/);
+  });
+
+  it('a press is filled, scaled and still says its word', () => {
+    const pressed = cssRule('#touch .touch-btn.is-down');
+    // the finger on the glass and the latched state look the same
+    expect(cssRule('#touch .touch-btn:active'), 'the same rule for :active').toBe(pressed);
+    expect(pressed).toMatch(/background: #e0a33c/);
+    expect(pressed).toMatch(/transform: scale\(0\.9\d*\)/);
+    expect(pressed).toMatch(/color: #05070a/);
+    // the word is never hidden or shrunk away in the pressed state
+    expect(pressed).not.toMatch(/display:\s*none/);
+    expect(css).not.toMatch(/\.is-down[^{]*\{[^}]*\.touch-label[^}]*display:\s*none/);
+    // and the button eases into it rather than snapping
+    expect(cssRule('#touch .touch-btn')).toMatch(/transition: transform 90ms ease-out/);
+  });
+
+  it('a per-button rule never beats the pressed fill', () => {
+    // The pressed state is `#touch .touch-btn.is-down`, one class more specific
+    // than the shared rule. A per-button `#touch #touch-interact` background
+    // would out-specify it and leave the pressed word dark on a dark plate, so
+    // the primary's darker plate is a variable instead of a background of its own.
+    for (const id of ['touch-interact', 'touch-crouch', 'touch-torch', 'touch-email', 'touch-pause']) {
+      const body = cssRule(`#touch #${id}`);
+      expect(body, `${id} states no background of its own`).not.toMatch(/(?:^|[;\s])background:/);
+      expect(body, `${id} states no colour of its own`).not.toMatch(/(?:^|[;\s])color:/);
+      expect(body, `${id} states no border colour of its own`).not.toMatch(/border-color:/);
+    }
+    expect(cssRule('#touch .touch-btn')).toMatch(/background: var\(--touch-plate, rgba\(/);
+    expect(cssRule('#touch #touch-interact')).toMatch(/--touch-plate: rgba\(3, 6, 10, 0\.74\)/);
+    expect(cssRule('#touch .touch-btn.is-down')).toMatch(/background: #e0a33c/);
+  });
+
+  it('the button labels hold 4.5:1 over the brightest frame, resting and pressed', () => {
+    // the arithmetic the HUD plate is held to, on the buttons' own plate: the
+    // plate composites over the brightest pixel of a lit ceiling (#f0eadf)
+    const srgb = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const lum = (rgb) => 0.2126 * srgb(rgb[0]) + 0.7152 * srgb(rgb[1]) + 0.0722 * srgb(rgb[2]);
+    const ratio = (a, b) => {
+      const la = lum(a);
+      const lb = lum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+    const hex = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)); };
+    const over = (alpha, rgb, bg) => rgb.map((c, i) => alpha * c + (1 - alpha) * bg[i]);
+    const ceiling = hex('#f0eadf');
+    const label = hex('#d8dee9');
+
+    for (const [selector, alpha] of [
+      ['#touch .touch-btn', 0.66],
+      ['#touch #touch-interact', 0.74],
+    ]) {
+      const stated = /rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)/.exec(cssRule(selector));
+      expect(stated, `${selector} states its plate`).toBeTruthy();
+      expect(Number(stated[4]), `${selector} plate alpha`).toBeCloseTo(alpha, 2);
+      const plate = over(Number(stated[4]), [Number(stated[1]), Number(stated[2]), Number(stated[3])], ceiling);
+      expect(ratio(label, plate), `${selector} label on the plate`).toBeGreaterThanOrEqual(4.5);
+    }
+    // the pressed pair: dark ink on the amber fill
+    expect(ratio(hex('#05070a'), hex('#e0a33c')), 'pressed label on amber').toBeGreaterThanOrEqual(4.5);
   });
 
   it('the button cluster and the HUD stay inside the safe-area insets', () => {
