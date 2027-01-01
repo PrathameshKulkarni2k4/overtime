@@ -225,16 +225,16 @@ export const PROP_KIT = [
     name: 'lift door',
     // Narrower than the 1.6 m grey door frame so the call panel beside it stays clear.
     size: { width: 1.1, height: 2.18, depth: 0.1 },
-    material: { color: 0x2b3138, roughness: 0.5 },
+    // Brushed steel, the same as the surround World.buildLift() stands round it.
+    material: { color: 0x8a929b, roughness: 0.35, metalness: 0.9 },
     mount: 'floor',
-    detail: 'two leaves, a header, two jamb strips and a sill',
+    detail: 'two leaves parted by a centre seam, a kick plate and two leading-edge strips',
     build: () => [
-      box(0.5, 2.1, 0.08, -0.26, 1.05, 0), // left leaf
-      box(0.5, 2.1, 0.08, 0.26, 1.05, 0), // right leaf
-      box(1.1, 0.08, 0.12, 0, 2.14, 0), // header
-      box(0.04, 2.12, 0.12, -0.53, 1.06, 0), // jamb
-      box(0.04, 2.12, 0.12, 0.53, 1.06, 0), // jamb
-      box(1.1, 0.02, 0.12, 0, 0.01, 0), // sill
+      box(0.542, 2.18, 0.05, -0.279, 1.09, 0), // left leaf
+      box(0.542, 2.18, 0.05, 0.279, 1.09, 0), // right leaf
+      box(1.06, 0.16, 0.06, 0, 0.12, 0), // kick plate
+      box(0.02, 2.18, 0.062, -0.54, 1.09, 0), // leading edge
+      box(0.02, 2.18, 0.062, 0.54, 1.09, 0), // leading edge
     ],
   },
   {
@@ -514,13 +514,18 @@ export const PROP_KIT = [
     size: { width: 2.0, height: 2.2, depth: 0.16 },
     material: { color: 0x3b4652, roughness: 0.6 },
     mount: 'floor',
-    detail: 'two jambs, a lintel and two architrave strips',
+    detail: 'two jambs, a lintel, architraves both sides and a threshold',
     build: () => [
       box(0.08, 2.05, 0.16, -0.96, 1.025, 0), // jamb
       box(0.08, 2.05, 0.16, 0.96, 1.025, 0), // jamb
       box(2.0, 0.1, 0.16, 0, 2.1, 0), // lintel
-      box(0.12, 2.05, 0.03, -0.94, 1.025, 0.085), // architrave
-      box(0.12, 2.05, 0.03, 0.94, 1.025, 0.085), // architrave
+      box(0.12, 2.05, 0.03, -0.94, 1.025, 0.085), // architrave, near face
+      box(0.12, 2.05, 0.03, 0.94, 1.025, 0.085),
+      box(0.12, 2.05, 0.03, -0.94, 1.025, -0.085), // architrave, far face
+      box(0.12, 2.05, 0.03, 0.94, 1.025, -0.085),
+      box(1.92, 0.1, 0.03, 0, 2.1, 0.085), // head architrave
+      box(1.92, 0.1, 0.03, 0, 2.1, -0.085),
+      box(1.84, 0.02, 0.16, 0, 0.01, 0), // threshold
     ],
   },
   {
@@ -705,3 +710,341 @@ export function propTable() {
 // The merged geometry of the whole kit is built once, here, so that no floor
 // build pays for a prop it happens to be the first to carry.
 warmKit();
+
+// ==========================================================================
+// The office shell (M7 look pass)
+// ==========================================================================
+//
+// The pieces that make a room read as an office rather than a grey box: the
+// lift's brushed-steel surround, the per-floor task object, the reception desk
+// and the glazed screens.
+//
+// Each builder returns a list of `{ material, geometry }`. `material` is a name
+// from the art material library (./art/palette.js — plaster, dado, carpet,
+// ceiling, metal, glass, laminate, paper), so applyMaterials() dresses the
+// piece the same way it dresses the walls; World merges every piece of one
+// material into a single mesh, so a whole floor's worth of steel is one draw
+// call. Geometry is in the floor's own space, in metres, with the origin on the
+// slab at the centre of the cell the piece stands on.
+
+/** One shell piece: its material name and its geometry. */
+function part(material, geometry) {
+  return { material, geometry };
+}
+
+/** Move a list of parts on the slab: an optional quarter turn, then a shift. */
+function moveParts(parts, x, z, turn = 0) {
+  for (const p of parts) {
+    if (turn) p.geometry.rotateY(turn);
+    p.geometry.translate(x, 0, z);
+  }
+  return parts;
+}
+
+/**
+ * Merge a list of `{ material, geometry }` into one geometry per material —
+ * one mesh, one draw call per material for the whole floor.
+ * @param {Array<{material:string, geometry:object}>} parts
+ * @returns {Array<{material:string, geometry:object}>}
+ */
+export function mergeByMaterial(parts) {
+  const buckets = new Map();
+  for (const { material, geometry } of parts) {
+    if (!buckets.has(material)) buckets.set(material, []);
+    buckets.get(material).push(geometry);
+  }
+  const out = [];
+  for (const [material, list] of buckets) {
+    let merged;
+    if (list.length === 1) {
+      merged = list[0];
+    } else {
+      merged = mergeGeometries(list, false);
+      for (const geometry of list) geometry.dispose();
+    }
+    merged.computeBoundingSphere();
+    merged.computeBoundingBox();
+    out.push({ material, geometry: merged });
+  }
+  return out;
+}
+
+/**
+ * The lift portal: a brushed-steel surround round the opening, a sill plate,
+ * the recessed pocket the leaves close over and the lit recess behind them.
+ *
+ * Local space: the origin is the centre of the lift cell on the slab, and the
+ * doorway is on the -z (north) edge of the cell. The leaves themselves are the
+ * kit's `liftDoor` prop, placed in the opening by World.placeProps().
+ *
+ * @param {{cell:number, wallHeight:number, lift:object, shell:object}} o
+ * @returns {{parts:Array<object>, indicator:object, recess:object}}
+ *   `indicator` is where the floor-number display goes (a canvas texture, so
+ *   it is its own mesh); `recess` is the lit pocket behind the leaves.
+ */
+export function liftPortalParts({ cell, wallHeight, lift, shell }) {
+  const depth = shell.liftFrameDepth;           // how deep the surround is
+  const back = -cell / 2;                       // the cell's north edge
+  const face = back + depth;                    // the surround's front face
+  const mid = (back + face) / 2;
+  const half = lift.doorWidth / 2 + shell.liftFrameMargin;
+  const opening = shell.liftOpening;            // half width of the opening
+  const head = lift.doorHeight;                 // underside of the head panel
+  const jamb = half - opening;
+  const parts = [];
+
+  // The surround: two full-height jambs and the head panel over the opening.
+  parts.push(part('metal', box(jamb, wallHeight, depth, -(opening + jamb / 2), wallHeight / 2, mid)));
+  parts.push(part('metal', box(jamb, wallHeight, depth, opening + jamb / 2, wallHeight / 2, mid)));
+  parts.push(part('metal', box(opening * 2, wallHeight - head, depth, 0, (wallHeight + head) / 2, mid)));
+  // The sill plate across the opening: the lift's own threshold.
+  parts.push(part('metal', box(opening * 2, shell.liftSill, depth, 0, shell.liftSill / 2, mid)));
+  // A rebate round the opening: the shadow line a steel lift doorway carries.
+  parts.push(part('metal', box(0.03, head - shell.liftSill, 0.03, -(opening - 0.015), (head + shell.liftSill) / 2, face + 0.015)));
+  parts.push(part('metal', box(0.03, head - shell.liftSill, 0.03, opening - 0.015, (head + shell.liftSill) / 2, face + 0.015)));
+  parts.push(part('metal', box(opening * 2, 0.03, 0.03, 0, head - 0.015, face + 0.015)));
+
+  // The lit recess: a warm panel inside the pocket, behind the leaves, so the
+  // car's light leaks through the seam between them and round their edges.
+  const recess = new THREE.PlaneGeometry(opening * 2 - 0.04, head - 0.06);
+  recess.translate(0, head / 2, back + 0.012);
+
+  // The floor indicator: a bezel on the head panel and the display it frames.
+  const indicator = {
+    width: shell.liftIndicator.width,
+    height: shell.liftIndicator.height,
+    x: 0,
+    y: shell.liftIndicator.y,
+    // The display hangs a hair in front of its bezel, not inside it.
+    z: face + 0.033,
+  };
+  parts.push(part('metal', box(
+    indicator.width + shell.liftIndicator.bezel * 2,
+    indicator.height + shell.liftIndicator.bezel * 2,
+    0.03,
+    0,
+    indicator.y,
+    face + 0.015,
+  )));
+
+  return { parts, indicator, recess };
+}
+
+/**
+ * The call panel beside the lift door: the plate, a bezel round the button and
+ * the button itself, all one mesh so Game can flash the whole thing (see
+ * Game.setLiftPanel). Its centre is the point the player holds E on, which is
+ * World.liftButton — the x/z Game and CONFIG.lift.panelOffset agree on.
+ *
+ * @param {{lift:object, shell:object, cell:number}} o
+ * @returns {{geometry:object, x:number, y:number, z:number}}
+ */
+export function liftCallPanelGeometry({ lift, shell, cell }) {
+  // The plate is mounted on the surround's front face, so it reads against the
+  // steel rather than sitting inside it.
+  const z = -cell / 2 + shell.liftFrameDepth;
+  const x = lift.panelOffset;
+  const y = lift.panelY;
+  const plate = [
+    box(lift.panelWidth, lift.panelHeight, 0.04, x, y, z + 0.02), // the plate
+    box(lift.panelWidth * 0.72, lift.panelHeight * 0.42, 0.014, x, y + lift.panelHeight * 0.12, z + 0.046), // button
+    box(lift.panelWidth * 0.5, 0.012, 0.01, x, y - lift.panelHeight * 0.32, z + 0.044), // status strip
+  ];
+  const geometry = mergeGeometries(plate, false);
+  for (const g of plate) g.dispose();
+  geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
+  return { geometry, x, y, z };
+}
+
+/**
+ * The task object for a floor, in the task cell's own space: a filing cabinet
+ * on 2 (HR), a desk with a stamp on 3 (Finance), a server rack on 4 (IT) and a
+ * signing pad on 5 (Executive).
+ *
+ * The footprint stays inside the cell (`task.width` by `task.depth` is the
+ * envelope, and the cell is 2 m), so nothing new stands in the way of the
+ * player or the Manager.
+ *
+ * @param {{floor:number, task:object}} o
+ * @returns {Array<{material:string, geometry:object}>}
+ */
+export function taskObjectParts({ floor, task }) {
+  const w = task.width;
+  const d = task.depth;
+  switch (floor) {
+    case 2: return filingCabinetTask(w, d);
+    case 3: return deskTask(w, d);
+    case 4: return rackTask(w, d);
+    case 5: return padTask(w, d);
+    default: return cabinetTask(w, d);
+  }
+}
+
+/** Floor 2 — the archive's filing cabinet: three drawers, handles, label holders. */
+function filingCabinetTask(w, d) {
+  const h = 1.3;
+  const parts = [
+    part('metal', box(w, h - 0.08, d, 0, (h - 0.08) / 2 + 0.03, 0)), // body
+    part('metal', box(w + 0.02, 0.04, d + 0.02, 0, h - 0.02, 0)), // top cap
+    part('metal', box(w - 0.04, 0.04, d - 0.04, 0, 0.02, 0)), // plinth
+  ];
+  for (const y of [0.3, 0.68, 1.06]) {
+    parts.push(part('metal', box(w - 0.06, 0.34, 0.02, 0, y, d / 2 + 0.005))); // drawer front
+    parts.push(part('metal', box(0.2, 0.025, 0.03, 0, y, d / 2 + 0.02))); // handle
+    parts.push(part('paper', box(0.12, 0.05, 0.008, 0, y + 0.13, d / 2 + 0.016))); // label holder
+  }
+  return parts;
+}
+
+/** Floor 3 — the desk the stamp is kept on: a top, two ends, a modesty panel. */
+function deskTask(w, d) {
+  const h = 0.78;
+  const parts = [
+    part('laminate', box(w, 0.05, d, 0, h - 0.025, 0)), // top
+    part('laminate', box(w, 0.02, d - 0.04, 0, h - 0.06, 0)), // under-rail
+    part('laminate', box(0.05, h - 0.05, d - 0.04, -w / 2 + 0.03, (h - 0.05) / 2, 0)), // end panel
+    part('laminate', box(0.05, h - 0.05, d - 0.04, w / 2 - 0.03, (h - 0.05) / 2, 0)), // end panel
+    part('laminate', box(w - 0.14, 0.32, 0.03, 0, h - 0.24, -d / 2 + 0.04)), // modesty panel
+    // The stamp: a block on a handle, and the ink pad beside it.
+    part('metal', box(0.07, 0.03, 0.07, 0.18, h + 0.015, 0.06)),
+    part('metal', cylinder(0.022, 0.022, 0.075, 0.18, h + 0.03, 0.06)),
+    part('metal', box(0.12, 0.018, 0.09, 0.0, h + 0.009, 0.06)), // ink pad
+    part('paper', box(0.2, 0.006, 0.28, -0.19, h + 0.003, 0.02)), // the sheet being stamped
+  ];
+  return parts;
+}
+
+/** Floor 4 — the server rack: cabinet, cap, plinth, vents, LEDs and handles. */
+function rackTask(w, d) {
+  const h = 1.6;
+  const parts = [
+    part('metal', box(w, h - 0.1, d, 0, (h - 0.1) / 2 + 0.04, 0)), // cabinet
+    part('metal', box(w + 0.03, 0.05, d + 0.03, 0, h - 0.025, 0)), // top cap
+    part('metal', box(w - 0.06, 0.04, d - 0.06, 0, 0.02, 0)), // plinth
+  ];
+  for (const y of [0.4, 0.85, 1.3]) {
+    parts.push(part('metal', box(w - 0.14, 0.06, 0.02, 0, y, d / 2 + 0.005))); // vent
+  }
+  for (const x of [-0.18, -0.06, 0.06, 0.18]) {
+    parts.push(part('glow', box(0.03, 0.02, 0.012, x, 0.62, d / 2 + 0.006))); // status LED
+  }
+  parts.push(part('metal', box(0.03, 0.28, 0.03, -0.12, 1.05, d / 2 + 0.012))); // handle
+  parts.push(part('metal', box(0.03, 0.28, 0.03, 0.12, 1.05, d / 2 + 0.012))); // handle
+  return parts;
+}
+
+/** Floor 5 — the signing pad: a low table, the pad, the page and a pen. */
+function padTask(w, d) {
+  const h = 0.9;
+  const parts = [
+    part('laminate', box(w, 0.05, d, 0, h - 0.025, 0)), // top
+    part('laminate', box(0.08, h - 0.05, 0.08, -w / 2 + 0.1, (h - 0.05) / 2, -d / 2 + 0.1)), // leg
+    part('laminate', box(0.08, h - 0.05, 0.08, w / 2 - 0.1, (h - 0.05) / 2, -d / 2 + 0.1)), // leg
+    part('laminate', box(0.08, h - 0.05, 0.08, -w / 2 + 0.1, (h - 0.05) / 2, d / 2 - 0.1)), // leg
+    part('laminate', box(0.08, h - 0.05, 0.08, w / 2 - 0.1, (h - 0.05) / 2, d / 2 - 0.1)), // leg
+    part('laminate', box(w - 0.14, 0.03, d - 0.14, 0, h - 0.15, 0)), // stretcher
+    part('paper', box(0.28, 0.022, 0.2, -0.04, h + 0.011, 0.02)), // the signing pad
+    part('paper', box(0.21, 0.005, 0.28, -0.04, h + 0.028, 0.02)), // the page on it
+    part('metal', box(0.14, 0.012, 0.012, 0.24, h + 0.006, 0.06)), // the pen
+  ];
+  return parts;
+}
+
+/** Floor 1's fallback (the printer is floor 1's task and lives in Props.js). */
+function cabinetTask(w, d) {
+  return [
+    part('metal', box(w, 0.95, d, 0, 0.475, 0)),
+    part('metal', box(w + 0.02, 0.04, d + 0.02, 0, 0.97, 0)),
+    part('metal', box(w - 0.08, 0.3, 0.02, 0, 0.55, d / 2 + 0.005)),
+    part('metal', box(0.2, 0.025, 0.03, 0, 0.55, d / 2 + 0.02)),
+  ];
+}
+
+/**
+ * The reception desk on floor 1: a counter with a raised front, a worktop, a
+ * steel kick plate and a nameplate. It stands on its own cell and its
+ * footprint is inside it.
+ * @param {{reception:object}} o
+ */
+export function receptionDeskParts({ reception }) {
+  const w = reception.width;
+  const h = reception.height;
+  const d = reception.depth;
+  return [
+    part('laminate', box(w, h - 0.06, 0.08, 0, (h - 0.06) / 2 + 0.06, d / 2 - 0.04)), // front panel
+    part('laminate', box(w, 0.06, d, 0, h - 0.03, 0)), // worktop
+    part('laminate', box(0.08, h - 0.06, d - 0.1, -w / 2 + 0.04, (h - 0.06) / 2 + 0.06, 0)), // end
+    part('laminate', box(0.08, h - 0.06, d - 0.1, w / 2 - 0.04, (h - 0.06) / 2 + 0.06, 0)), // end
+    part('metal', box(w, 0.12, 0.05, 0, 0.06, d / 2 - 0.02)), // kick plate
+    part('paper', box(0.3, 0.09, 0.012, 0, h - 0.2, d / 2 + 0.005)), // nameplate
+    part('metal', box(0.34, 0.012, 0.012, 0, h + 0.006, -d / 2 + 0.12)), // desk pen
+  ];
+}
+
+/**
+ * A glazed screen set against a wall face: a glass pane in a steel frame,
+ * standing on the floor and reaching to the head of the door. Authored facing
+ * +z, so World turns it to face out of its wall with the same quarter turn it
+ * turns every other wall-mounted piece.
+ * @param {{width:number, height:number, frame:number}} o
+ */
+export function glazingParts({ width, height, frame }) {
+  return [
+    part('glass', box(width - frame * 2, height - frame * 2, 0.02, 0, height / 2, 0)), // pane
+    part('metal', box(width, frame, 0.06, 0, height - frame / 2, 0)), // head
+    part('metal', box(width, frame, 0.06, 0, frame / 2, 0)), // sill
+    part('metal', box(frame, height, 0.06, -width / 2 + frame / 2, height / 2, 0)), // stile
+    part('metal', box(frame, height, 0.06, width / 2 - frame / 2, height / 2, 0)), // stile
+  ];
+}
+
+/**
+ * The suspended-ceiling light panel under a ceiling lamp: the diffuser of the
+ * kit's `ceilingLamp` prop, glowing. Hung just under the prop's own diffuser
+ * plate so the two read as one fitting.
+ * @param {number} width
+ * @param {number} depth
+ */
+export function lightPanelGeometry(width, depth) {
+  const g = new THREE.PlaneGeometry(width, depth);
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+
+/**
+ * The floor-number display above the lift door, drawn to a canvas: the one
+ * texture the look pass adds. Returns null where there is no DOM (the tests
+ * build the world in node), and the caller falls back to a plain lit panel.
+ * @param {number} floor 1..5
+ * @returns {object|null} a THREE.CanvasTexture
+ */
+export function floorIndicatorTexture(floor) {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  let canvas;
+  try {
+    canvas = document.createElement('canvas');
+  } catch {
+    return null;
+  }
+  canvas.width = 128;
+  canvas.height = 80;
+  const ctx = canvas.getContext && canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#0a0d10';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#1d2126';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+  ctx.fillStyle = '#ffd27a';
+  ctx.font = 'bold 62px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(floor), canvas.width / 2, canvas.height / 2 + 4);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export { part, moveParts };

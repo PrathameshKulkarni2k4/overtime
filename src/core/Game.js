@@ -843,15 +843,11 @@ export class Game {
         tex.needsUpdate = true;
       }
     }
-    for (const name of ['carpet', 'ceiling']) {
-      const material = this.materials.get(name);
-      if (!material) continue;
-      for (const tex of [material.map, material.roughnessMap, material.normalMap]) {
-        if (!tex) continue;
-        tex.repeat.set(cols, rows);
-        tex.needsUpdate = true;
-      }
-    }
+    // The floor and the ceiling are tiled by their own UVs now (World.tiledPlane
+    // repeats them over CONFIG.shell.tileModule), so a texture repeat here would
+    // compound with it and make the tiles far finer than the 2 m steel grid.
+    void cols;
+    void rows;
   }
 
   /** A completed hold on an interactable. */

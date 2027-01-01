@@ -68,8 +68,10 @@ describe('M6 prop kit', () => {
       const world = build(n);
       const types = Object.keys(world.props);
       let instanced = 0;
+      // The shell's own instanced meshes (the ceiling grid, the dado, the lamp
+      // panels) are flagged userData.shell and are not prop types.
       world.group.traverse((node) => {
-        if (node.isInstancedMesh && node !== world.walls) instanced += 1;
+        if (node.isInstancedMesh && node !== world.walls && !node.userData.shell) instanced += 1;
       });
       expect(instanced, `floor ${n} instanced meshes`).toBe(types.length * 2);
       for (const type of types) {

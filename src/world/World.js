@@ -1,35 +1,44 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { findSpawn, reachableCells } from './Collision.js';
-import { PROPS, buildProp } from './Kit.js';
-import { FLOOR_1, FLOOR_1_PATROL } from './layouts/floor1.js';
+import {
+  PROPS,
+  buildProp,
+  liftPortalParts,
+  liftCallPanelGeometry,
+  taskObjectParts,
+  receptionDeskParts,
+  glazingParts,
+  lightPanelGeometry,
+  floorIndicatorTexture,
+  mergeByMaterial,
+} from './Kit.js';
+import { FLOOR_1, FLOOR_1_PATROL, FLOOR_1_META } from './layouts/floor1.js';
 import { FLOOR_2, FLOOR_2_PATROL, FLOOR_2_META } from './layouts/floor2.js';
 import { FLOOR_3, FLOOR_3_PATROL, FLOOR_3_META } from './layouts/floor3.js';
 import { FLOOR_4, FLOOR_4_PATROL, FLOOR_4_META } from './layouts/floor4.js';
 import { FLOOR_5, FLOOR_5_PATROL, FLOOR_5_META } from './layouts/floor5.js';
 
-
-// Floor 1 shipped in M1 without a meta block and its map file is not ours this
-// milestone, so its spawn, lift lobby and lamp cells are recorded here. The lamp
-// cells are the three positions M1 placed relative to the spawn, in cells.
-//
-// BUG-02: two of them sat inside wall cells - (13, 8) on the wall row between the
-// east rooms and (7, 13) on the wall column of the south-west room. They are
-// moved one cell each onto the open cell beside them: (13, 7) above the old
-// spot and (8, 13) beside it. Still three lamps, still '.' cells (tests/lamps.test.js).
-const FLOOR_1_META = {
-  floor: 1,
-  name: 'Reception',
-  spawn: null, // no spawn cell on the map: findSpawn picks the first floor cell
-  lift: { cx: 11, cz: 7 },
-  task: null, // floor 1's task is the printer, built by Props
-  hides: [],
-  lamps: [
-    { cx: 4, cz: 3 },
-    { cx: 13, cz: 7 },
-    { cx: 8, cz: 13 },
-  ],
-};
+/**
+ * A floor or ceiling plane whose texture repeats every `module` metres rather
+ * than once across the whole room: a 32 m room is 16 tiles of a 2 m module, so
+ * the suspended ceiling reads as tiles and the carpet as carpet.
+ * @param {number} width
+ * @param {number} depth
+ * @param {number} module the repeat, in metres
+ */
+function tiledPlane(width, depth, module) {
+  const geometry = new THREE.PlaneGeometry(width, depth);
+  const uv = geometry.getAttribute('uv');
+  const su = width / module;
+  const sv = depth / module;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
 
 /** The wall cells of a grid, in scan order. */
 function wallCells(grid) {
@@ -285,6 +294,83 @@ function floorCells(grid) {
 
 const QUARTER = Math.PI / 2;
 
+/**
+ * What each shell material looks like before applyMaterials() dresses it with
+ * the shared library material of the same name. The library is the real look;
+ * these are what the tests (which build a floor in node, with no renderer) and
+ * any first frame before the dressing see.
+ */
+const SHELL_COLOURS = {
+  metal: { color: 0x8c97a3, roughness: 0.35, metalness: 0.9 },
+  laminate: { color: 0x3b4652, roughness: 0.55, metalness: 0 },
+  glass: {
+    color: 0xe8eef5,
+    roughness: 0.08,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  },
+  paper: { color: 0xe9e6e0, roughness: 0.86, metalness: 0 },
+  dado: { color: 0x3b4652, roughness: 0.72, metalness: 0 },
+  // The lit pieces — the recess behind the lift doors, the server LEDs. Not a
+  // name in the material library, so applyMaterials() leaves them alone.
+  glow: { color: 0xffe2b0, roughness: 1, metalness: 0, emissive: 0xffe2b0, emissiveIntensity: 1 },
+};
+
+/** The warm sodium-lamp colour, for the lit panels under the ceiling lamps. */
+const PALETTE_LAMP = 0xffe2b0;
+
+/** The four quarter turns, precomputed: a wall face only ever needs one. */
+const quarterTurns = [0, 1, 2, 3].map((k) => new THREE.Quaternion().setFromAxisAngle(
+  new THREE.Vector3(0, 1, 0),
+  k * QUARTER,
+));
+
+/**
+ * A unit box, built once: the ceiling grid scales it per instance, so a floor
+ * pays for one BoxGeometry rather than one per rail. Each floor clones it, so
+ * disposing a floor never touches the next one's.
+ */
+const unitBoxGeometry = new THREE.BoxGeometry(1, 1, 1);
+function unitBox() {
+  return unitBoxGeometry.clone();
+}
+
+/**
+ * The fixture geometry each floor clones: the lift surround, the task object,
+ * the reception desk and the glazed screen never change from floor to floor, so
+ * they are merged once and copied. A floor's build budget is 30 ms and the
+ * dressing already spends most of it.
+ */
+const fixtureCache = new Map();
+function cachedFixture(key, build) {
+  if (!fixtureCache.has(key)) fixtureCache.set(key, build());
+  return fixtureCache.get(key);
+}
+
+/**
+ * The dado band and its cap rail, built once per cell size and cloned per
+ * floor: every wall face is one cell wide, so the geometry never changes.
+ */
+const dadoCache = new Map();
+function dadoGeometry(cell) {
+  if (!dadoCache.has(cell)) {
+    const shell = CONFIG.shell;
+    const width = cell - 0.02;
+    const band = new THREE.PlaneGeometry(width, shell.dadoHeight);
+    band.translate(0, shell.dadoHeight / 2, 0);
+    const rail = new THREE.PlaneGeometry(width, shell.dadoRail);
+    rail.translate(0, shell.dadoHeight + shell.dadoRail / 2, shell.dadoThickness);
+    const merged = mergeGeometries([band, rail], false);
+    band.dispose();
+    rail.dispose();
+    merged.computeBoundingSphere();
+    dadoCache.set(cell, merged);
+  }
+  return dadoCache.get(cell).clone();
+}
+
 /** The nearest quarter turn to an angle. */
 function quarterTurn(angle) {
   return Math.round(angle / QUARTER) * QUARTER;
@@ -439,11 +525,23 @@ export class World {
     this.liftButton = null;
     this.liftDoor = null;
     this.walls = null;
+    // The office shell (M7): the pieces that are the building rather than the
+    // furniture in it. `shellParts` collects geometry while the floor is being
+    // built and `buildShell()` merges it into one mesh per material.
+    this.shellParts = [];
+    this.shellMeshes = [];
+    this.fixtures = [];
+    this.indicator = null;
+    this.indicatorTexture = null;
+    this.ceilingGrid = null;
+    this.dado = null;
     // The hiding spots on this floor: { id, kind, x, z } in world metres.
     this.hideSpots = [];
     // The floor's entry in FLOORS, so the dressing knows its name and lamp cells.
     this.entry = entryFor(layout);
     this.lamps = features.lamps ?? this.entry?.lamps ?? [];
+    // The fixtures the layout meta places by cell (the reception desk).
+    this.fixtures = this.entry?.fixtures ?? [];
     // The set dressing: one entry per prop type placed, and the placements.
     this.props = {};
     this.propPlacements = [];
@@ -463,14 +561,14 @@ export class World {
     const depth = grid.length * cell;
 
     const floorMat = new THREE.MeshStandardMaterial({ color: look.floorColor, roughness: 0.9 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
+    const floor = new THREE.Mesh(tiledPlane(width, depth, CONFIG.shell.tileModule), floorMat);
     floor.userData.materialName = 'carpet';
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(width / 2, 0, depth / 2);
     this.group.add(floor);
 
     const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, depth),
+      tiledPlane(width, depth, CONFIG.shell.tileModule),
       new THREE.MeshStandardMaterial({ color: look.ceilingColor, roughness: 1 }),
     );
     ceiling.userData.materialName = 'ceiling';
@@ -487,6 +585,9 @@ export class World {
     // The set dressing goes up in the same pass as the walls: no second pass,
     // no timer, no work after the constructor returns.
     this.buildProps();
+    // ...and the shell last, because the glazed screens stand on wall faces the
+    // dressing has already spoken for (the wall clock takes the nearest two).
+    this.buildShell();
   }
 
   /** One InstancedMesh, one instance per '#' cell of the grid. */
@@ -538,6 +639,8 @@ export class World {
   setGrid(grid) {
     this.grid = grid;
     this.layout = grid;
+    this.cachedFaces = null;
+    this.cachedDoors = null;
     const cells = wallCells(grid);
     if (this.walls && this.walls.count === cells.length) {
       this.writeWalls(this.walls, cells);
@@ -545,6 +648,22 @@ export class World {
     }
     this.disposeWalls();
     this.walls = this.buildWalls(grid);
+  }
+
+  /**
+   * The wall faces of the current grid, computed once and kept: the dressing
+   * and the shell both read them, and a floor's build budget is 30 ms.
+   * @returns {Array<{cx:number,cz:number,dx:number,dz:number}>}
+   */
+  faces() {
+    if (!this.cachedFaces) this.cachedFaces = wallFaces(this.grid);
+    return this.cachedFaces;
+  }
+
+  /** The doorways of the current grid, computed once and kept. */
+  doors() {
+    if (!this.cachedDoors) this.cachedDoors = doorwayCells(this.grid);
+    return this.cachedDoors;
   }
 
   /** A box added to the floor's group. */
@@ -557,31 +676,129 @@ export class World {
     return mesh;
   }
 
-  /** The lift door on the north edge of the lift cell, and its call button. */
+  /**
+   * The lift: a brushed-steel surround round the opening, the recessed pocket
+   * the two leaves close over, the lit recess behind them, the floor indicator
+   * on the head panel and the call panel beside the door.
+   *
+   * It stands on the lift cell exactly where it always did — the call panel's
+   * x/z is `world.liftButton`, the point Game puts the lift prompt on and the
+   * number CONFIG.lift.panelOffset gives. The doorway itself is left clear: the
+   * leaves are the kit's `liftDoor` prop, and the surround is only
+   * CONFIG.shell.liftFrameDepth deep at the cell's north edge, so the player
+   * walks in.
+   *
+   * Cost: the steel merges into the floor's one metal fixture mesh, the recess
+   * into its one glow mesh, and only the floor indicator (a canvas texture)
+   * and the call panel (Game flashes it) are meshes of their own.
+   */
   buildLift(lift) {
     const cfg = CONFIG.lift;
+    const shell = CONFIG.shell;
     const at = this.center(lift);
+    // The plane the call panel has always sat on: the north edge of the cell.
     const z = at.z - this.cell / 2 + cfg.doorDepth / 2;
-    this.box(cfg.doorWidth, cfg.doorHeight, cfg.doorDepth, cfg.doorColor, at.x, cfg.doorHeight / 2, z);
     const panelX = at.x + cfg.panelOffset;
-    this.liftPanel = this.box(
-      cfg.panelWidth, cfg.panelHeight, cfg.panelDepth,
-      cfg.panelColor, panelX, cfg.panelY, z, cfg.panelColor,
-    );
+
+    const portal = cachedFixture(`portal:${this.cell}:${CONFIG.world.wallHeight}`, () => {
+      const built = liftPortalParts({
+        cell: this.cell,
+        wallHeight: CONFIG.world.wallHeight,
+        lift: cfg,
+        shell,
+      });
+      return { ...built, parts: mergeByMaterial(built.parts) };
+    });
+    for (const piece of portal.parts) {
+      const geometry = piece.geometry.clone();
+      geometry.translate(at.x, 0, at.z);
+      this.shellParts.push({ material: piece.material, geometry });
+    }
+    // The lit recess behind the leaves, seen through the seam between them.
+    const recess = portal.recess.clone();
+    recess.translate(at.x, 0, at.z);
+    this.shellParts.push({ material: 'glow', geometry: recess });
+
+    // The floor indicator: a canvas of the floor number, in its steel bezel.
+    this.indicator = {
+      x: at.x + portal.indicator.x,
+      y: portal.indicator.y,
+      z: at.z + portal.indicator.z,
+      width: portal.indicator.width,
+      height: portal.indicator.height,
+    };
+    this.buildFloorIndicator();
+
+    // The call panel: one mesh, so Game.setLiftPanel() can flash it.
+    const panel = liftCallPanelGeometry({ lift: cfg, shell, cell: this.cell });
+    const material = new THREE.MeshStandardMaterial({
+      color: cfg.panelColor,
+      roughness: 0.55,
+      metalness: 0.2,
+      emissive: new THREE.Color(cfg.panelColor),
+      emissiveIntensity: 0.35,
+    });
+    const mesh = new THREE.Mesh(panel.geometry, material);
+    mesh.name = 'lift-call-panel';
+    mesh.position.set(at.x, 0, at.z);
+    this.group.add(mesh);
+    this.liftPanel = mesh;
     this.liftButton = { x: panelX, z };
     this.liftDoor = { x: at.x, z };
   }
 
-  /** The floor's task object: the cabinet, the desk, the terminal, the pad. */
+  /**
+   * The floor-number display above the lift door. The number is drawn to a
+   * canvas and hung on a quad in its bezel; where there is no DOM to draw on
+   * (the tests build the floor in node) the display is a plain lit panel.
+   */
+  buildFloorIndicator() {
+    const at = this.indicator;
+    if (!at) return;
+    const floor = this.entry?.floor ?? 1;
+    const texture = floorIndicatorTexture(floor);
+    this.indicatorTexture = texture;
+    const material = new THREE.MeshStandardMaterial({
+      color: texture ? 0xffffff : CONFIG.lift.panelColor,
+      roughness: 0.5,
+      metalness: 0,
+      emissive: new THREE.Color(0xffd27a),
+      emissiveIntensity: texture ? 0.9 : 0.35,
+      map: texture,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(at.width, at.height), material);
+    mesh.name = 'lift-floor-indicator';
+    mesh.position.set(at.x, at.y, at.z);
+    this.group.add(mesh);
+    this.floorIndicator = mesh;
+  }
+
+  /**
+   * The floor's task object: a filing cabinet on 2, a desk with a stamp on 3, a
+   * server rack on 4 and a signing pad on 5.
+   *
+   * Its x/z is the task cell centre and its footprint stays inside that cell —
+   * the task system and Game's interact item read `CONFIG.floorTask` and the
+   * cell, never the mesh.
+   */
   buildTask(task) {
     const cfg = CONFIG.floorTask;
     const at = this.center(task);
-    this.box(cfg.width, cfg.height, cfg.depth, cfg.color, at.x, cfg.height / 2, at.z);
+    const floor = this.entry?.floor ?? 1;
+    const parts = cachedFixture(`task:${floor}`, () => mergeByMaterial(taskObjectParts({ floor, task: cfg })));
+    for (const piece of parts) {
+      const geometry = piece.geometry.clone();
+      geometry.translate(at.x, 0, at.z);
+      this.shellParts.push({ material: piece.material, geometry });
+    }
+    this.taskObject = { x: at.x, z: at.z, floor };
   }
 
   /**
    * A hiding spot: a desk you get under, or a server rack you get inside. The
    * layout metas carry a cell and no kind, so the kinds alternate down the list.
+   * The spot wears the kit's desk or rack, not a plain box, so it reads as the
+   * piece of furniture the player is getting behind.
    * @param {{cx:number,cz:number,kind?:string}} hide
    * @param {number} index its place in the floor's hide list
    * @returns {{id:string,kind:string,x:number,z:number}} the spot
@@ -591,8 +808,269 @@ export class World {
     const kind = hide.kind ?? kinds[index % kinds.length];
     const cfg = CONFIG.hiding[kind];
     const at = this.center(hide);
-    this.box(cfg.width, cfg.height, cfg.depth, cfg.color, at.x, cfg.height / 2, at.z);
+    const mesh = new THREE.Mesh(
+      this.hideGeometry(kind, cfg),
+      new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.85 }),
+    );
+    mesh.position.set(at.x, 0, at.z);
+    this.group.add(mesh);
     return { id: `hide-${index}`, kind, x: at.x, z: at.z };
+  }
+
+  /**
+   * The geometry of a hiding spot: the kit's own desk (for the one you get
+   * under) or server rack (for the one you get inside), scaled to the
+   * footprint and height CONFIG.hiding gives the spot. One mesh, one draw call
+   * — the same as the plain box it replaces.
+   * @param {string} kind 'desk' | 'rack'
+   * @param {{width:number,height:number,depth:number}} cfg
+   */
+  hideGeometry(kind, cfg) {
+    const prop = buildProp(kind === 'rack' ? 'serverRack' : 'desk');
+    const geometry = prop.geometry;
+    const size = prop.size;
+    geometry.scale(cfg.width / size.width, cfg.height / size.height, cfg.depth / size.depth);
+    prop.material.dispose();
+    prop.shadowGeometry.dispose();
+    prop.shadowMaterial.dispose();
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+
+  // ---------------------------------------------------------------- shell
+
+  /**
+   * The office shell (M7 look pass): the suspended ceiling grid, the painted
+   * dado, and the fixtures merged by material — the lift surround, the task
+   * object, the reception desk and the glazed screens.
+   *
+   * Everything here is read off the grid and the layout meta, and every piece
+   * wears a name from the art material library, so applyMaterials() dresses it
+   * like the walls.
+   */
+  buildShell() {
+    this.buildCeilingGrid();
+    this.buildDado();
+    this.buildFixtures();
+  }
+
+  /**
+   * A material for a shell piece: named for the library, so applyMaterials()
+   * replaces it with the shared one at draw time. The colour here is only what
+   * the piece looks like before that happens (and in the tests, which build
+   * the floor in node without a renderer).
+   */
+  shellMaterial(name) {
+    const look = SHELL_COLOURS[name] ?? { color: 0x8c97a3, roughness: 0.7, metalness: 0 };
+    const material = new THREE.MeshStandardMaterial({ ...look });
+    material.userData.materialName = name;
+    return material;
+  }
+
+  /**
+   * The suspended ceiling: steel T-bar rails on a 2 m module (one cell) hung
+   * under the ceiling plane. One InstancedMesh, one draw call, and the unit
+   * box is scaled per instance so the rails running both ways share it.
+   */
+  buildCeilingGrid() {
+    const { cell, grid } = this;
+    const look = CONFIG.world;
+    const shell = CONFIG.shell;
+    const width = grid[0].length * cell;
+    const depth = grid.length * cell;
+    const spacing = shell.ceilingGridSpacing;
+    const across = Math.floor(width / spacing) + 1;
+    const down = Math.floor(depth / spacing) + 1;
+    const mesh = new THREE.InstancedMesh(
+      unitBox(),
+      this.shellMaterial('metal'),
+      across + down,
+    );
+    mesh.userData.shell = true;
+    mesh.name = 'ceiling-grid';
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    const y = look.wallHeight - shell.ceilingGridHeight / 2;
+    let i = 0;
+    // Rails running east-west, then north-south: the ceiling's own grid.
+    for (let k = 0; k < down; k++) {
+      p.set(width / 2, y, k * spacing);
+      s.set(width, shell.ceilingGridHeight, shell.ceilingGridRail);
+      m.compose(p, q, s);
+      mesh.setMatrixAt(i++, m);
+    }
+    for (let k = 0; k < across; k++) {
+      p.set(k * spacing, y, depth / 2);
+      s.set(shell.ceilingGridRail, shell.ceilingGridHeight, depth);
+      m.compose(p, q, s);
+      mesh.setMatrixAt(i++, m);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere?.();
+    this.group.add(mesh);
+    this.ceilingGrid = mesh;
+  }
+
+  /**
+   * The painted dado: a darker band round every wall face, with a cap rail on
+   * top. One InstancedMesh, one draw call: every wall face is one cell wide, so
+   * the band and its rail are one geometry built once in metres and instanced
+   * a face at a time. The faces come off the grid itself (wallFaces) and never
+   * cross a doorway.
+   */
+  buildDado() {
+    const { cell } = this;
+    const shell = CONFIG.shell;
+    const doorways = new Set(this.doors().map(({ cx, cz }) => `${cx},${cz}`));
+    const faces = this.faces().filter((face) => !doorways.has(`${face.cx},${face.cz}`));
+    if (!faces.length) return;
+    const mesh = new THREE.InstancedMesh(dadoGeometry(cell), this.shellMaterial('dado'), faces.length);
+    mesh.userData.shell = true;
+    mesh.name = 'wall-dado';
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1, 1, 1);
+    const off = cell / 2 - shell.dadoThickness - 0.004;
+    faces.forEach((face, i) => {
+      const q = quarterTurns[this.rotationFromWall(face) / QUARTER & 3];
+      p.set(
+        (face.cx + 0.5) * cell + face.dx * off,
+        0,
+        (face.cz + 0.5) * cell + face.dz * off,
+      );
+      m.compose(p, q, s);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere?.();
+    this.group.add(mesh);
+    this.dado = mesh;
+  }
+
+  /**
+   * The fixtures: everything the shell stands in the room, merged into one
+   * mesh per material — a whole floor's worth of steel is a single draw call.
+   * The pieces are the lift surround (collected by buildLift), the task object
+   * (buildTask), the reception desk from the layout meta and the glazed screens.
+   */
+  buildFixtures() {
+    const parts = [...this.shellParts];
+    this.shellParts = [];
+
+    // The fixtures the layout meta names by cell: the reception desk.
+    for (const fixture of this.fixtures ?? []) {
+      if (fixture.type !== 'receptionDesk') continue;
+      const at = this.center(fixture);
+      const pieces = cachedFixture('reception', () => mergeByMaterial(
+        receptionDeskParts({ reception: CONFIG.shell.reception }),
+      ));
+      for (const piece of pieces) {
+        const geometry = piece.geometry.clone();
+        geometry.translate(at.x, 0, at.z);
+        parts.push({ material: piece.material, geometry });
+      }
+    }
+
+    // The glazed screens: the wall faces nearest the lift that the dressing has
+    // not already hung something on (the wall clock takes the nearest two).
+    const glazing = CONFIG.shell.glazing;
+    if (glazing.count > 0) {
+      const used = new Set();
+      for (const p of this.propPlacements) {
+        // Only the pieces hung up the wall take a face: the wall clock and the
+        // exit sign. The skirting runs along the base of every face, and the
+        // screen's sill is 1.15 m up, so they do not collide.
+        if (p.trim && p.y > 0) used.add(`${p.cx},${p.cz}`);
+      }
+      const doorways = new Set(this.doors().map(({ cx, cz }) => `${cx},${cz}`));
+      const lift = this.features.lift;
+      const pool = this.faces()
+        .filter((face) => !used.has(`${face.cx},${face.cz}`) && !doorways.has(`${face.cx},${face.cz}`));
+      const ordered = lift
+        ? pool
+          .map((face, i) => ({ face, i, d: Math.hypot(face.cx - lift.cx, face.cz - lift.cz) }))
+          .sort((a, b) => a.d - b.d || a.i - b.i)
+          .map(({ face }) => face)
+        : pool;
+      let hung = 0;
+      for (const face of ordered) {
+        if (hung >= glazing.count) break;
+        const key = `${face.cx},${face.cz}`;
+        if (used.has(key)) continue;
+        used.add(key);
+        const pieces = cachedFixture('glazing', () => mergeByMaterial(glazingParts(glazing)));
+        const off = this.cell / 2 - 0.04;
+        const x = (face.cx + 0.5) * this.cell + face.dx * off;
+        const z = (face.cz + 0.5) * this.cell + face.dz * off;
+        for (const piece of pieces) {
+          const geometry = piece.geometry.clone();
+          geometry.rotateY(this.rotationFromWall(face));
+          geometry.translate(x, glazing.sill, z);
+          parts.push({ material: piece.material, geometry });
+        }
+        hung++;
+      }
+    }
+
+    // One mesh per material: merge, then stand it in the floor's group.
+    for (const { material, geometry } of mergeByMaterial(parts)) {
+      const mesh = new THREE.Mesh(geometry, this.shellMaterial(material));
+      mesh.name = `shell-${material}`;
+      mesh.userData.shell = true;
+      this.group.add(mesh);
+      this.shellMeshes.push(mesh);
+    }
+
+    // The lit panels: a diffuser under each ceiling lamp, so the floor's lamps
+    // read as lit fittings rather than as dark boxes. One mesh for them all.
+    const glow = this.buildLightPanels();
+    if (glow) this.shellMeshes.push(glow);
+  }
+
+  /**
+   * The glowing diffuser under every ceiling lamp. One InstancedMesh for the
+   * floor — a warm panel hanging just under the kit lamp's own diffuser plate.
+   */
+  buildLightPanels() {
+    if (!this.lamps.length) return null;
+    const look = CONFIG.world;
+    const size = PROPS.ceilingLamp.size.width * 0.82;
+    const mesh = new THREE.InstancedMesh(
+      lightPanelGeometry(size, size),
+      new THREE.MeshBasicMaterial({ color: PALETTE_LAMP, fog: false }),
+      this.lamps.length,
+    );
+    mesh.userData.shell = true;
+    mesh.name = 'ceiling-light-panels';
+    const m = new THREE.Matrix4();
+    this.lamps.forEach((lamp, i) => {
+      const at = this.center(lamp);
+      m.makeTranslation(at.x, look.wallHeight - 0.085, at.z);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere?.();
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /**
+   * The cells the shell itself stands on: a fixture from the layout meta that
+   * takes its cell the way a solid prop does. The set dressing never lands on
+   * one, the player cannot walk through it, and it is not a reserved cell —
+   * reservedCells() is what the floor *needs*, and this is what the floor
+   * already carries.
+   * @returns {Set<string>} "cx,cz" keys
+   */
+  fixtureCells() {
+    const set = new Set();
+    for (const fixture of this.fixtures ?? []) {
+      if (fixture.solid === false) continue;
+      set.add(`${fixture.cx},${fixture.cz}`);
+    }
+    return set;
   }
 
   // ---------------------------------------------------------------- dressing
@@ -615,7 +1093,7 @@ export class World {
     for (const lamp of this.lamps) add(lamp);
     for (const point of this.entry?.patrol ?? []) add(point);
     // A doorway is a way through the floor, so nothing stands in one either.
-    for (const door of doorwayCells(this.grid)) add(door);
+    for (const door of this.doors()) add(door);
     return set;
   }
 
@@ -703,10 +1181,13 @@ export class World {
     const look = CONFIG.world;
     const plan = this.features.dressing ?? DRESSING[this.entry?.name] ?? [];
     const cells = floorCells(this.grid);
-    const faces = wallFaces(this.grid);
-    const doors = doorwayCells(this.grid);
+    const faces = this.faces();
+    const doors = this.doors();
     const doorwayKeys = new Set(doors.map(({ cx, cz }) => `${cx},${cz}`));
     const used = this.reservedCells();
+    // A fixture the shell stands on its cell takes it the way a solid prop
+    // does: the dressing leaves it alone (see fixtureCells()).
+    for (const key of this.fixtureCells()) used.add(key);
     const wallUsed = new Set();
     const placements = [];
     const put = (type, cx, cz, rotation, mount) => {
@@ -754,22 +1235,28 @@ export class World {
         continue;
       }
 
-      // The lift's inner leaves sit in front of the grey door frame, on the
-      // lift cell, so the call panel beside them stays clear. The exit sign
-      // hangs over the same opening at the height the kit names: the lift is
-      // the way out of the floor.
+      // The lift's inner leaves sit in the opening of the steel surround
+      // World.buildLift() stands on the lift cell, so the call panel beside
+      // them stays clear and the lit recess shows through the seam. The exit
+      // sign hangs over the same opening at the height the kit names: the lift
+      // is the way out of the floor.
       if (row.anchor === 'liftDoor') {
         const lift = this.features.lift;
         if (!lift) continue;
         const at = this.center(lift);
-        const doorZ = at.z - cell / 2 + CONFIG.lift.doorDepth / 2 + CONFIG.lift.doorDepth;
+        // Recessed inside the surround: the surround's front face is
+        // liftFrameDepth in from the cell's north edge, and the leaves sit a
+        // hair behind it.
+        const doorZ = at.z - cell / 2 + CONFIG.shell.liftFrameDepth - 0.01;
+        // The exit sign hangs in front of the surround's head panel, not in it.
+        const signZ = at.z - cell / 2 + CONFIG.shell.liftFrameDepth + 0.05;
         placements.push({
           type: row.type,
           cx: lift.cx,
           cz: lift.cz,
           x: at.x,
           y: PROPS[row.type].hangHeight ?? 0,
-          z: doorZ,
+          z: row.type === 'exitSign' ? signZ : doorZ,
           rotation: 0,
           shadowY: 0.012,
           // The sign is hung over the lift, not stood on it.
@@ -912,7 +1399,7 @@ export class World {
   unseal(placements) {
     // A displaced prop may not stand where a prop already stands, where the
     // floor needs the cell, or on the Manager's patrol corridor.
-    const keep = new Set([...this.reservedCells(), ...this.patrolCorridor()]);
+    const keep = new Set([...this.reservedCells(), ...this.fixtureCells(), ...this.patrolCorridor()]);
     for (const p of placements) keep.add(`${p.cx},${p.cz}`);
     for (;;) {
       const reach = reachableCells(this.grid, this.spawnCell(), this.blocked);
@@ -1010,6 +1497,9 @@ export class World {
     // doorways) — see reservedCells().
     this.blocked = new Set();
     const reserved = this.reservedCells();
+    // A fixture the shell stands in the room blocks its cell too, so the player
+    // walks round the reception desk rather than through it.
+    for (const key of this.fixtureCells()) this.blocked.add(key);
     for (const p of placements) {
       if (!SOLID_PROPS.has(p.type) || p.trim || p.y > 0) continue;
       const key = `${p.cx},${p.cz}`;
@@ -1100,6 +1590,15 @@ export class World {
     this.hideSpots = [];
     this.props = {};
     this.propPlacements = [];
+    this.shellParts = [];
+    this.shellMeshes = [];
+    this.fixtures = [];
+    this.indicator = null;
+    this.floorIndicator = null;
+    this.indicatorTexture?.dispose?.();
+    this.indicatorTexture = null;
+    this.ceilingGrid = null;
+    this.dado = null;
   }
 
   patrolPoints(points) {

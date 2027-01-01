@@ -171,13 +171,43 @@ export const CONFIG = {
     panelOffset: 0.75,
     panelY: 1.25,
   },
-  // The grey-box room itself: slab, ceiling, walls, and the build budget.
+  // The room itself: slab, ceiling, walls, and the build budget.
   world: {
     wallHeight: 3,
     floorColor: 0x2a2f36,
     ceilingColor: 0x1a1d22,
     wallColor: 0x3b424c,
     buildBudgetMs: 30,
+  },
+  // The office shell (M7 look pass): what makes a room read as an office rather
+  // than a grey box — the suspended ceiling grid, the painted dado, the steel
+  // lift surround and the glazed screens. All in metres.
+  shell: {
+    // The suspended ceiling: steel T-bar rails on a 2 m module (one cell),
+    // hanging this far below the ceiling plane.
+    ceilingGridSpacing: 2,
+    ceilingGridRail: 0.04,
+    ceilingGridHeight: 0.06,
+    // The module the carpet and the ceiling tiles repeat over, in metres: one
+    // cell, so a tile lines up with the steel grid hung over it.
+    tileModule: 2,
+    // The painted dado: a darker band round every wall face, with a cap rail.
+    dadoHeight: 1.05,
+    dadoRail: 0.05,
+    dadoThickness: 0.02,
+    // The lift surround, in the lift cell's own frame. The opening is the half
+    // width of the gap the leaves close over; the surround runs `margin` wider
+    // than the door and `depth` deep, and the sill plate sits on the slab.
+    liftFrameDepth: 0.06,
+    liftOpening: 0.60,
+    liftFrameMargin: 0.06,
+    liftSill: 0.02,
+    liftIndicator: { width: 0.36, height: 0.22, y: 2.55, bezel: 0.04 },
+    // The glazed screens set against the walls of the upper floors: a glass
+    // pane in a steel frame, its sill this far above the slab.
+    glazing: { width: 1.5, height: 0.95, sill: 1.15, frame: 0.05, count: 2 },
+    // The reception desk on floor 1: the counter in the lobby.
+    reception: { width: 1.7, height: 1.11, depth: 0.7 },
   },
   // Floors 2-5 carry one task object each: the cabinet, the desk, the terminal, the pad.
   floorTask: {

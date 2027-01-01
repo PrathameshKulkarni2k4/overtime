@@ -168,10 +168,12 @@ describe('Set dressing', () => {
         expect(entry.shadow.count, `floor ${n} ${type} shadows`).toBe(entry.count);
         expect(entry.triangles, `floor ${n} ${type} triangles`).toBeLessThan(TRIANGLE_BUDGET);
       }
-      // No prop type is instanced twice on a floor.
+      // No prop type is instanced twice on a floor. The shell's own instanced
+      // meshes (the ceiling grid, the dado, the lamp panels) are flagged
+      // userData.shell and are not prop types.
       const instanced = [];
       world.group.traverse((node) => {
-        if (node.isInstancedMesh && node !== world.walls) instanced.push(node);
+        if (node.isInstancedMesh && node !== world.walls && !node.userData.shell) instanced.push(node);
       });
       expect(instanced.length, `floor ${n} instanced meshes`).toBe(types.length * 2);
       world.dispose();
