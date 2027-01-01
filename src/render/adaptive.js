@@ -143,15 +143,19 @@ export function bootQuality({ settings = null, cfg = CONFIG.render, search = '' 
   const url = qualityFromSearch(search);
   if (url) return { name: url, forced: true };
 
-  const fromStore =
-    settings && typeof settings.get === 'function' ? settings.get('quality') : undefined;
-  if (typeof fromStore === 'string' && cfg.presets && cfg.presets[fromStore]) {
-    return { name: fromStore, forced: true };
-  }
-
   const configured = typeof cfg.quality === 'string' && cfg.presets && cfg.presets[cfg.quality]
     ? cfg.quality
     : 'medium';
+
+  const fromStore =
+    settings && typeof settings.get === 'function' ? settings.get('quality') : undefined;
+  if (typeof fromStore === 'string' && cfg.presets && cfg.presets[fromStore]) {
+    // The settings store has a 'quality' key with a default, so a value equal
+    // to the config default is not a choice the player made: it must not
+    // switch the adaptive rule off, or a slow machine would never drop.
+    return { name: fromStore, forced: fromStore !== configured };
+  }
+
   return { name: configured, forced: false };
 }
 

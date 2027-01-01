@@ -172,8 +172,9 @@ describe('the renderer numbers', () => {
     expect(RENDER.ao.intensity).toBe(0.55);
   });
 
-  it('names the adaptive boot numbers: 30 frames, drop to low, software renderer rule', () => {
-    expect(RENDER.adaptive.sampleFrames).toBe(30);
+  it('names the adaptive boot numbers: 12 frames, drop to low, software renderer rule', () => {
+    // 12 frames, not 30: on a 750 ms software frame 30 frames took 22 s to decide.
+    expect(RENDER.adaptive.sampleFrames).toBe(12);
     expect(RENDER.adaptive.dropTo).toBe('low');
     expect(RENDER.adaptive.softwareRenderer).toBe(true);
     // The budget the samples are measured against is the frame budget itself.
@@ -559,14 +560,29 @@ describe('the adaptive boot quality', () => {
     expect(asked.forced).toBe(true);
     expect(asked.reason).toBe('url');
 
+    // A store value equal to the config default is not a choice (the settings
+    // store always answers 'medium' until the player picks something), so the
+    // software rule still applies - this was the v1.0.1 bug: the default store
+    // value forced the preset and the adaptive drop never ran.
     const fromStore = chooseBootQuality({
       cfg: RENDER,
       rendererName: SWIFTSHADER,
       settings: { get: (key) => (key === 'quality' ? 'medium' : undefined) },
       search: '',
     });
-    expect(fromStore.name).toBe('medium');
-    expect(fromStore.forced).toBe(true);
+    expect(fromStore.name).toBe('low');
+    expect(fromStore.forced).toBe(false);
+    expect(fromStore.reason).toBe('software-renderer');
+
+    // A value the player actually chose still wins over the software rule.
+    const chosen = chooseBootQuality({
+      cfg: RENDER,
+      rendererName: SWIFTSHADER,
+      settings: { get: (key) => (key === 'quality' ? 'high' : undefined) },
+      search: '',
+    });
+    expect(chosen.name).toBe('high');
+    expect(chosen.forced).toBe(true);
   });
 
   it('names the renderer from the GL context, and survives not having one', () => {

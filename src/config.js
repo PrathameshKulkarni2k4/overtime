@@ -298,7 +298,7 @@ export const CONFIG = {
     // reports itself as software (SwiftShader, llvmpipe, Mesa offscreen) boots
     // at `dropTo` straight away, because it cannot hold the budget at all.
     adaptive: {
-      sampleFrames: 30,
+      sampleFrames: 12,
       dropTo: 'low',
       softwareRenderer: true,
     },
