@@ -22,7 +22,7 @@ Everything here is a known gap in 1.0, not new scope. Nothing here adds a featur
 | 5 | Test on a real phone — **emulated check green, waiting on your device** | The touch layer is proven on an emulated iPhone only. | `scripts/qa/mobile.mjs`: 14/14 (touch layer, tap to start, stick, look drag, five buttons, no overlap, no console errors). Still owed: one iOS and one Android device. |
 | 6 | Prop collision — **done** (705 tests) | Desks, racks and skirting were visual only. | Floor-standing furniture blocks its cell through a `blocked` set; a prop that seals a room is relocated (`unseal()`); the patrol corridor, spawn, lift, task and hides stay reachable. `tests/prop-collision.test.js`, `tests/prop-reachability.test.js`. |
 | 7 | Lamp hotspot, second pass — **done** (705 tests) | The wall nearest a lamp was bright though no longer clipping (70 cd, decay 1.3). | Lamps 45 cd at decay 1.2, hemisphere 0.6 → 0.9, ambient 0.5 → 0.7. Measured at 640×360 from the spawn: hot pixels (≥235) 2.27% → 1.15%, clipped 0.21% → 0.11%, mean 94.9 → 84.2; brick courses read on the lit wall (`docs/qa/lamp-hotspot.png`). |
-| 8 | Ceiling tile | The mineral tile reads brown and busy under the sodium lamps. | Ceiling colour moved off `paper`; one screenshot compared. |
+| 8 | Ceiling tile — **done** (705 tests) | The mineral tile read brown and busy under the sodium lamps. | Ceiling colour moved from `paper` to `torch` (the cool white; `wall` was tried first and came out nearly black, because the hemisphere light gives a downward-facing surface its dark ground colour), and the tile pattern is calmer: grout 0.012 → 0.008, tone 0.24 → 0.10, speckle and pinholes halved. Mean 84.2 → 85.4, hot pixels 1.15% → 1.18%, screenshot `docs/qa/ceiling-tile.png`. |
 
 ---
 

@@ -115,8 +115,12 @@ export const MATERIALS = Object.freeze([
   Object.freeze({
     name: 'ceiling',
     label: 'suspended ceiling',
-    colorName: 'paper',
-    color: PALETTE.paper,
+    // v1.0.1 item 8: off-white tiles read brown under the sodium lamps. The
+    // ceiling takes the cool torch white instead of the warm paper tone; wall
+    // grey was tried first and came out nearly black (the hemisphere light
+    // gives a downward-facing surface its dark ground colour).
+    colorName: 'torch',
+    color: PALETTE.torch,
     roughness: 0.95,
     metalness: 0,
     transparent: false,

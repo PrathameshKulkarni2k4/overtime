@@ -324,15 +324,17 @@ export const SAMPLERS = Object.freeze({
   /** Suspended ceiling: mineral-fibre tiles in a grid, with grout and pinholes. */
   ceiling(x, y, out) {
     const tiles = [0, 0];
-    tileGrid(x, y, tiles, { cells: 4, grout: 0.012, bevel: 0.024, seed: 41, tone: 0.24, dish: 0.14 });
+    // v1.0.1 item 8: the tile read busy under the sodium lamps, so the grout is
+    // thinner and the per-tile tone, speckle and pinholes are quieter.
+    tileGrid(x, y, tiles, { cells: 4, grout: 0.008, bevel: 0.016, seed: 41, tone: 0.1, dish: 0.1 });
     const speckle = fbm(x, y, { period: 60, octaves: 2, seed: 42 });
     // The pinholes of a mineral-fibre tile: a few cells of noise dipped out.
-    const pinhole = valueNoise(x, y, 120, 43, 120) > 0.82 ? 1 : 0;
+    const pinhole = valueNoise(x, y, 120, 43, 120) > 0.86 ? 1 : 0;
     const felt = fibreNoise(x, y, { period: 90, seed: 44, stretch: 3 });
     out[0] = clamp01(
-      tiles[0] * (0.66 + 0.2 * speckle + 0.14 * felt) - 0.22 * pinhole * tiles[0],
+      tiles[0] * (0.78 + 0.1 * speckle + 0.12 * felt) - 0.1 * pinhole * tiles[0],
     );
-    out[1] = clamp01(0.1 + 0.86 * tiles[1] * (0.86 + 0.14 * speckle) - 0.1 * pinhole);
+    out[1] = clamp01(0.1 + 0.86 * tiles[1] * (0.92 + 0.08 * speckle) - 0.05 * pinhole);
   },
 
   /** Laminate desk: a veneer with its growth rings and pores. */
