@@ -292,11 +292,27 @@ export class Hud {
    */
   renderLiftHint() {
     if (!this.objectiveHintEl) return '';
+    // A prompt the player is standing in (the lift) wins over the standing hint.
+    if (this.actionHint) {
+      this.objectiveHintEl.textContent = this.actionHint;
+      return this.actionHint;
+    }
     const target = floorOfObjective(this.objectiveText);
     const away = target > 0 && this.floorNumber > 0 && target !== this.floorNumber;
     const hint = away ? fill(STRINGS['hud.lift.hint'], { floor: target }) : '';
     this.objectiveHintEl.textContent = hint;
     return hint;
+  }
+
+  /**
+   * A prompt shown while the player stands at something (the lift): '' clears it.
+   * @param {string} text
+   */
+  setActionHint(text) {
+    const next = typeof text === 'string' ? text : '';
+    if (next === this.actionHint) return;
+    this.actionHint = next;
+    this.renderLiftHint();
   }
 
   /**

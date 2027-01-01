@@ -33,7 +33,8 @@ export function buildGuideMarker(cfg) {
     depthWrite: false,
     depthTest: false,
     fog: false,
-    toneMapped: false,
+    // Tone mapped since v1.1: an unmapped additive white is a bloom bomb.
+    toneMapped: true,
     side: THREE.DoubleSide,
   };
   const arrowMaterial = new THREE.MeshBasicMaterial({ ...shared, color: cfg.color });

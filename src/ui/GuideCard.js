@@ -148,7 +148,11 @@ export class GuideCard {
     this.visible = false;
     if (this.el) this.el.classList.add('hidden');
     this.markSeen();
-    const target = this.previousFocus;
+    // The first-run card opens over the title before anything was focused, so
+    // previousFocus is empty: hand the focus to the title instead, or Enter no
+    // longer starts the night once the card is dismissed.
+    const target = this.previousFocus
+      || (typeof document !== 'undefined' ? document.getElementById('overlay') : null);
     this.previousFocus = null;
     if (target && typeof target.focus === 'function') target.focus();
     if (typeof this.onClose === 'function') this.onClose();

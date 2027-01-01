@@ -137,6 +137,9 @@ export const STRINGS = {
   'hud.floor.bare': 'FLOOR {number}',
   // Said under the objective when the job is on another floor: plain words,
   // so a player who cannot find the lift is told what to do with it.
+  'hud.lift.call': 'Hold E — call the lift',
+  'hud.lift.ride': 'Hold E — ride to floor {floor}',
+  'hud.lift.coming': 'The lift is coming…',
   'hud.lift.hint': 'Take the lift to floor {floor}',
 
   // Objective lines - one per task, and one for each end of a task.

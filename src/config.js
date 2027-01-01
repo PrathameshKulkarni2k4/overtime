@@ -303,8 +303,10 @@ export const CONFIG = {
     // Additive and unlit, so it glows and never reads as a prop.
     color: 0x8ff0d8,
     ringColor: 0x4fb8a6,
-    opacity: 0.9,
-    ringOpacity: 0.4,
+    // Dimmer than the first pass: the additive arrow sat above the bloom
+    // threshold and washed the middle of the screen in a teal haze.
+    opacity: 0.45,
+    ringOpacity: 0.28,
     // Gentle bob, in metres and radians per second.
     bobAmplitude: 0.045,
     bobSpeed: 2.2,

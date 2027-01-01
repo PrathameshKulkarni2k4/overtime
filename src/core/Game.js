@@ -897,6 +897,7 @@ export class Game {
       holding,
       targetId: target ? target.id : null,
     });
+    this.updateLiftPrompt();
     if (result.event === 'filed') this.fileTask();
     if (result.event === 'unlocked') this.email.receive(this.tasks.taskId);
     // The server's beeps and the cue a completed hold makes (audit A-12).
@@ -1026,6 +1027,37 @@ export class Game {
 
   /** 9:00 am: the doors open, and the ending says which way the night went. */
   /** One option changed: apply the ones the 3D side owns. */
+  /**
+   * The prompt under the objective while the player stands at the lift: what
+   * the button will do right now. Two presses are needed to travel - one calls
+   * the car, one rides - and that was invisible (the owner held E and nothing
+   * seemed to happen).
+   */
+  updateLiftPrompt() {
+    if (!this.hud || typeof this.hud.setActionHint !== 'function') return;
+    const b = this.world && this.world.liftButton;
+    if (!b || this.hiding.hidden || this.paused || this.ended) {
+      this.hud.setActionHint('');
+      return;
+    }
+    const d = Math.hypot(this.player.position.x - b.x, this.player.position.z - b.z);
+    if (d > CONFIG.interact.range) {
+      this.hud.setActionHint('');
+      return;
+    }
+    const state = this.lift.state;
+    if (state === 'called' || state === 'arrived') {
+      this.hud.setActionHint(STRINGS['hud.lift.coming']);
+      return;
+    }
+    if (state === 'doors open' && this.lift.floor === this.floorNumber) {
+      const to = this.lift.nextFloor(this.floorNumber, this.keycardLevel);
+      this.hud.setActionHint(STRINGS['hud.lift.ride'].replace('{floor}', String(to)));
+      return;
+    }
+    this.hud.setActionHint(STRINGS['hud.lift.call']);
+  }
+
   applySetting(key, value) {
     if (key === 'fov' && this.player) {
       this.player.camera.fov = value;
