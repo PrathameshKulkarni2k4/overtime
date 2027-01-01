@@ -11,6 +11,8 @@
  *   normal      512 px, tiling, derived from the same height field
  *   height      512 px, tiling, linear, the same height field again — the map
  *               the parallax occlusion shader marches through
+ *   emissive    512 px, tiling, sRGB — only for the texture sets that have a
+ *               glow recipe (the ceiling light panel), null everywhere else
  *
  * Seamless by construction: every noise and every pattern wraps at the edge,
  * so the map wraps.
@@ -28,7 +30,7 @@
 import * as THREE from 'three';
 import { materialSpec } from './palette.js';
 import { clamp01 } from './noise.js';
-import { SAMPLERS } from './patterns.js';
+import { SAMPLERS, EMISSIVE_SAMPLERS } from './patterns.js';
 
 /** The sizes the design book fixes, in pixels. */
 export const TEXTURE_SIZES = Object.freeze({ color: 1024, roughness: 512, normal: 512 });
@@ -60,6 +62,19 @@ export function sampleField(textureSet, size) {
       `unknown texture set "${textureSet}" (known: ${Object.keys(SAMPLERS).join(', ')})`,
     );
   }
+  return sampleRecipe(sampler, size);
+}
+
+/**
+ * Sample any (x, y, out) recipe over a size x size grid. The same loop the
+ * texture sets use, for the recipes that are not material surfaces — the glow
+ * of the ceiling light panel, a pattern a test wants to measure.
+ *
+ * @param {(x:number, y:number, out:number[]) => void} sampler
+ * @param {number} size pixels per side
+ * @returns {{height: Float32Array, shade: Float32Array, size: number}}
+ */
+export function sampleRecipe(sampler, size) {
   const n = Math.max(1, Math.round(size));
   const height = new Float32Array(n * n);
   const shade = new Float32Array(n * n);
@@ -242,6 +257,37 @@ export function buildHeightMap(spec, size, field = null) {
 }
 
 /**
+ * The emissive map: the glow a texture set makes its own light with.
+ *
+ * Only the sets that have a recipe in EMISSIVE_SAMPLERS have one — today that
+ * is the ceiling light panel, whose diffuser glows and whose aluminium frame
+ * does not. three multiplies this map by the material's emissive colour, so it
+ * is a colour map and is tagged sRGB; the frame writes black, which is a panel
+ * that is off.
+ *
+ * @param {object} spec a material spec from ./palette.js
+ * @param {number} size pixels per side
+ * @returns {{data: Uint8Array, size: number} | null} null when the material
+ *   has no glow recipe
+ */
+export function buildEmissiveMap(spec, size) {
+  const sampler = EMISSIVE_SAMPLERS[spec.textureSet];
+  if (!sampler) return null;
+  const n = Math.max(1, Math.round(size));
+  const { height: glow } = sampleRecipe(sampler, n);
+  const data = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const byte = Math.round(clamp01(glow[i]) * 255);
+    const o = i * 4;
+    data[o] = byte;
+    data[o + 1] = byte;
+    data[o + 2] = byte;
+    data[o + 3] = 255;
+  }
+  return { data, size: n };
+}
+
+/**
  * Wrap RGBA bytes in a tiling THREE.DataTexture.
  *
  * @param {Uint8Array} data
@@ -273,6 +319,7 @@ export function createDataTexture(data, size, options = {}) {
  *   machine that cannot spare the full set.
  * @returns {{name:string, map:THREE.DataTexture, roughnessMap:THREE.DataTexture,
  *            normalMap:THREE.DataTexture, heightMap:THREE.DataTexture,
+ *            emissiveMap:THREE.DataTexture|null,
  *            sizes:{color:number, roughness:number, normal:number},
  *            heightSize:number}}
  */
@@ -293,6 +340,9 @@ export function createTextureSet(name, options = {}) {
   const roughness = buildRoughnessMap(spec, roughnessSize, shared);
   const normal = buildNormalMap(spec, normalSize, shared);
   const height = buildHeightMap(spec, heightSize, shared);
+  // The glow, at the same size as the other data maps: the light panel is the
+  // only material that has one.
+  const emissive = buildEmissiveMap(spec, roughnessSize);
 
   return {
     name,
@@ -320,6 +370,14 @@ export function createTextureSet(name, options = {}) {
       anisotropy: options.anisotropy,
       name: `${name}.height`,
     }),
+    // The glow. A colour, so sRGB; null on every material that makes no light.
+    emissiveMap: emissive
+      ? createDataTexture(emissive.data, emissive.size, {
+        colorSpace: THREE.SRGBColorSpace,
+        anisotropy: options.anisotropy,
+        name: `${name}.emissive`,
+      })
+      : null,
   };
 }
 
@@ -344,4 +402,5 @@ export function disposeTextureSet(set) {
   set.roughnessMap?.dispose?.();
   set.normalMap?.dispose?.();
   set.heightMap?.dispose?.();
+  set.emissiveMap?.dispose?.();
 }

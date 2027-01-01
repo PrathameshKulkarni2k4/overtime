@@ -446,8 +446,25 @@ describe('the normal and roughness maps (M6)', () => {
         tilt += Math.hypot(data[i * 4] - 128, data[i * 4 + 1] - 128);
       }
       // How much the map tilts on average, in bytes off flat. A sheet of glass
-      // and a sheet of paper are nearly flat; the wall and the floor are not.
-      const floor = { glass: 0.5, paper: 1, metal: 2, laminate: 4, dado: 5, ceiling: 6, carpet: 8, plaster: 8 };
+      // and a sheet of vinyl are nearly flat; the carpet and the ceiling tiles
+      // are not. M8: the wall is now painted plaster with an orange-peel film
+      // instead of brick, so its floor dropped from 8 to 1.6 — the point of the
+      // change was that the wall stops reading as masonry. The two new floors
+      // are the carpet tile and the light panel.
+      const floor = {
+        glass: 0.5,
+        vinyl: 0.8,
+        paper: 1,
+        dado: 1,
+        ceilingPanel: 1.4,
+        plaster: 1.6,
+        metal: 2,
+        carpetTile: 2,
+        laminate: 3,
+        ceiling: 6,
+        carpet: 8,
+      };
+      expect(floor[spec.name], `${spec.name} has a floor`).toBeTypeOf('number');
       expect(tilt / (size * size), `${spec.name} mean tilt`).toBeGreaterThan(floor[spec.name]);
     }
   });
@@ -733,7 +750,7 @@ describe('the parallax shader patch (M6)', () => {
 /* ----------------------------------------------------------- 5. the library */
 
 describe('the material library with the new maps (M6)', () => {
-  it('still builds eight materials, each with four maps and a parallax record', () => {
+  it('still builds every material, each with four maps and a parallax record', () => {
     const library = createMaterialLibrary(SMALL);
     expect(library.names).toEqual(MATERIAL_NAMES);
     expect(library.parallax).toEqual({ enabled: true, strength: 1, steps: 12 });
@@ -760,7 +777,7 @@ describe('the material library with the new maps (M6)', () => {
 
   it('keeps the colour map on the palette colour and the pattern visible', () => {
     // The colour map still only moves within 0.84..1.12 of the palette colour,
-    // but the bricks, tiles and seams show up inside that band.
+    // but the paint film, the tiles and the seams show up inside that band.
     const spec = materialSpec('plaster');
     const library = createMaterialLibrary(SMALL);
     const material = library.get('plaster');

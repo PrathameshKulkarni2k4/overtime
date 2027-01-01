@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { moveWithCollision } from '../world/Collision.js';
+import { createManagerModel } from './ManagerModel.js';
 
 const STATE = { PATROL: 'patrol', INVESTIGATE: 'investigate', CHASE: 'chase' };
 
@@ -89,11 +90,12 @@ export class Manager {
     // True on a frame he is not on the player's floor: he is not simulated
     // there, cannot chase and cannot catch (twist 1, twists.md 3).
     this.absent = false;
-    this.mesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.35, 1.1, 4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8a2f2f, roughness: 0.7, emissive: 0x220000 }),
-    );
-    this.mesh.position.set(this.position.x, 0.9, this.position.z);
+    // The body: a low-poly man in a suit (ManagerModel.js). The Group is the
+    // root the scene holds; its origin is the floor between his feet, so the
+    // mesh sits at y = 0 and his shoes touch the ground.
+    this.model = createManagerModel();
+    this.mesh = this.model.group;
+    this.mesh.position.set(this.position.x, 0, this.position.z);
     scene.add(this.mesh);
   }
 
@@ -202,11 +204,13 @@ export class Manager {
       this.lookTimer = 0;
       if (this.waypoints[this.index]) this.target.copy(this.waypoints[this.index]);
       this.mesh.visible = false;
+      this.model.update(dt, false, 0);
       return false;
     }
     this.mesh.visible = true;
     if (this.graceTimer > 0) {
       this.graceTimer -= dt;
+      this.model.update(dt, false, 0);
       return false;
     }
 
@@ -215,6 +219,7 @@ export class Manager {
       this.lookTimer -= dt;
       this.facingYaw += dt * 1.5;
       this.mesh.rotation.y = this.facingYaw;
+      this.model.update(dt, false, 0);
       if (this.lookTimer <= 0) {
         this.checking = false;
         this.state = STATE.PATROL;
@@ -268,8 +273,10 @@ export class Manager {
       }
     }
 
-    this.mesh.position.set(this.position.x, 0.9, this.position.z);
+    this.mesh.position.set(this.position.x, 0, this.position.z);
     this.mesh.rotation.y = this.facingYaw;
+    // The walk: the phase advances with the distance he walked this frame.
+    this.model.update(dt, this.moving, speed);
 
     // Hidden is not seen: the catch needs him to see or to hear you up close.
     return !player.hidden && distToPlayer < CONFIG.manager.catchDistance;

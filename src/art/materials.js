@@ -1,6 +1,6 @@
 /**
- * The material library (M4): the eight THREE.MeshStandardMaterial objects, one
- * per name, each wearing the three maps from ./textures.js.
+ * The material library: one THREE.MeshStandardMaterial per name in
+ * ./palette.js, each wearing the maps from ./textures.js.
  *
  * Build them once and share them. A material is a GPU program plus three
  * textures; making one per mesh would cost the frame budget for nothing.
@@ -80,6 +80,16 @@ export function createMaterial(spec, textures = null, options = {}) {
   // the tests to find.
   material.userData.heightMap = textures?.heightMap ?? null;
 
+  // A surface that makes its own light — the ceiling light panel. The glow is
+  // an emissive colour plus an emissive map on the standard material, so a
+  // ceiling of them costs no lights at all; the frame of the panel writes
+  // black into the map and stays dark.
+  if (spec.emissive !== undefined) {
+    material.emissive.setHex(spec.emissive);
+    material.emissiveIntensity = spec.emissiveIntensity ?? 1;
+    material.emissiveMap = textures?.emissiveMap ?? null;
+  }
+
   const parallax = normalizeParallax(options.parallax ?? PARALLAX_DEFAULTS);
   if (hasParallax(spec.name) && textures?.heightMap) {
     installParallax(material, parallax, textures.heightMap, spec.parallaxDepth ?? 0);
@@ -99,13 +109,14 @@ export function createMaterial(spec, textures = null, options = {}) {
 }
 
 /**
- * Build the eight materials and their textures.
+ * Build the material library and their textures.
  *
  * @param {{scale?:number, anisotropy?:number, colorSize?:number,
  *          roughnessSize?:number, normalSize?:number, heightSize?:number,
  *          parallax?:object, names?:string[]}} [options] `scale` shrinks the
  *   map sizes (0.5 gives 512 / 256 / 256 / 256) for a machine that cannot
- *   spare the full set; `parallax` is the switch from ./parallax.js.
+ *   spare the full set; `parallax` is the switch from ./parallax.js;
+ *   `names` builds a subset of the library.
  * @returns {{materials: Record<string, THREE.MeshStandardMaterial>,
  *            names: string[], textures: Record<string, object>,
  *            parallax: object,
@@ -188,6 +199,7 @@ export function createMaterialLibrary(options = {}) {
         material.roughnessMap && (material.roughnessMap.needsUpdate = true);
         material.normalMap && (material.normalMap.needsUpdate = true);
         material.userData.heightMap && (material.userData.heightMap.needsUpdate = true);
+        material.emissiveMap && (material.emissiveMap.needsUpdate = true);
       }
       return library;
     },

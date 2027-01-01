@@ -58,8 +58,10 @@ const hex = (n) => `#${n.toString(16).padStart(6, '0').toUpperCase()}`;
 /* ------------------------------------------------------------- palette */
 
 describe('the palette', () => {
-  it('is the eight colours of the design book', () => {
-    expect(PALETTE).toEqual({
+  it('keeps the eight colours of the design book, and adds the office surfaces', () => {
+    // The book's eight are unchanged: nothing that draws a lamp, a torch, an
+    // alert or a page may move.
+    expect(PALETTE).toMatchObject({
       void: 0x05070a,
       wall: 0x8c97a3,
       dado: 0x3b4652,
@@ -69,8 +71,38 @@ describe('the palette', () => {
       alert: 0xa63a2b,
       paper: 0xe9e6e0,
     });
-    expect(PALETTE_NAMES).toHaveLength(8);
+    expect(PALETTE_NAMES.slice(0, 8)).toEqual([
+      'void',
+      'wall',
+      'dado',
+      'carpet',
+      'lamp',
+      'torch',
+      'alert',
+      'paper',
+    ]);
+    // M8: the surfaces of a corporate office at night.
+    for (const name of ['steel', 'glassTint', 'carpetGreen', 'vinyl', 'panelLight', 'veneer']) {
+      expect(PALETTE_NAMES, `${name} is in the palette`).toContain(name);
+    }
     expect(Object.keys(PALETTE_HEX)).toEqual(PALETTE_NAMES);
+  });
+
+  it('is all cool greys, a green-grey carpet and an off-white ceiling', () => {
+    // A corporate office at night: no saturated colour anywhere in the set.
+    const lum = (c) => 0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
+    const sat = (c) => {
+      const r = (c >> 16) & 255;
+      const g = (c >> 8) & 255;
+      const b = c & 255;
+      return Math.max(r, g, b) - Math.min(r, g, b);
+    };
+    expect(sat(PALETTE.carpetGreen), 'the carpet is grey, not green').toBeLessThan(30);
+    expect(((PALETTE.carpetGreen >> 8) & 255)).toBeGreaterThan(PALETTE.carpetGreen & 255);
+    expect(lum(PALETTE.vinyl), 'the vinyl floor is pale').toBeGreaterThan(150);
+    expect(lum(PALETTE.panelLight), 'the light panel is near white').toBeGreaterThan(200);
+    expect(lum(PALETTE.steel)).toBeLessThan(lum(PALETTE.vinyl));
+    expect(sat(PALETTE.glassTint), 'the glass is a tint, not a colour').toBeLessThan(40);
   });
 
   it('gives every palette colour the same hex in both tables', () => {
@@ -81,8 +113,7 @@ describe('the palette', () => {
 });
 
 describe('the material list', () => {
-  it('has exactly eight materials, and no more', () => {
-    expect(MATERIALS).toHaveLength(8);
+  it('has the eight book materials and the three office surfaces', () => {
     expect(MATERIAL_NAMES).toEqual([
       'carpet',
       'plaster',
@@ -92,11 +123,19 @@ describe('the material list', () => {
       'metal',
       'glass',
       'paper',
+      'ceilingPanel',
+      'carpetTile',
+      'vinyl',
     ]);
-    expect(Object.keys(MATERIAL_BY_NAME)).toHaveLength(8);
+    expect(MATERIALS).toHaveLength(MATERIAL_NAMES.length);
+    expect(Object.keys(MATERIAL_BY_NAME)).toHaveLength(MATERIAL_NAMES.length);
+    // Every name a material is asked for by is a name the library has.
+    for (const name of ['glass', 'ceilingPanel', 'metal', 'carpetTile', 'laminate', 'vinyl']) {
+      expect(isMaterialName(name), name).toBe(true);
+    }
   });
 
-  it('draws every material colour from the eight-colour palette', () => {
+  it('draws every material colour from the palette', () => {
     const values = Object.values(PALETTE);
     for (const spec of MATERIALS) {
       expect(values).toContain(spec.color);
@@ -135,7 +174,7 @@ describe('the material list', () => {
     expect(isMaterialName('carpet')).toBe(true);
     expect(isMaterialName('marble')).toBe(false);
     expect(isMaterialName(undefined)).toBe(false);
-    expect(materialSpec('metal').color).toBe(PALETTE.wall);
+    expect(materialSpec('metal').color).toBe(PALETTE.steel);
     expect(() => materialSpec('marble')).toThrow(/unknown material/);
   });
 });
@@ -476,7 +515,7 @@ describe('the material library', () => {
     library = createMaterialLibrary(SMALL);
   });
 
-  it('builds the eight materials, looked up by name', () => {
+  it('builds the materials, looked up by name', () => {
     expect(library.names).toEqual(MATERIAL_NAMES);
     expect(Object.keys(library.materials).sort()).toEqual([...MATERIAL_NAMES].sort());
     for (const name of MATERIAL_NAMES) {
