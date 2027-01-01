@@ -228,8 +228,8 @@ export const CONFIG = {
     flickerBase: 0.85,
     flickerDepth: 0.15,
     flickerRate: 7,
-    hemiBase: 0.6,
-    ambientBase: 0.5,
+    hemiBase: 0.9,
+    ambientBase: 0.7,
   },
   // The M1 task: the printer. One task per floor, in order.
   task: {
@@ -318,7 +318,7 @@ export const CONFIG = {
     // gives pools of light the player can read a room by.
     // decay 1.3 instead of three's default 2: a flatter falloff keeps the wall
     // beside a lamp from blowing out while the middle of the room stays lit.
-    lamps: { intensity: 70, distance: 18, decay: 1.3 },
+    lamps: { intensity: 45, distance: 18, decay: 1.2 },
 
     // The floor under the pixel ratio, so a preset with a tiny resolution
     // scale can never ask for a zero-sized buffer.
