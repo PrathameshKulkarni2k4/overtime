@@ -86,6 +86,9 @@ export class Manager {
     // A hiding spot a noise gave away, and how long he has been looking inside.
     this.checking = false;
     this.lookTimer = 0;
+    // True on a frame he is not on the player's floor: he is not simulated
+    // there, cannot chase and cannot catch (twist 1, twists.md 3).
+    this.absent = false;
     this.mesh = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.35, 1.1, 4, 8),
       new THREE.MeshStandardMaterial({ color: 0x8a2f2f, roughness: 0.7, emissive: 0x220000 }),
@@ -163,16 +166,45 @@ export class Manager {
   }
 
   /**
+   * Twist 2: a ding at the shaft on his floor. He walks to the shaft and looks
+   * at it for CONFIG.manager.lookInsideSeconds - the car is not there, it went
+   * where the call came from.
+   * @param {{x:number, z:number}} at the shaft on his floor, in world metres
+   * @returns {boolean} true when he took it
+   */
+  checkShaft(at) {
+    if (this.state === STATE.CHASE || this.lookTimer > 0) return false;
+    this.state = STATE.INVESTIGATE;
+    this.checking = true;
+    this.target.set(at.x, 0, at.z);
+    return true;
+  }
+
+  /**
    * One frame. `floor` in the options is the floor he is on for this frame; it
-   * falls back to this.floor (Game sets it on loadFloor()).
+   * falls back to this.floor (Game sets it on loadFloor()). `playerFloor` is
+   * where the player is: off it he is absent - no chase, no catch, and no
+   * simulation at all (twist 1).
    * @param {number} dt seconds
    * @param {{position:{x:number,z:number}, hidden?:boolean}} player
    * @param {object} noise the NoiseField
-   * @param {{torchOn?: boolean, floor?: number}} [options]
+   * @param {{torchOn?: boolean, floor?: number, playerFloor?: number}} [options]
    * @returns {boolean} true on the frame he catches the player
    */
-  update(dt, player, noise, { torchOn = false, floor = this.floor } = {}) {
+  update(dt, player, noise, { torchOn = false, floor = this.floor, playerFloor } = {}) {
     this.moving = false;
+    // Not on the player's floor: he is not here. He cannot chase a player who
+    // is somewhere else, cannot catch one, and his mesh is not on this floor.
+    this.absent = playerFloor !== undefined && floor !== playerFloor;
+    if (this.absent) {
+      this.state = STATE.PATROL;
+      this.checking = false;
+      this.lookTimer = 0;
+      if (this.waypoints[this.index]) this.target.copy(this.waypoints[this.index]);
+      this.mesh.visible = false;
+      return false;
+    }
+    this.mesh.visible = true;
     if (this.graceTimer > 0) {
       this.graceTimer -= dt;
       return false;

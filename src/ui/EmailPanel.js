@@ -22,7 +22,24 @@ export class EmailPanel {
    */
   receive(key) {
     this.key = key;
+    // A new email drops the hand-set sender: only the signed record has one.
+    this.fromOverride = '';
     this.render();
+  }
+
+  /**
+   * Fill the From line by hand. The fifth email has no sender until the record
+   * is signed - that is the story's last beat (email.signature.from.signed).
+   * @param {string} text the sender, or '' to fall back to the string table
+   */
+  setFrom(text) {
+    this.fromOverride = typeof text === 'string' ? text : '';
+    if (this.fromEl && this.key) {
+      this.fromEl.textContent = this.fromOverride
+        ? `${STRINGS['email.label.from']}: ${this.fromOverride}`
+        : this.senderLine(this.key);
+    }
+    return this;
   }
 
   /** The sender line for a key: 'From: <sender>'. The fifth email has no sender. */
@@ -45,7 +62,11 @@ export class EmailPanel {
     }
 
     if (this.has(this.key)) {
-      if (this.fromEl) this.fromEl.textContent = this.senderLine(this.key);
+      if (this.fromEl) {
+        this.fromEl.textContent = this.fromOverride
+          ? `${STRINGS['email.label.from']}: ${this.fromOverride}`
+          : this.senderLine(this.key);
+      }
       if (this.subjectEl) {
         this.subjectEl.textContent = `${STRINGS['email.label.subject']}: ${STRINGS[`email.${this.key}.subject`] ?? ''}`;
       }

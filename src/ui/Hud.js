@@ -465,6 +465,21 @@ export class Hud {
   }
 
   /** Fill the static markup (title overlay, ending labels) from the string table. */
+  /**
+   * The second-night line on the title: 'Night 2 - the building remembers'.
+   * Nothing is written on the first night.
+   * @param {number} n the night about to be played (2, 3, ...)
+   */
+  setNightLine(n) {
+    const night = Number.isFinite(n) ? Math.round(n) : 0;
+    if (night < 2 || typeof document === 'undefined') return '';
+    const hint = document.querySelector('#overlay p:not(.keys)');
+    if (!hint) return '';
+    const text = (STRINGS['title.night'] || '').replace('{n}', String(night));
+    hint.textContent = text;
+    return text;
+  }
+
   applyStaticText() {
     const title = document.querySelector('#overlay h1');
     const hint = document.querySelector('#overlay p:not(.keys)');

@@ -8,6 +8,7 @@ import { Props } from '../world/Props.js';
 import { createRearrangeState } from '../world/Rearrange.js';
 import {
   cellOfPoint,
+  rearrangesOnFloor,
   rearrangeStep,
 } from '../world/RearrangeGuard.js';
 import { Player } from '../player/Player.js';
@@ -20,6 +21,10 @@ import { Lighting } from '../systems/Lighting.js';
 import { Clock } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
+import { createNoteSystem, doneFloors } from '../systems/Notes.js';
+import { pickEnding, inCornerOffice } from '../systems/Endings.js';
+import { readRemember, writeRemember, defaultStorage } from '../systems/Remember.js';
+import { objectiveFloor } from '../systems/ObjectiveFloor.js';
 import { currentGoal, guideAim, guideMarkerPlacement, guideVisible } from '../systems/Guide.js';
 import { buildGuideMarker } from '../vfx/GuideMarker.js';
 import { nextLatch, holdingFor } from '../systems/InteractMode.js';
@@ -84,8 +89,17 @@ export class Game {
     this.manager = new Manager(this.scene, [new THREE.Vector3()], FLOORS[CONFIG.building.firstFloor].map);
     this.lighting = new Lighting(this.scene);
     this.clock = new Clock();
-    this.tasks = createTaskSystem(CONFIG);
-    this.lift = new Lift(CONFIG);
+    // The second night (twists.md 5): one line of state, read once, here, at
+    // boot. With no key the night is exactly night 1.
+    this.storage = defaultStorage();
+    this.remember = readRemember(this.storage);
+    this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights });
+    // The car starts on the floor the last night left it on.
+    this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });
+    // The story's three flags. seenNotice and readRecord are set by the notes
+    // (floor 1's notice, floor 2's back page); replied by the terminal only.
+    this.flags = { seenNotice: false, readRecord: false, replied: false };
+    this.notes = createNoteSystem({ night: this.remember.nights, flags: this.flags });
     this.hud = new Hud();
     this.paused = false;
     this.hud.onPause = () => {
@@ -137,6 +151,13 @@ export class Game {
     this.caughtLine = 0;
     this.filedTasks = [];
     this.ended = false;
+    // Twist 1: the floor the Manager's route was last built on, so his loop is
+    // rebuilt only when he arrives on the player's floor, not every frame.
+    this.managerBoundFloor = null;
+    // Twist 1's tell: seconds this floor has gone without a swap, and whether
+    // the settling line has been said.
+    this.rearrangeStill = 0;
+    this.rearrangeStopShown = false;
     this.bench = null;
     this.benchResult = null;
     this.interactLatch = false;   // holdToInteract: 'toggle' mode latch
@@ -210,6 +231,9 @@ export class Game {
     this.applySetting('headBob', this.settings.get('headBob'));
     this.email.receive(CONFIG.task.printer.id);
     this.hud.applyStaticText();
+    if (this.remember.nights > 1 && typeof this.hud.setNightLine === 'function') {
+      this.hud.setNightLine(this.remember.nights);
+    }
     this.hud.setObjective(this.tasks.objectiveText);
 
     // A-09: the title screen starts on a click or on Enter/Space. It is a
@@ -394,7 +418,6 @@ export class Game {
     }
     this.floorNumber = floorNumber;
     this.noise.setFloor(floorNumber);
-    this.manager.floor = floorNumber;
     this.floorName = entry.name;
     this.map = entry.map;
     this.world = new World(this.scene, entry.map, {
@@ -420,21 +443,21 @@ export class Game {
     this.interact.timer = 0;
     this.interact.committed = false;
     this.interact.pulseTimer = 0;
+    // The floor's note, if it can be read right now.
+    this.refreshNoteItem(entry);
 
     this.lift.setPosition(this.world.liftButton.x, this.world.liftButton.z);
 
-    // The Manager's route is the floor's patrol loop, shortened by the tasks
-    // already filed: see patrolRoute().
-    const manager = this.manager;
-    manager.grid = entry.map;
-    manager.blocked = this.world.blocked;
-    manager.graceTimer = 0;
-    manager.setRoute(this.patrolRoute(entry));
+    // Twist 1: he walks the objective's floor, not the player's. His route is
+    // only rebuilt when that floor is the one the player has just stepped onto.
+    this.syncManager();
     this.hiding.setSpots(this.world.hideSpots);
 
     // A new floor starts the rearrangement over: no cooldown, no swaps spent.
     this.rearrangeState = createRearrangeState(CONFIG.rearrange);
     this.rearrangeScan = 0;
+    this.rearrangeStill = 0;
+    this.rearrangeStopShown = false;
 
     applyMaterials(this.world.group, this.materials);
     this.tileShell(entry.map);
@@ -464,12 +487,169 @@ export class Game {
   rebuildPatrol() {
     const entry = FLOORS[this.floorNumber];
     if (!entry) return;
-    this.manager.grid = this.map;
-    this.manager.setRoute(this.patrolRoute(entry));
+    // Only the floor he stands on: a route on a floor he is not on is no route.
+    if (this.manager.floor === this.floorNumber) {
+      this.manager.grid = this.map;
+      this.manager.setRoute(this.patrolRoute(entry));
+    }
     this.events.emit('escalate', {
       filed: this.filedTasks.length,
       waypoints: this.manager.waypoints.length,
     });
+  }
+
+  /**
+   * Twist 1 (twists.md 3): he walks the floor the record is at. His floor comes
+   * from the objective, not from the player; his route is bound to the floor
+   * he stands on and only rebuilt when he arrives on the player's floor.
+   * @returns {boolean} true when he is on the player's floor this frame
+   */
+  syncManager() {
+    if (!this.manager) return false;
+    const manager = this.manager;
+    const wanted = CONFIG.manager.followObjective
+      ? objectiveFloor(this.tasks.index, this.tasks.state)
+      : this.floorNumber;
+    const arrived = wanted !== manager.floor;
+    manager.floor = wanted;
+    const here = wanted === this.floorNumber && Boolean(this.world);
+    manager.mesh.visible = here;
+    if (!here) {
+      this.managerBoundFloor = null;
+      manager.absent = true;
+      manager.moving = false;
+      return false;
+    }
+    manager.grid = this.map;
+    manager.blocked = this.world.blocked;
+    if (arrived || this.managerBoundFloor !== this.floorNumber) {
+      manager.graceTimer = 0;
+      manager.setRoute(this.patrolRoute(FLOORS[this.floorNumber]));
+      this.managerBoundFloor = this.floorNumber;
+    }
+    manager.absent = false;
+    return true;
+  }
+
+  /**
+   * The floors whose task is done, for the note rule: everything filed, plus
+   * the floor the job was just worked on.
+   * @returns {Set<number>}
+   */
+  doneFloors() {
+    return doneFloors(this.tasks.index, this.tasks.state);
+  }
+
+  /**
+   * The note interactable for this floor, or null when there is nothing to
+   * read: floor 1's notice on the glass doors, floors 2 to 5 on the task
+   * object they are about.
+   * @param {object} entry the floor's FLOORS entry
+   * @returns {object|null}
+   */
+  noteInteractable(entry) {
+    if (!this.notes || !this.notes.available(this.floorNumber, this.doneFloors())) return null;
+    let at = null;
+    if (this.floorNumber === 1) {
+      const cell = CONFIG.notes.receptionCell;
+      at = { x: (cell.cx + 0.5) * CONFIG.cell, z: (cell.cz + 0.5) * CONFIG.cell };
+    } else if (entry && entry.task && this.world) {
+      at = this.world.center(entry.task);
+    }
+    if (!at) return null;
+    return {
+      id: CONFIG.notes.id,
+      x: at.x,
+      z: at.z,
+      holdSeconds: CONFIG.notes.holdSeconds,
+      noiseRadius: 0,
+      warmupSeconds: 0,
+      dropSeconds: CONFIG.notes.holdSeconds,
+      pickupNoise: 0,
+    };
+  }
+
+  /**
+   * Keep the floor's note in the interact list exactly while it can be read.
+   * It is added last, so it wins a tie with the task object it stands on - the
+   * pad on floor 5 is read on approach, before the signature, and only once.
+   * @param {object} [entry] the floor's FLOORS entry
+   * @returns {boolean} true when the note is on offer
+   */
+  refreshNoteItem(entry = FLOORS[this.floorNumber]) {
+    const items = this.interact && this.interact.items;
+    if (!Array.isArray(items)) return false;
+    const index = items.findIndex((item) => item && item.id === CONFIG.notes.id);
+    const want = this.noteInteractable(entry);
+    if (!want) {
+      if (index >= 0) items.splice(index, 1);
+      return false;
+    }
+    if (index >= 0) items[index] = want;
+    else items.push(want);
+    return true;
+  }
+
+  /** Hold E on the floor's note: show the card, and set the flag it carries. */
+  readNote() {
+    const note = this.notes.read(this.floorNumber, this.doneFloors());
+    if (!note) return null;
+    this.showNoteText(note.text);
+    this.events.emit('note', note);
+    return note;
+  }
+
+  /** Show a note card through the HUD, if this build's HUD has one. */
+  showNoteText(text) {
+    if (!text || typeof text !== 'string') return false;
+    if (!this.hud || typeof this.hud.showNote !== 'function') return false;
+    this.hud.showNote(text);
+    return true;
+  }
+
+  /**
+   * A task object's hold completed. The signature is the last field: signing
+   * confirms the record is complete, so the pad's own line is shown and the
+   * fifth email's From line is filled.
+   * @returns {object|null} the note that was shown, or null
+   */
+  onTaskComplete() {
+    if (this.tasks.taskId !== 'signature') return null;
+    const note = this.notes.signedPad();
+    if (note) this.showNoteText(note.text);
+    this.showSignedSender();
+    return note;
+  }
+
+  /**
+   * Twist 3 (twists.md 3): the reply to the blank sender was sent. One loud
+   * event, 20 minutes of the night, and a line on the record that was not there
+   * before. Nothing else changes.
+   * @returns {object} what the reply cost
+   */
+  sendReply() {
+    if (this.flags.replied) return { alreadyReplied: true };
+    this.flags.replied = true;
+    this.clock.advance(CONFIG.clock.replyPenalty);
+    const at = { x: CONFIG.props.terminal.x, z: CONFIG.props.terminal.z };
+    this.noise.emit(CONFIG.task.replyNoiseRadius, at.x, at.z);
+    this.showSignedSender();
+    this.events.emit('replied', { x: at.x, z: at.z });
+    return { minutes: CONFIG.clock.replyPenalty, noiseRadius: CONFIG.task.replyNoiseRadius, x: at.x, z: at.z };
+  }
+
+  /**
+   * The fifth email's From line is filled from email.signature.from.signed -
+   * 'You'. The blank line in the string table is never edited; the panel is
+   * re-rendered, and a HUD that offers a sender override gets it.
+   */
+  showSignedSender() {
+    const panel = this.email;
+    if (!panel) return false;
+    const signed = STRINGS['email.signature.from.signed'];
+    if (signed !== undefined && typeof panel.setFrom === 'function') panel.setFrom(signed);
+    if (typeof panel.receive === 'function') panel.receive('signature');
+    return true;
   }
 
   /**
@@ -560,6 +740,9 @@ export class Game {
     this.gameSeconds += dt;
     if (!this.rearrangeState) return;
 
+    // Twist 1's tell, counted every frame: a floor he stands on never swaps.
+    this.updateRearrangeStop(dt);
+
     this.rearrangeScan -= dt;
     if (this.rearrangeScan > 0) return;
     this.rearrangeScan = CONFIG.rearrange.scanIntervalSeconds;
@@ -581,6 +764,8 @@ export class Game {
         taskObject: entry.task,
         player: cellOfPoint(this.player.position, cell),
         manager: cellOfPoint(this.manager.position, cell),
+        // The floor he stands on: no swap is ever applied there.
+        managerFloor: this.manager.floor,
         patrol: entry.patrol,
       },
       CONFIG,
@@ -589,11 +774,36 @@ export class Game {
 
     // The wall has moved: the grid the player collides against, the walls on
     // screen and the Manager's map all become the new one.
+    this.rearrangeStill = 0;
+    this.rearrangeStopShown = false;
     this.map = result.grid;
     this.world.setGrid(result.grid);
     this.manager.grid = result.grid;
     this.events.emit('rearrange', result);
     this.vfx.trigger('rearrange');
+  }
+
+  /**
+   * Twist 1's tell (twists.md 3): when a floor stops swapping for
+   * CONFIG.rearrange.stopCueSeconds because he is standing on it, the building
+   * settles and stops - said once, as a subtitle.
+   * @param {number} dt seconds
+   */
+  updateRearrangeStop(dt) {
+    const blind = CONFIG.rearrange.blindFloor
+      && this.manager.floor === this.floorNumber
+      && rearrangesOnFloor(this.floorNumber, CONFIG);
+    if (!blind) {
+      this.rearrangeStill = 0;
+      this.rearrangeStopShown = false;
+      return;
+    }
+    if (this.rearrangeStopShown) return;
+    this.rearrangeStill = (this.rearrangeStill ?? 0) + dt;
+    if (this.rearrangeStill < CONFIG.rearrange.stopCueSeconds) return;
+    this.rearrangeStopShown = true;
+    if (this.hud && typeof this.hud.subtitle === 'function') this.hud.subtitle('cue.rearrange.stop');
+    this.events.emit('rearrangeStop');
   }
 
   /**
@@ -634,6 +844,8 @@ export class Game {
       this.pageDropped = true;
     } else if (item.id === CONFIG.lift.buttonId) {
       this.pressLift();
+    } else if (item.id === CONFIG.notes.id) {
+      this.readNote();
     }
   }
 
@@ -801,8 +1013,42 @@ export class Game {
     const result = this.lift.press(this.floorNumber, this.keycardLevel);
     if (result.noise) this.noise.emit(result.noise.radius, result.noise.x, result.noise.z);
     if (result.light) this.flashLiftPanel(result.light.color, result.light.seconds);
+    // Twist 2: the call dings at the shaft on every floor at once.
+    if (result.accepted) this.emitShaftNoise(result.shaft);
     this.events.emit('lift', result);
     return result;
+  }
+
+  /**
+   * Twist 2 (twists.md 3): the shaft is one room. A ding at it is a 10 m noise
+   * at the shaft on all five floors at once, one event per floor - and he hears
+   * a ding made on any floor, at the shaft on his own.
+   * @param {Array<{floor:number, radius:number, x:number, z:number}>} events
+   * @returns {number} how many floors heard it
+   */
+  emitShaftNoise(events) {
+    if (!Array.isArray(events)) return 0;
+    let count = 0;
+    for (const event of events) {
+      this.noise.emit(event.radius, event.x, event.z, event.floor);
+      count += 1;
+      if (event.floor === this.manager.floor) this.managerHearShaft(event);
+    }
+    return count;
+  }
+
+  /**
+   * Did the shaft ding reach him? Inside its radius he goes to the shaft and
+   * looks at it for CONFIG.manager.lookInsideSeconds. Outside it, nothing.
+   * @param {{floor:number, radius:number, x:number, z:number}} event
+   * @returns {boolean}
+   */
+  managerHearShaft(event) {
+    const manager = this.manager;
+    if (!manager || !manager.position) return false;
+    const d = Math.hypot(manager.position.x - event.x, manager.position.z - event.z);
+    if (d > event.radius) return false;
+    return manager.checkShaft(event);
   }
 
   flashLiftPanel(color, seconds) {
@@ -857,7 +1103,13 @@ export class Game {
       // The ding is positional, so its own caption carries the real side (A-13).
       this.vfx.trigger('liftDoors', { x: this.world.liftButton.x, z: this.world.liftButton.z });
       this.sound.play('lift_ding', { position: this.world.liftButton });
-      if (this.lift.floor !== this.floorNumber) this.loadFloor(this.lift.floor);
+      // Twist 2: the arrival dings at the shaft on all five floors, and the far
+      // ones are the ones the player is not standing in.
+      this.emitShaftNoise(liftStep.shaft);
+      if (this.lift.floor !== this.floorNumber) {
+        if (this.hud && typeof this.hud.subtitle === 'function') this.hud.subtitle('cue.lift.ding.elsewhere');
+        this.loadFloor(this.lift.floor);
+      }
     }
 
     if (this.player.noiseRadius > 0) {
@@ -874,7 +1126,7 @@ export class Game {
     }
     // A noise within 2 m of a hiding spot gives the spot away.
     const revealed = this.hiding.revealedBy(this.noise);
-    if (revealed) this.manager.checkSpot(revealed);
+    if (revealed && this.manager.floor === this.floorNumber) this.manager.checkSpot(revealed);
 
     // holdToInteract: 'hold' keeps the key down for the whole job, 'toggle'
     // latches on one press (see src/systems/InteractMode.js).
@@ -897,16 +1149,32 @@ export class Game {
       holding,
       targetId: target ? target.id : null,
     });
+    // Twist 1: his floor is the objective's floor, and the floor's note follows
+    // the task that was just worked.
+    const managerHere = this.syncManager();
+    this.refreshNoteItem();
     this.updateLiftPrompt();
     if (result.event === 'filed') this.fileTask();
     if (result.event === 'unlocked') this.email.receive(this.tasks.taskId);
     // The server's beeps and the cue a completed hold makes (audit A-12).
     if (result.event === 'beep') this.sound.play('server_beep', { position: this.tasks.task.origin });
     if (result.event === 'complete') this.playTaskCue();
+    // The signature is the last field: the pad's own line and the From line.
+    if (result.event === 'complete') this.onTaskComplete();
+    // Twist 3: the reply to the blank sender was sent at the terminal.
+    if (result.event === 'replied') this.sendReply();
 
     this.sound.setListener({ x: this.player.position.x, z: this.player.position.z, yaw: this.player.yaw });
-    this.sound.setDuck(duckAmount(distanceBetween(this.player.position, this.manager.position)));
-    const caught = this.manager.update(dt, this.player, this.noise, { torchOn: this.torch.on });
+    if (managerHere) this.sound.setDuck(duckAmount(distanceBetween(this.player.position, this.manager.position)));
+    // Twist 1: off the player's floor he is not simulated, cannot chase and
+    // cannot catch.
+    let caught = false;
+    if (managerHere) {
+      caught = this.manager.update(dt, this.player, this.noise, {
+        torchOn: this.torch.on,
+        playerFloor: this.floorNumber,
+      });
+    }
     if (this.manager.state !== this.lastManagerState) {
       if (this.manager.state === 'chase') {
         // The direction word is the real side of him, not a fixed tag (A-13).
@@ -915,7 +1183,8 @@ export class Game {
       this.lastManagerState = this.manager.state;
     }
     if (caught) this.caught();
-    this.updateManagerFootsteps(dt);
+    if (managerHere) this.updateManagerFootsteps(dt);
+    else this.managerStepTimer = 0;
     this.updatePhoneRing(dt);
     this.updateLampBuzz();
 
@@ -936,7 +1205,8 @@ export class Game {
 
     this.hud.update({
       clock: this.clock,
-      state: this.manager.state,
+      // Twist 1: on a floor he is not on, the state line says so.
+      state: managerHere ? this.manager.state : 'absent',
       noise: this.noise.level,
       maxNoise: CONFIG.noise.sprint * this.difficulty.noise,
       objective: this.objectiveText,
@@ -1035,6 +1305,12 @@ export class Game {
    */
   updateLiftPrompt() {
     if (!this.hud || typeof this.hud.setActionHint !== 'function') return;
+    // The note and the terminal have their own prompts, and they win.
+    const own = this.targetPrompt();
+    if (own !== null) {
+      this.hud.setActionHint(own);
+      return;
+    }
     const b = this.world && this.world.liftButton;
     if (!b || this.hiding.hidden || this.paused || this.ended) {
       this.hud.setActionHint('');
@@ -1058,6 +1334,27 @@ export class Game {
     this.hud.setActionHint(STRINGS['hud.lift.call']);
   }
 
+  /**
+   * The prompt for the thing the player is standing at, when it is not the
+   * lift: the floor's note, or the terminal's reply to the blank sender.
+   * @returns {string|null} the prompt, or null when neither is the target
+   */
+  targetPrompt() {
+    const target = this.interact && this.interact.target;
+    if (!target) return null;
+    if (target.id === CONFIG.notes.id) {
+      const key = this.notes.promptFor(this.floorNumber);
+      return STRINGS[key] ?? '';
+    }
+    if (target.id === CONFIG.task.terminalId) {
+      // Twist 3: the second action, under the prompt the player already reads.
+      if (this.tasks.canReply) return STRINGS['hud.terminal.reply'] ?? '';
+      if (this.tasks.replied) return STRINGS['hud.terminal.replied'] ?? '';
+      return '';
+    }
+    return null;
+  }
+
   applySetting(key, value) {
     if (key === 'fov' && this.player) {
       this.player.camera.fov = value;
@@ -1076,8 +1373,23 @@ export class Game {
   endNight() {
     this.ended = true;
     this.guideMarker.setVisible(false);   // the night is over: the marker goes
-    const kind = this.filedTasks.length >= TASK_ORDER.length ? 'filed' : 'left';
+    if (this.hud && typeof this.hud.hideNote === 'function') this.hud.hideNote();
+    // The four endings (twists.md 4), in order, first match wins.
+    const kind = pickEnding({
+      filed: this.filedTasks.length,
+      flags: this.flags,
+      floorNumber: this.floorNumber,
+      corner: inCornerOffice(this.player.position),
+    });
     const timeMinutes = Math.round(this.clock.minutes - CONFIG.clock.startMinutes);
+    // The second night (twists.md 5): the night is written down just before the
+    // ending screen. nights counts up.
+    this.remember = writeRemember(this.storage, {
+      nights: this.remember.nights + 1,
+      ending: kind,
+      floor: this.floorNumber,
+      filed: this.filedTasks,
+    });
     this.hud.showEnding(kind, { filedTasks: this.filedTasks, timeMinutes });
     this.events.emit('ended', { kind });
   }

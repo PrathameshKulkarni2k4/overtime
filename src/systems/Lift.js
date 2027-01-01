@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { FLOORS } from '../world/World.js';
 
 /** The lift's four states, in order. */
 export const LIFT_STATE = {
@@ -7,6 +8,23 @@ export const LIFT_STATE = {
   ARRIVED: 'arrived', // the ding has just rung
   DOORS_OPEN: 'doors open',
 };
+
+/**
+ * Where the shaft stands on a floor, in world metres: that floor's lift cell.
+ * Twist 2 (twists.md 3): the shaft is one room, so a ding at it is heard on
+ * every floor at that floor's own lift cell.
+ * @param {number} floor 1..5
+ * @param {object} [config]
+ * @returns {{x: number, z: number}|null}
+ */
+export function shaftPosition(floor, config = CONFIG) {
+  const entry = FLOORS[floor];
+  if (!entry || !entry.lift) return null;
+  return {
+    x: (entry.lift.cx + 0.5) * config.cell,
+    z: (entry.lift.cz + 0.5) * config.cell,
+  };
+}
 
 /**
  * The keycard check, shared by the lift and the doors: a level opens a floor
@@ -31,12 +49,16 @@ export function canOpenFloor(level, floor, config = CONFIG) {
 export class Lift {
   /**
    * @param {object} [config] the CONFIG object (or a test double of it)
-   * @param {{random?: () => number}} [options] the coin for the floor 4 button
+   * @param {{random?: () => number, startFloor?: number}} [options] the coin
+   *        for the floor 4 button, and the floor the car waits on (the second
+   *        night starts it where the last one left it: twists.md 5)
    */
   constructor(config = CONFIG, options = {}) {
     this.config = config;
     const cfg = config.lift;
-    this.floor = config.building.firstFloor; // the car waits on the ground floor
+    const remembered = Number(options.startFloor);
+    const start = Number.isFinite(remembered) && FLOORS[remembered] ? remembered : config.building.firstFloor;
+    this.floor = start; // the car waits on the ground floor, or where it was left
     this.targetFloor = this.floor;
     this.state = LIFT_STATE.IDLE;
     this.remaining = 0;
@@ -51,6 +73,25 @@ export class Lift {
   setPosition(x, z) {
     this.x = x;
     this.z = z;
+  }
+
+  /**
+   * Twist 2: the ding at the shaft, on every floor at once - one event per
+   * floor, at that floor's lift cell. Empty when CONFIG.lift.dingEveryFloor is
+   * off. The car is only on one of them, so this is a noise and not a move.
+   * @returns {Array<{floor:number, radius:number, x:number, z:number, kind:string}>}
+   */
+  shaftNoise() {
+    if (!this.config.lift.dingEveryFloor) return [];
+    const radius = this.config.lift.arriveNoiseRadius;
+    const events = [];
+    const { firstFloor, lastFloor } = this.config.building;
+    for (let floor = firstFloor; floor <= lastFloor; floor++) {
+      const at = shaftPosition(floor, this.config);
+      if (!at) continue;
+      events.push({ floor, radius, x: at.x, z: at.z, kind: 'ding' });
+    }
+    return events;
   }
 
   /** True when the doors are open and the car is on this floor. */
@@ -122,7 +163,8 @@ export class Lift {
     this.remaining = Math.abs(this.floor - destination) * cfg.secondsPerFloor;
     this.doorTimer = 0;
     this.attempts = 0;
-    return { accepted: true, destination, noise: null };
+    // The call dings at the shaft too: the shaft is one room (twist 2).
+    return { accepted: true, destination, noise: null, shaft: this.shaftNoise() };
   }
 
   /** A refused press: the red light and the 2 m low tone. It does not move. */
@@ -168,6 +210,7 @@ export class Lift {
       return {
         event: 'arrived',
         noise: { radius: cfg.arriveNoiseRadius, x: this.x, z: this.z, kind: 'ding' },
+        shaft: this.shaftNoise(),
       };
     }
 

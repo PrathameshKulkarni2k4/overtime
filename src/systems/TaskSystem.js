@@ -54,9 +54,14 @@ const OBJECTIVE_DEFAULTS = {
   signature: 'Get the final signature from the corner office',
 };
 
-function resolveTask(config, id) {
+function resolveTask(config, id, night = 0) {
   const override = (config.task && config.task[id]) || {};
   const merged = { id, ...TASK_DEFAULTS[id], ...override };
+  // The second night (twists.md 5): field 5 is already signed, so the
+  // signature hold is 1 s instead of 3.
+  if (id === 'signature' && night >= 1 && typeof config.task.signatureHoldNight2 === 'number') {
+    merged.holdSeconds = config.task.signatureHoldNight2;
+  }
   const origin = (config.props && config.props[merged.object]) || ORIGIN_DEFAULTS[merged.object];
   return { ...merged, origin: { x: origin.x, z: origin.z } };
 }
@@ -71,10 +76,16 @@ function objectiveFor(config, id) {
  * Build the task state machine for the five M2 tasks. Pure: no three.js, no
  * DOM, no clock — the caller applies the events it returns.
  * @param {object} [config] the CONFIG object (or a test double of it)
+ * @param {{night?: number}} [options] night: the remembered night count
  */
-export function createTaskSystem(config = CONFIG) {
-  const tasks = TASK_ORDER.map((id) => resolveTask(config, id));
+export function createTaskSystem(config = CONFIG, options = {}) {
+  const night = Number(options.night) || 0;
+  const tasks = TASK_ORDER.map((id) => resolveTask(config, id, night));
   const { terminalId, announceRadius, fileHoldSeconds } = config.task;
+  // Twist 3 (twists.md 3): the reply to the blank sender, offered at the
+  // terminal once the fifth email is the one on the table.
+  const replyHoldSeconds = Number(config.task.replyHoldSeconds) || 0;
+  const replyIndex = tasks.length - 1;
 
   let index = 0; // the task the player is on
   let filed = 0; // how many tasks are behind them
@@ -83,11 +94,18 @@ export function createTaskSystem(config = CONFIG) {
   let beepTimer = 0;
   let committed = false;
   let fileHold = 0;
+  let replyHold = 0;
+  let replied = false;
 
   const current = () => tasks[index];
 
   function reset() {
     hold = 0; beepTimer = 0; committed = false; fileHold = 0;
+  }
+
+  /** True while the terminal offers the reply: four jobs filed, no job waiting. */
+  function canReply() {
+    return replyHoldSeconds > 0 && !replied && index === replyIndex && state === TASK_STATE.ANNOUNCED;
   }
 
   /** One fixed step of the hold. Returns 'complete', 'beep' or null. */
@@ -137,6 +155,21 @@ export function createTaskSystem(config = CONFIG) {
 
     switch (state) {
       case TASK_STATE.ANNOUNCED: {
+        // Twist 3: while the fifth email is on the table and no job is waiting
+        // to be filed, the terminal offers a second action. It has its own
+        // hold timer and fires once.
+        if (index === replyIndex && !replied && replyHoldSeconds > 0) {
+          if (onTerminal) {
+            replyHold += dt;
+            if (replyHold >= replyHoldSeconds) {
+              replyHold = 0;
+              replied = true;
+              return { event: 'replied' };
+            }
+          } else if (replyHold !== 0) {
+            replyHold = 0;
+          }
+        }
         const d = Math.hypot(playerPos.x - task.origin.x, playerPos.z - task.origin.z);
         if (d > announceRadius) return { event: null };
         state = TASK_STATE.AVAILABLE;
@@ -204,5 +237,9 @@ export function createTaskSystem(config = CONFIG) {
     get holdSeconds() { return current().holdSeconds; },
     get breakable() { return current().breakable; },
     get beepSeconds() { return current().beepSeconds; },
+    /** Twist 3: true while the terminal offers the reply to the blank sender. */
+    get canReply() { return canReply(); },
+    /** True once the reply has been sent: it is offered once. */
+    get replied() { return replied; },
   };
 }

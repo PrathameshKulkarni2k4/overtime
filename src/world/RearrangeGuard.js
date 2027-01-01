@@ -45,6 +45,22 @@ export function rearrangesOnFloor(floorNumber, config = CONFIG) {
 }
 
 /**
+ * Twist 1's tell (twists.md 3): no swap is ever applied on the floor the
+ * Manager stands on. The building only moves when nobody is looking, and he is
+ * always looking. A caller that names no managerFloor (a test of the rule
+ * alone) is not blind.
+ * @param {object} sources see protectedCells; sources.managerFloor is his floor
+ * @param {number} floorNumber the floor being scanned
+ * @param {object} [config]
+ * @returns {boolean}
+ */
+export function managerBlind(sources, floorNumber, config = CONFIG) {
+  if (!config.rearrange.blindFloor) return false;
+  const his = sources ? sources.managerFloor : undefined;
+  return typeof his === 'number' && his === floorNumber;
+}
+
+/**
  * One legal swap, with the protected cells refused.
  * @param {string[]} grid
  * @param {{cx:number,cz:number}} playerCell
@@ -115,6 +131,10 @@ export function trySwapGuarded(grid, playerCell, objectiveCell, now, state, conf
 export function rearrangeStep(grid, floorNumber, playerCell, objectiveCell, now, state, sources, config = CONFIG) {
   if (!rearrangesOnFloor(floorNumber, config)) {
     return { swapped: false, reason: 'floor does not rearrange' };
+  }
+  // The tell: a floor he stands on never swaps.
+  if (managerBlind(sources, floorNumber, config)) {
+    return { swapped: false, reason: 'the manager is on this floor' };
   }
   const protectedKeys = protectedCells(sources, config.rearrange.protect);
   return trySwapGuarded(grid, playerCell, objectiveCell, now, state, config.rearrange, protectedKeys);

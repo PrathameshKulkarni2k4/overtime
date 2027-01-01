@@ -40,6 +40,9 @@ export const CONFIG = {
     // One step every 1.2 s at patrol speed and every 0.7 s in a chase; a
     // search (investigate) walks at the patrol cadence. Book chapter 30.
     stepSeconds: { patrol: 1.2, investigate: 1.2, chase: 0.7 },
+    // Twist 1 (docs/story/twists.md 3): he walks the floor the record is on,
+    // not the floor the player is on. false puts him back on the player's floor.
+    followObjective: true,
   },
   // Difficulty (M5): the three levels the options panel offers (Settings.js,
   // SETTINGS_SPEC.difficulty) and the numbers the design book gives each: the
@@ -63,6 +66,8 @@ export const CONFIG = {
     minutesPerSecond: 0.4,
     taskJump: 40,
     caughtPenalty: 20,
+    // Twist 3: game minutes the reply to the blank sender costs (twists.md 3).
+    replyPenalty: 20,
   },
   // Hold-to-work: the key, how close you must stand, and the pulse it makes.
   interact: {
@@ -115,6 +120,12 @@ export const CONFIG = {
     // The cells a wall must never land on: the lift, the hiding spots, the
     // task object, the player, the Manager and the Manager's patrol waypoints.
     protect: ['lift', 'hides', 'taskObject', 'player', 'manager', 'patrol'],
+    // Twist 1's tell: no swap is ever applied on the floor the Manager stands
+    // on. The building only moves when nobody is looking, and he is looking.
+    blindFloor: true,
+    // A floor that has not swapped for this long, because he stands on it,
+    // settles and stops: cue.rearrange.stop, once (twists.md 3).
+    stopCueSeconds: 40,
   },
   // Keycard levels 1..5. Level 1 is in your pocket at 8:14 pm; each filed task
   // raises it by one. A door or the lift opens when the level is at least the
@@ -140,6 +151,9 @@ export const CONFIG = {
     callNoiseRadius: 0,
     arriveNoiseRadius: 10,
     clickNoiseRadius: 2,
+    // Twist 2 (the shaft is one room): every call and every arrival dings
+    // arriveNoiseRadius at the shaft on all five floors at once.
+    dingEveryFloor: true,
     // floor -> chance that the first press at that stop does nothing but click
     failChance: { 4: 0.5 },
     clickSeconds: 0.25,
@@ -239,6 +253,12 @@ export const CONFIG = {
     terminalWarmupSeconds: 0,
     terminalPickupNoise: 0,
     keycardGain: 1,
+    // Twist 3 (optional): hold E at the terminal this long to reply to the
+    // blank sender, and the noise that reply makes.
+    replyHoldSeconds: 1.5,
+    replyNoiseRadius: 18,
+    // The second night: field 5 is already signed, so the hold is 1 s, not 3.
+    signatureHoldNight2: 1,
     printer: {
       id: 'printer',
       object: 'printer',
@@ -249,6 +269,26 @@ export const CONFIG = {
       pickupNoise: 2,
       reward: 'report page 1',
     },
+  },
+  // The five story notes (docs/story/twists.md 2): one per floor, each read by
+  // holding E once, in floor order, once that floor's task is done.
+  notes: {
+    id: 'note',
+    holdSeconds: 0.6,
+    // The laminated notice on the glass doors: the cell in front of floor 1's
+    // lift doors, the one door the building has.
+    receptionCell: { cx: 11, cz: 6 },
+  },
+  // The four endings (twists.md 4): Ending D needs the player inside the
+  // corner office on floor 5 at 9:00 am - within this many metres of the
+  // floor-5 task cell centre.
+  endings: {
+    cornerOfficeRadius: 3,
+  },
+  // The second night (twists.md 5): one line of state, written at the ending
+  // and read once at boot.
+  remember: {
+    key: 'overtime.remember',
   },
   // Grey-box props placed on floor 1, in world metres.
   props: {
