@@ -15,7 +15,7 @@ Everything here is a known gap in 1.0, not new scope. Nothing here adds a featur
 
 | # | Item | Why | Done when |
 |---|---|---|---|
-| 1 | Wire `holdToInteract` | It is the one option in the pause card that does nothing; interaction is always hold. | Setting it to Toggle makes a single press start a task hold; a test covers both values. |
+| 1 | Wire `holdToInteract` — **done** (671 tests) | It was the one option in the pause card that did nothing; interaction was always hold. | Setting it to Toggle latches a job on one press, a second press lets go, and the latch drops when you walk away, hide, or the press goes to hiding. `src/systems/InteractMode.js`, `tests/hold-toggle.test.js`. |
 | 2 | Fix the adaptive quality drop | The cloud browser read 751 ms a frame at `medium` and the preset did not drop to `low`. | A 30-frame sample over budget drops the preset once; the pause readout shows `low`; a test drives the decision function. |
 | 3 | Measure 60 fps on a real GPU | Every frame-time number so far is software rendering. | A 1080p run on a laptop with integrated graphics reads 16.6 ms or under in the pause card; the number is written into `RELEASE.md`. |
 | 4 | Play one full night by hand | Nobody has walked the five floors in a browser; the chain is covered by unit tests only. | A recorded walkthrough reaches 9:00 am with Ending A; any bug it finds is fixed. |

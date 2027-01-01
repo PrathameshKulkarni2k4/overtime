@@ -21,6 +21,7 @@ import { Lighting } from '../systems/Lighting.js';
 import { Clock } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
+import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
 import { STRINGS } from '../ui/strings.js';
@@ -134,6 +135,7 @@ export class Game {
     this.caughtLine = 0;
     this.filedTasks = [];
     this.ended = false;
+    this.interactLatch = false;   // holdToInteract: 'toggle' mode latch
     // The night has started once the title overlay is down: the cues that
     // belong to the night (a ringing phone, a buzzing lamp) wait for it.
     this.started = false;
@@ -824,8 +826,22 @@ export class Game {
     const revealed = this.hiding.revealedBy(this.noise);
     if (revealed) this.manager.checkSpot(revealed);
 
-    const holding = eDown && !this.hiding.hidden && !togglePress;
+    // holdToInteract: 'hold' keeps the key down for the whole job, 'toggle'
+    // latches on one press (see src/systems/InteractMode.js).
+    const toggleMode = this.settings.get('holdToInteract') === 'toggle';
+    const ePress = this.pressed(CONFIG.interact.key);
+    const hasTarget = Boolean(this.interact.nearest(this.player.position));
+    this.interactLatch = nextLatch({
+      toggleMode,
+      latch: this.interactLatch,
+      ePress,
+      togglePress,
+      hidden: this.hiding.hidden,
+      hasTarget,
+    });
+    const holding = holdingFor({ toggleMode, latch: this.interactLatch, eDown, togglePress, hidden: this.hiding.hidden });
     const target = this.interact.update(dt, { playerPos: this.player.position, holding });
+    if (this.interactLatch && !target) this.interactLatch = false;
     const result = this.tasks.update(dt, {
       playerPos: this.player.position,
       holding,
