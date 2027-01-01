@@ -150,15 +150,20 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #touch-stick #touch-run { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); display: none; font-size: 11px; letter-spacing: 0.14em; color: #e0a33c; }
 #touch-stick.is-sprint #touch-run { display: block; }
 
-#touch-buttons { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, minmax(48px, auto)); gap: 10px; align-items: end; justify-items: end; pointer-events: none; z-index: 3; }
-#touch .touch-btn { min-width: 56px; min-height: 56px; padding: 0 10px; font: inherit; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #d8dee9; background: rgba(3, 6, 10, 0.72); border: 1px solid #24303c; border-radius: 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* The action cluster: a primary button in the corner with the rest in an arc
+   around it, the way phone shooters lay out their controls - the thumb lands on
+   Interact without looking, and the small buttons sit where a reach can find
+   them. Round, translucent, 64 px (48 px for the two small ones). */
+#touch-buttons { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 210px; height: 210px; pointer-events: none; z-index: 3; }
+#touch .touch-btn { position: absolute; display: grid; place-items: center; min-width: 64px; min-height: 64px; width: 64px; height: 64px; padding: 0; font: inherit; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #d8dee9; background: rgba(3, 6, 10, 0.55); border: 1.5px solid rgba(216, 222, 233, 0.38); border-radius: 50%; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform 80ms ease-out, background 80ms linear; }
+#touch .touch-btn:active { transform: scale(0.94); }
 /* The held state: the amber fill AND the button's own word, never colour alone. */
 #touch .touch-btn.is-down { color: #05070a; background: #e0a33c; border-color: #e0a33c; }
-#touch-torch { grid-area: 1 / 1; }
-#touch-crouch { grid-area: 1 / 2; }
-#touch-email { grid-area: 2 / 1; }
-#touch-pause { grid-area: 2 / 2; }
-#touch-interact { grid-area: 1 / 3 / 3 / 4; width: 88px; height: 88px; align-self: end; }
+#touch-interact { right: 0; bottom: 0; min-width: 96px; min-height: 96px; width: 96px; height: 96px; font-size: 12px; border-width: 2px; background: rgba(3, 6, 10, 0.66); }
+#touch-crouch { right: 104px; bottom: 0; }
+#touch-torch { right: 20px; bottom: 104px; }
+#touch-email { right: 116px; bottom: 92px; min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 9px; }
+#touch-pause { right: 132px; bottom: 152px; min-width: 48px; min-height: 48px; width: 48px; height: 48px; font-size: 9px; }
 
 /* The portrait hint: a phone held upright gets a wider, shorter view. The
    banner takes no touches, so it never blocks the stick or the look drag. */

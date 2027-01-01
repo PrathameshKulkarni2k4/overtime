@@ -103,6 +103,12 @@ const ARCHITECTURE = [
  *
  * A prop faces its anchor; open-plan props face the nearest patrol waypoint.
  */
+/** Prop types that block their floor cell (v1.0.1 prop collision). */
+const SOLID_PROPS = new Set([
+  'desk', 'filingCabinet', 'bookshelf', 'sofa', 'serverRack', 'waterCooler',
+  'plant', 'printer', 'whiteboard', 'coatStand', 'floorLamp', 'cardboardBox',
+]);
+
 const DRESSING = {
   // Reception: the sofa, the plant and the cooler by the lift, desks beyond,
   // and the lobby's coat stand, box and extinguisher.
@@ -845,6 +851,18 @@ export class World {
   buildProps() {
     const placements = this.placeProps();
     this.propPlacements = placements;
+    // v1.0.1: the floor-standing furniture blocks its cell. Trim (skirting, wall
+    // mounts), ceiling pieces and clutter stay walk-through, and a prop never
+    // blocks a cell the floor needs (lift, task, hides, spawn, lamps, patrol,
+    // doorways) — see reservedCells().
+    this.blocked = new Set();
+    const reserved = this.reservedCells();
+    for (const p of placements) {
+      if (!SOLID_PROPS.has(p.type) || p.trim || p.y > 0) continue;
+      const key = `${p.cx},${p.cz}`;
+      if (reserved.has(key)) continue;
+      this.blocked.add(key);
+    }
     this.props = {};
 
     const byType = new Map();

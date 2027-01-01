@@ -417,6 +417,7 @@ export class Game {
     // already filed: see patrolRoute().
     const manager = this.manager;
     manager.grid = entry.map;
+    manager.blocked = this.world.blocked;
     manager.graceTimer = 0;
     manager.setRoute(this.patrolRoute(entry));
     this.hiding.setSpots(this.world.hideSpots);
@@ -818,7 +819,7 @@ export class Game {
     const sens = this.settings.get('mouseSensitivity') / CONFIG.player.mouseSensitivity;
     const invert = this.settings.get('invertY') ? -1 : 1;
     this.player.applyMouse(mouse.yawDelta * sens, mouse.pitchDelta * sens * invert);
-    this.player.update(dt, this.input, this.map);
+    this.player.update(dt, this.input, this.map, this.world ? this.world.blocked : null);
     this.playPlayerFootstep();
     this.updateRearrange(dt);
 

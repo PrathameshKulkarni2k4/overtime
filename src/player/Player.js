@@ -49,7 +49,7 @@ export class Player {
     this.pitch = Math.max(-CONFIG.player.pitchLimit, Math.min(CONFIG.player.pitchLimit, this.pitch));
   }
 
-  update(dt, input, grid) {
+  update(dt, input, grid, blocked = null) {
     const { forward, strafe } = input.moveAxis;
     this.crouching = input.crouching;
     const moving = forward !== 0 || strafe !== 0;
@@ -78,7 +78,7 @@ export class Player {
       const dz = (-cos * f - sin * s) * speed * dt;
       const fromX = this.position.x;
       const fromZ = this.position.z;
-      moveWithCollision(grid, CONFIG.cell, this.position, dx, dz, CONFIG.player.radius);
+      moveWithCollision(grid, CONFIG.cell, this.position, dx, dz, CONFIG.player.radius, blocked);
       // What the collision actually let through: walking into a wall is not a step.
       walked = Math.hypot(this.position.x - fromX, this.position.z - fromZ);
     }

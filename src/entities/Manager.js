@@ -219,7 +219,7 @@ export class Manager {
     const dz = this.target.z - this.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.1) {
-      moveWithCollision(this.grid, CONFIG.cell, this.position, (dx / dist) * speed * dt, (dz / dist) * speed * dt, 0.35);
+      moveWithCollision(this.grid, CONFIG.cell, this.position, (dx / dist) * speed * dt, (dz / dist) * speed * dt, 0.35, this.blocked ?? null);
       this.facingYaw = Math.atan2(dx, dz);
       this.moving = speed > 0 && dt > 0;
     }
