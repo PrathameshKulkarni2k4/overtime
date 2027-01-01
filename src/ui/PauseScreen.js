@@ -1,5 +1,6 @@
 /**
- * The pause screen: resume, the control map, the options, restart night.
+ * The pause screen: resume, the control map, the options, restart night, and
+ * the button that reopens the how-to-play card.
  *
  * The markup is in index.html (#pause) and every label in it is filled from
  * the string table here, so no sentence lives in a component.
@@ -27,15 +28,17 @@ const QUALITY_WORDS = {
 export class PauseScreen {
   /**
    * @param {{settings?: object, onPause?: Function, onResume?: Function,
-   *          onRestart?: Function, frameStats?: Function}} [hooks]
+   *          onRestart?: Function, onGuide?: Function, frameStats?: Function}} [hooks]
    *        frameStats: returns Game's frameStats() reading for the pause card's
    *        readout; absent or empty, the readout line stays hidden.
+   *        onGuide: opens the how-to-play card over the pause screen.
    */
-  constructor({ settings = defaultSettings, onPause, onResume, onRestart, frameStats } = {}) {
+  constructor({ settings = defaultSettings, onPause, onResume, onRestart, onGuide, frameStats } = {}) {
     this.settings = settings;
     this.onPause = onPause;
     this.onResume = onResume;
     this.onRestart = onRestart;
+    this.onGuide = onGuide;
     /** The readout's source: () => {frameMs, drawCalls, quality, ...} or null. */
     this.frameStats = typeof frameStats === 'function' ? frameStats : null;
 
@@ -52,6 +55,7 @@ export class PauseScreen {
     this.resumeEl = document.getElementById('pause-resume');
     this.statsEl = document.getElementById('pause-stats');
     this.restartEl = document.getElementById('pause-restart');
+    this.guideEl = document.getElementById('pause-guide');
     this.confirmEl = document.getElementById('pause-confirm');
     this.confirmTextEl = document.getElementById('pause-confirm-text');
     this.confirmYesEl = document.getElementById('pause-restart-yes');
@@ -82,6 +86,7 @@ export class PauseScreen {
     if (this.hintEl) this.hintEl.textContent = this.isTouchUi() ? STRINGS['pause.hint.touch'] : STRINGS['pause.hint'];
     if (this.resumeEl) this.resumeEl.textContent = STRINGS['pause.resume'];
     if (this.restartEl) this.restartEl.textContent = STRINGS['pause.restart'];
+    if (this.guideEl) this.guideEl.textContent = STRINGS['pause.guide'];
     if (this.confirmTextEl) this.confirmTextEl.textContent = STRINGS['pause.restart.question'];
     if (this.confirmYesEl) this.confirmYesEl.textContent = STRINGS['pause.restart.yes'];
     if (this.confirmNoEl) this.confirmNoEl.textContent = STRINGS['pause.restart.no'];
@@ -187,7 +192,7 @@ export class PauseScreen {
     return line;
   }
 
-  /** Wire the three buttons and the restart question. */
+  /** Wire the buttons and the restart question. */
   bind() {
     const on = (el, type, handler) => {
       if (el && typeof el.addEventListener === 'function') el.addEventListener(type, handler);
@@ -199,6 +204,9 @@ export class PauseScreen {
     });
 
     on(this.restartEl, 'click', () => this.askRestart());
+    on(this.guideEl, 'click', () => {
+      if (typeof this.onGuide === 'function') this.onGuide();
+    });
     on(this.confirmNoEl, 'click', () => this.cancelRestart());
     on(this.confirmYesEl, 'click', () => {
       this.cancelRestart();

@@ -15,6 +15,51 @@ export const TASK_KEYS = ['printer', 'file', 'stamp', 'server', 'signature'];
 /** The longest an objective line may be, in characters. */
 export const OBJECTIVE_MAX_LENGTH = 60;
 
+/**
+ * Which floor each objective line is worked on: the floor whose layout carries
+ * the task's object, so the HUD can tell a player who is somewhere else to take
+ * the lift. The printer and the terminal are both on floor 1 (Props builds them
+ * there and Game.floorInteractables only offers them on floor 1); `filed` is
+ * the walk back to the terminal. `done` and `night` have no floor: the job is
+ * over, so no hint is given.
+ */
+export const OBJECTIVE_FLOORS = {
+  printer: 1,
+  file: 2,
+  stamp: 3,
+  server: 4,
+  signature: 5,
+  filed: 1,
+};
+
+/**
+ * The floor an objective line is worked on, or 0 when it names none.
+ * The match is on the exact string the task system hands the HUD, so the HUD
+ * needs no second channel to know where the job is.
+ * @param {string} text an objective line from this table
+ * @returns {number} 1..5, or 0 for a line with no floor (objective.done, objective.night)
+ */
+export function floorOfObjective(text) {
+  for (const [task, floor] of Object.entries(OBJECTIVE_FLOORS)) {
+    if (STRINGS[`objective.${task}`] === text) return floor;
+  }
+  return 0;
+}
+
+/**
+ * The first-run how-to-play card's lines, in the order they are listed. Five
+ * lines: what the email is, how to change floor, how to work the object, where
+ * the page is filed, and how to stay quiet. The card reads this list, so a line
+ * added here is a line on the card.
+ */
+export const GUIDE_STEPS = [
+  'guide.step.email',
+  'guide.step.lift',
+  'guide.step.work',
+  'guide.step.file',
+  'guide.step.quiet',
+];
+
 /** The number of lines the caught screen cycles through (caught.1 .. caught.4). */
 export const CAUGHT_LINE_COUNT = 4;
 
@@ -86,20 +131,43 @@ export const STRINGS = {
   'hud.state.investigate': 'investigate',
   'hud.state.chase': 'chase',
 
+  // The floor the player is standing on: 'FLOOR 2 · HR'. Set by hud.setFloor().
+  'hud.floor': 'FLOOR {number} · {name}',
+  // The same line when the floor has no name to give.
+  'hud.floor.bare': 'FLOOR {number}',
+  // Said under the objective when the job is on another floor: plain words,
+  // so a player who cannot find the lift is told what to do with it.
+  'hud.lift.hint': 'Take the lift to floor {floor}',
+
   // Objective lines - one per task, and one for each end of a task.
-  // 60 characters or fewer, one line each.
-  'objective.printer': 'Reach the printer room',
-  'objective.file': 'Pull your record from the archive',
-  'objective.stamp': 'Stamp the expense sheet',
-  'objective.server': 'Copy the report from the server room',
-  'objective.signature': 'Sign the report in the corner office',
-  'objective.filed': 'Take the page to a terminal',
+  // 60 characters or fewer, one line each. Each one says what to DO and WHICH
+  // FLOOR; OBJECTIVE_FLOORS above is the floor each line names.
+  'objective.printer': 'Floor 1 · Hold E at the printer',
+  'objective.file': 'Floor 2 · Hold E at the archive cabinet',
+  'objective.stamp': 'Floor 3 · Hold E at the expense sheet',
+  'objective.server': 'Floor 4 · Hold E at the server terminal',
+  'objective.signature': 'Floor 5 · Sign the report in the corner office',
+  'objective.filed': 'Floor 1 · Hold E at the terminal to file',
   'objective.done': 'Task filed - wait for the next email',
   'objective.night': 'The doors are unlocked - leave',
+
+  // The first-run how-to-play card. Shown once on the first start (a
+  // localStorage flag), and again from the pause screen's How to play button.
+  // One line each, short enough for a 360 px phone.
+  'guide.heading': 'How to play',
+  'guide.step.email': 'Read the email: Tab, or the Email button',
+  'guide.step.lift': 'Take the lift: hold E, or the Interact button',
+  'guide.step.work': 'Hold E on the object until the ring fills',
+  'guide.step.file': 'Ride back to floor 1 and file it at the terminal',
+  'guide.step.quiet': 'Stay quiet: running is loud, crouch is quiet',
+  'guide.note': 'Open this again from the pause screen.',
+  'guide.close': 'Got it',
 
   // Pause screen (Esc)
   'pause.heading': 'Paused',
   'pause.resume': 'Resume',
+  // The button that reopens the how-to-play card from the pause screen.
+  'pause.guide': 'How to play',
   'pause.hint': 'Esc — resume',
   // The same line on a touch device, where there is no Esc key
   'pause.hint.touch': 'Tap Resume to carry on',
@@ -192,9 +260,9 @@ export const STRINGS = {
   // The five task emails. The fifth email's sender is empty on purpose:
   // there is nobody to put in the From line.
   'email.printer.from': 'Facilities',
-  'email.printer.subject': 'Re: printer access (floor 2)',
+  'email.printer.subject': 'Re: printer access',
   'email.printer.body':
-    'The printer on your floor has been decommissioned.\nPlease use the unit on floor 2. The lift will take you there.\nPlease do not use the stairs.',
+    'The printer on your floor has been decommissioned.\nPlease use the unit in reception, by the glass doors. It is the only one left.\nPlease do not use the stairs.',
 
   'email.file.from': 'HR Automated',
   'email.file.subject': 'Records request - action required',

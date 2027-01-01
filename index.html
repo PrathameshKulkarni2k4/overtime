@@ -13,10 +13,16 @@
     <div id="hud">
       <div class="hud-top">
         <span id="clock">8:14 pm</span>
+        <!-- The floor the player is on: filled by hud.setFloor(), and empty
+             (so hidden, no plate) until Game says. -->
+        <span id="floor"></span>
         <span id="keycard"></span>
         <span id="stamp">v0.0.0</span>
       </div>
       <div id="objective"></div>
+      <!-- The lift hint: 'Take the lift to floor 2' while the job is on
+           another floor. Filled by Hud.renderLiftHint(). -->
+      <div id="objective-hint"></div>
       <div id="noise"><div id="noise-bar"></div></div>
       <div id="state">patrol</div>
     </div>
@@ -170,6 +176,7 @@
         </section>
 
         <div class="pause-foot">
+          <button class="pause-secondary" id="pause-guide" type="button"></button>
           <button class="pause-danger" id="pause-restart" type="button"></button>
         </div>
 
@@ -178,6 +185,20 @@
           <button class="pause-danger" id="pause-restart-yes" type="button"></button>
           <button class="pause-secondary" id="pause-restart-no" type="button"></button>
         </div>
+      </div>
+    </div>
+
+    <!-- The how-to-play card: five lines, shown once on the first start and
+         again from the pause screen's how-to-play button. Every word is filled
+         from src/ui/strings.js by src/ui/GuideCard.js, so nothing is written
+         here. It sits above the pause card and the title, and below the caught
+         sheet, which no card may cover. -->
+    <div id="guide" class="hidden" role="dialog" aria-modal="true" aria-labelledby="guide-heading">
+      <div class="guide-card">
+        <h2 class="guide-heading" id="guide-heading"></h2>
+        <ol class="guide-steps" id="guide-steps"></ol>
+        <p class="guide-note" id="guide-note"></p>
+        <button class="guide-close" id="guide-close" type="button"></button>
       </div>
     </div>
 

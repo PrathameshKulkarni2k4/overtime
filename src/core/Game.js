@@ -445,6 +445,7 @@ export class Game {
     });
 
     this.applyLamps(entry.lamps);
+    this.hud.setFloor(this.floorNumber, this.floorName);
     this.hud.setObjective(this.objectiveText);
     this.events.emit('floor', floorNumber);
   }

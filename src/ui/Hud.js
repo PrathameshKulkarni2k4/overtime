@@ -5,9 +5,11 @@ import {
   CAUGHT_LINE_COUNT,
   SUBTITLE_SECONDS,
   fill,
+  floorOfObjective,
 } from './strings.js';
 import { settings as defaultSettings } from './Settings.js';
 import { PauseScreen } from './PauseScreen.js';
+import { GuideCard } from './GuideCard.js';
 
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
 const BUILD_TIME = typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : 'dev';
@@ -22,8 +24,9 @@ function formatBuildTime(iso) {
  * The DOM layer over the canvas: the HUD, the caught overlay and the two
  * ending screens. Every player-facing string comes from strings.js.
  *
- * The HUD is the clock, the objective line, the noise bar, the Manager state
- * word, the build stamp and the keycard level - and nothing else.
+ * The HUD is the clock, the floor, the objective line with the lift hint under
+ * it, the noise bar, the Manager state word, the build stamp and the keycard
+ * level - and nothing else.
  */
 export class Hud {
   constructor() {
@@ -32,6 +35,8 @@ export class Hud {
     this.stateEl = document.getElementById('state');
     this.noiseEl = document.getElementById('noise-bar');
     this.objectiveEl = document.getElementById('objective');
+    this.objectiveHintEl = document.getElementById('objective-hint');
+    this.floorEl = document.getElementById('floor');
     this.stampEl = document.getElementById('stamp');
     this.keycardEl = document.getElementById('keycard');
 
@@ -84,8 +89,13 @@ export class Hud {
         if (typeof this.onResume === 'function') this.onResume();
       },
       onRestart: () => this.newNight(),
+      onGuide: () => this.showGuide(),
       frameStats: () => (typeof this.frameStats === 'function' ? this.frameStats() : null),
     });
+
+    // The how-to-play card: five lines, once on the first start, and again from
+    // the pause screen's how-to-play button.
+    this.guide = new GuideCard();
 
     // With subtitles off, a cue already on screen comes down straight away.
     if (typeof this.settings.subscribe === 'function') {
@@ -95,6 +105,11 @@ export class Hud {
     }
 
     this.keycardLevel = null;
+    /** The floor the player is standing on, once Game has said (hud.setFloor). */
+    this.floorNumber = 0;
+    this.floorName = '';
+    /** The objective line last set, so the lift hint can be recomputed on a floor change. */
+    this.objectiveText = '';
 
     if (this.stampEl) {
       this.stampEl.textContent = fill(STRINGS['hud.stamp'], {
@@ -123,6 +138,27 @@ export class Hud {
         this.newNight();
       });
     }
+
+    // The first-run how-to-play card. It goes up at once, over the title, so a
+    // player who has never seen the game reads the five lines before the night
+    // starts; the card holds the title's Enter until it is dismissed, and the
+    // flag it writes keeps it away on the next start.
+    this.guide.showFirstRun();
+  }
+
+  /** True while the how-to-play card is on screen. */
+  get guideVisible() {
+    return Boolean(this.guide && this.guide.visible);
+  }
+
+  /** Show the how-to-play card (the pause screen's own button opens it). */
+  showGuide() {
+    return this.guide ? this.guide.show() : false;
+  }
+
+  /** Take the how-to-play card down. */
+  hideGuide() {
+    return this.guide ? this.guide.hide() : false;
   }
 
   /**
@@ -193,21 +229,74 @@ export class Hud {
   /**
    * Draw one frame of HUD state.
    * @param {{clock: object, state: string, noise: number, maxNoise: number,
-   *          objective: string, keycard?: number}} view
+   *          objective: string, keycard?: number,
+   *          floor?: {number: number, name?: string}}} view
+   *        floor: the same pair hud.setFloor() takes, when Game would rather
+   *        hand it over with the rest of the frame's state.
    */
-  update({ clock, state, noise, maxNoise, objective, keycard }) {
+  update({ clock, state, noise, maxNoise, objective, keycard, floor }) {
     this.clockEl.textContent = clock.label;
     this.stateEl.textContent = STRINGS[`hud.state.${state}`] ?? state;
     this.noiseEl.style.width = `${Math.min(100, (noise / maxNoise) * 100)}%`;
+    if (floor && typeof floor === 'object') this.setFloor(floor.number, floor.name);
     if (objective) this.setObjective(objective);
     if (typeof keycard === 'number') this.setKeycard(keycard);
   }
 
+  /**
+   * Say which floor the player is standing on: 'FLOOR 2 · HR'.
+   *
+   * Game.loadFloor() knows the number and the name (Game.floorNumber,
+   * Game.floorName) and is the only thing that does; this is the setter it
+   * calls. The label stays hidden until it is told, so a build that has not
+   * been wired yet shows no made-up floor.
+   *
+   * @param {number} number 1..5; 0 or nothing clears the label
+   * @param {string} [name] the floor's name from its layout ('HR', 'Finance')
+   * @returns {string} the label now on screen, or '' when it is cleared
+   */
+  setFloor(number, name = '') {
+    const value = Number.isFinite(Number(number)) ? Math.round(Number(number)) : 0;
+    const label = typeof name === 'string' ? name.trim() : '';
+    this.floorNumber = value > 0 ? value : 0;
+    this.floorName = this.floorNumber > 0 ? label : '';
+    const text = this.floorNumber === 0
+      ? ''
+      : fill(STRINGS[this.floorName ? 'hud.floor' : 'hud.floor.bare'], {
+        number: this.floorNumber,
+        name: this.floorName,
+      });
+    if (this.floorEl) this.floorEl.textContent = text;
+    // Which floor the job is on is half of the hint: the other half is where
+    // the player is, so a floor change can raise or drop it.
+    this.renderLiftHint();
+    return text;
+  }
+
   /** Set the objective line (already-translated text from the task system). */
   setObjective(text) {
+    this.objectiveText = typeof text === 'string' ? text : '';
     if (this.objectiveEl) {
-      this.objectiveEl.textContent = fill(STRINGS['hud.objective'], { text });
+      this.objectiveEl.textContent = fill(STRINGS['hud.objective'], { text: this.objectiveText });
     }
+    this.renderLiftHint();
+  }
+
+  /**
+   * The line under the objective: 'Take the lift to floor 2' while the job is on
+   * a floor the player is not standing on, and nothing once they are there.
+   * The objective's own floor comes from the string table (floorOfObjective), so
+   * the hint works with no change to what Game hands the HUD; it needs only
+   * hud.setFloor() to know where the player is.
+   * @returns {string} the hint now on screen, or '' when there is none
+   */
+  renderLiftHint() {
+    if (!this.objectiveHintEl) return '';
+    const target = floorOfObjective(this.objectiveText);
+    const away = target > 0 && this.floorNumber > 0 && target !== this.floorNumber;
+    const hint = away ? fill(STRINGS['hud.lift.hint'], { floor: target }) : '';
+    this.objectiveHintEl.textContent = hint;
+    return hint;
   }
 
   /**

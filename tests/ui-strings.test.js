@@ -13,8 +13,9 @@ import {
 const root = (p) => fileURLToPath(new URL(p, import.meta.url));
 const hudSrc = readFileSync(root('../src/ui/Hud.js'), 'utf8');
 const panelSrc = readFileSync(root('../src/ui/EmailPanel.js'), 'utf8');
+const guideSrc = readFileSync(root('../src/ui/GuideCard.js'), 'utf8');
 const html = readFileSync(root('../index.html'), 'utf8');
-const uiSrc = `${hudSrc}\n${panelSrc}`;
+const uiSrc = `${hudSrc}\n${panelSrc}\n${guideSrc}`;
 
 /** Every literal key the UI asks the string table for: STRINGS['x'], STRINGS["x"]. */
 function literalKeys(src) {
@@ -202,13 +203,14 @@ describe('ui strings: the markup and the DOM ids the UI looks up', () => {
 
   it('the strings added this milestone are not hardcoded in the UI or the markup', () => {
     const owned = Object.entries(STRINGS).filter(([k]) =>
-      /^(objective\.|end\.|caught\.|hud\.keycard)/.test(k),
+      /^(objective\.|end\.|caught\.|hud\.keycard|hud\.floor|hud\.lift|guide\.)/.test(k),
     );
     expect(owned.length).toBeGreaterThan(20);
     for (const [key, text] of owned) {
       if (key === 'end.task.filed' || key === 'end.task.missed') continue; // template shapes
       expect(hudSrc, key).not.toContain(text);
       expect(panelSrc, key).not.toContain(text);
+      expect(guideSrc, key).not.toContain(text);
       expect(html, key).not.toContain(text);
     }
   });
@@ -246,6 +248,10 @@ describe('Hud', () => {
 
   it('shows the caught overlay with one of the four lines and will not be skipped', () => {
     const hud = new Hud();
+    // The first-run how-to-play card is up on a fresh Hud and holds the
+    // keyboard itself: dismiss it, so this test measures the caught overlay
+    // alone (tests/ui-guide.test.js is where the card's own hold is tested).
+    dom.byId('guide-close').fire('click');
     const caught = dom.byId('caught');
     expect(caught.classList.contains('hidden')).toBe(true);
 
