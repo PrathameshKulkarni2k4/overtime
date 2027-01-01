@@ -282,6 +282,38 @@ export const CONFIG = {
     screenSeconds: 2,
     lineCount: 4,
   },
+  // The guide marker: the glowing chevron that floats ahead of the player and
+  // points at the current objective. The maths is src/systems/Guide.js, the
+  // mesh is src/vfx/GuideMarker.js. It is a piece of HUD in the world: unlit,
+  // additive, drawn over the scene, and it collides with nothing and is silent.
+  guide: {
+    enabled: true,
+    // Metres ahead of the player, along their facing, and how high it floats.
+    distance: 2.4,
+    height: 1.15,        // chest height (the eye is CONFIG.player.eyeHeight)
+    // The arrow: a small cone on its side, its nose on the goal.
+    arrowRadius: 0.075,
+    arrowLength: 0.3,
+    arrowSegments: 10,
+    // The ring around it: a hoop that always faces the player.
+    ringRadius: 0.3,
+    ringTube: 0.014,
+    ringSegments: 6,
+    ringRadialSegments: 36,
+    // Additive and unlit, so it glows and never reads as a prop.
+    color: 0x8ff0d8,
+    ringColor: 0x4fb8a6,
+    opacity: 0.9,
+    ringOpacity: 0.4,
+    // Gentle bob, in metres and radians per second.
+    bobAmplitude: 0.045,
+    bobSpeed: 2.2,
+    // Fade in and out over this long, so it never pops when a screen opens.
+    fadeSeconds: 0.18,
+    minStrength: 0.001,
+    // Drawn after the vfx layer (its ripples sit at 1).
+    renderOrder: 10,
+  },
   // The look (M4): the renderer, the post chain and the quality presets. Every
   // number the render module uses is here; src/render/** reads them and keeps
   // no copy (design book chapters 24, 25 and 34).

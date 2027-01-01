@@ -20,6 +20,8 @@ import { Lighting } from '../systems/Lighting.js';
 import { Clock } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
+import { currentGoal, guideAim, guideMarkerPlacement, guideVisible } from '../systems/Guide.js';
+import { buildGuideMarker } from '../vfx/GuideMarker.js';
 import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
@@ -194,6 +196,13 @@ export class Game {
     this.interact.onComplete = (item) => this.onInteract(item);
     this.materials = createMaterialLibrary({ scale: 0.5 });
     this.vfx = Effects.create(this.scene, CONFIG);
+    // The guide marker: a glowing arrow that floats ahead of the player and
+    // points at the objective (maths in src/systems/Guide.js). It is not a
+    // prop - no collision, no noise, no shadow - and it is hidden on the
+    // title, the pause screen, the caught sheet and the ending.
+    this.guideMarker = buildGuideMarker(CONFIG.guide);
+    this.scene.add(this.guideMarker.object);
+    this.guide = null;   // { goal, turn, distance }, refreshed every frame
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
 
     this.applySetting('fov', this.settings.get('fov'));
@@ -807,6 +816,14 @@ export class Game {
   }
 
   update(dt) {
+    // The marker goes with the screens that stop the night: the title, the
+    // pause screen, the caught sheet and the ending. It is asked before the
+    // early returns below so the fade-out still runs on those frames.
+    const guideOn = CONFIG.guide.enabled && guideVisible(this);
+    if (!guideOn) {
+      this.guideMarker.setVisible(false);
+      this.guideMarker.update(dt, null, 0);
+    }
     if (!this.started) return;   // QA BUG-05: the night begins on the title click
     if (this.ended) return;      // QA BUG-06: the night stops at 9:00 am
     if (this.hud.paused) return;
@@ -912,6 +929,7 @@ export class Game {
       clockProgress: this.clock.progress,
     });
     this.email.setVisible(this.input.down('Tab'));
+    if (guideOn && guideVisible(this)) this.updateGuide(dt);
 
     this.hud.update({
       clock: this.clock,
@@ -923,6 +941,20 @@ export class Game {
     });
 
     if (this.clock.done && !this.ended) this.endNight();
+  }
+
+  /**
+   * The guide marker, one frame: aim at the current objective and float the
+   * arrow ahead of the player on that bearing. `this.guide` keeps the numbers
+   * ({ goal, turn, distance }) so a test or the HUD can read them.
+   * @param {number} dt seconds
+   */
+  updateGuide(dt) {
+    const player = { x: this.player.position.x, z: this.player.position.z, yaw: this.player.yaw };
+    const goal = currentGoal(this, CONFIG);
+    this.guide = { goal, ...guideAim(player, goal) };
+    this.guideMarker.setVisible(true);
+    this.guideMarker.update(dt, guideMarkerPlacement(player, goal, CONFIG.guide), player.yaw);
   }
 
   /** Filing a task jumps the clock, raises the keycard level and shortens the patrol. */
@@ -1009,6 +1041,7 @@ export class Game {
 
   endNight() {
     this.ended = true;
+    this.guideMarker.setVisible(false);   // the night is over: the marker goes
     const kind = this.filedTasks.length >= TASK_ORDER.length ? 'filed' : 'left';
     const timeMinutes = Math.round(this.clock.minutes - CONFIG.clock.startMinutes);
     this.hud.showEnding(kind, { filedTasks: this.filedTasks, timeMinutes });
