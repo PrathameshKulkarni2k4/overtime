@@ -58,11 +58,31 @@ export class Lift {
     return this.state === LIFT_STATE.DOORS_OPEN && this.floor === floor;
   }
 
-  /** The floor a press at `from` rides to. */
-  nextFloor(from) {
+  /**
+   * The floor a press at `from` rides to: the next floor up that the keycard
+   * opens, wrapping past the top. With no keycard level it is the old rule,
+   * one step up and around.
+   *
+   * v1.1 fix: the lift only ever went UP. A player on floor 2 with keycard 1
+   * pressed it, the car tried floor 3, the keycard refused, and the player was
+   * stuck on floor 2 with the job on floor 1 - the "holding E does nothing"
+   * report. Now the press skips the locked floors and wraps to floor 1.
+   */
+  nextFloor(from, keycardLevel = null) {
     const { firstFloor, lastFloor } = this.config.building;
-    const to = from + this.config.lift.rideStep;
-    return to > lastFloor ? firstFloor : to;
+    const step = this.config.lift.rideStep;
+    if (keycardLevel === null) {
+      const to = from + step;
+      return to > lastFloor ? firstFloor : to;
+    }
+    const span = lastFloor - firstFloor + 1;
+    for (let i = 1; i <= span; i++) {
+      let to = from + i * step;
+      while (to > lastFloor) to -= span;
+      if (to === from) continue;
+      if (canOpenFloor(keycardLevel, to, this.config)) return to;
+    }
+    return from;
   }
 
   /**
@@ -84,8 +104,10 @@ export class Lift {
 
     // Doors already open on your floor: this press rides to the next floor.
     const ride = this.isOpenAt(fromFloor);
-    const destination = ride ? this.nextFloor(fromFloor) : fromFloor;
-    if (ride && !canOpenFloor(keycardLevel, destination, this.config)) return this.refuse();
+    const destination = ride ? this.nextFloor(fromFloor, keycardLevel) : fromFloor;
+    if (ride && (destination === fromFloor || !canOpenFloor(keycardLevel, destination, this.config))) {
+      return this.refuse();
+    }
 
     // A floor whose button is failing: the first press at this stop may only click.
     const chance = cfg.failChance[fromFloor] ?? 0;

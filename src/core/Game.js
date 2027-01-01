@@ -477,8 +477,9 @@ export class Game {
    * are shown and hidden by hand instead of through a Props method.
    */
   showFloorOneProps(visible) {
-    this.props.printer.visible = visible;
-    this.props.terminal.visible = visible;
+    // Every mesh of the floor-1 props, not just the body: the terminal screen
+    // and the printer top were left floating on the other floors.
+    for (const mesh of this.props.floorOneMeshes) mesh.visible = visible;
     this.props.page.visible = visible && this.pageDropped;
   }
 

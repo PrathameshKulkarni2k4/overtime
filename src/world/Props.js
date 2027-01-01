@@ -11,6 +11,10 @@ export class Props {
     this.printer = this.buildPrinter();
     this.terminal = this.buildTerminal();
     this.page = this.buildPage();
+    // Every mesh of the floor-1 props, so hiding the props hides all of them:
+    // the terminal screen and the printer top are separate boxes on the scene
+    // and were left floating on floors 2-5 (the cyan slab the owner saw).
+    this.floorOneMeshes = [...this.printerParts, ...this.terminalParts, this.page];
     this.interactables = [
       {
         id: CONFIG.task.printer.id,
@@ -48,7 +52,8 @@ export class Props {
   buildPrinter() {
     const p = CONFIG.props.printer;
     const body = this.box(p.width, p.height * 0.8, p.depth, p.body, p.x, p.height * 0.4, p.z);
-    this.box(p.width, p.height * 0.2, p.depth, p.top, p.x, p.height * 0.9, p.z);
+    const top = this.box(p.width, p.height * 0.2, p.depth, p.top, p.x, p.height * 0.9, p.z);
+    this.printerParts = [body, top];
     return body;
   }
 
@@ -65,6 +70,7 @@ export class Props {
       t.z + t.depth / 2,
     );
     screen.material.emissive = new THREE.Color(t.screen);
+    this.terminalParts = [body, screen];
     return body;
   }
 

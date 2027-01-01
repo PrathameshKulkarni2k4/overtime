@@ -159,12 +159,34 @@ describe('Keycard check', () => {
     expect(canOpenFloor(1, 6)).toBe(false); // no such floor
   });
 
+  it('a press on floor 2 with keycard 1 rides DOWN to floor 1, not into the locked floor 3', () => {
+    // v1.1 fix: the lift only ever went up, so a player on floor 2 with the
+    // job on floor 1 pressed the button and nothing happened (the keycard
+    // refused floor 3). The press now skips the locked floors and wraps.
+    const lift = makeLift();
+    lift.floor = 2;
+    lift.state = LIFT_STATE.DOORS_OPEN;
+
+    const ride = lift.press(2, 1);
+    expect(ride.accepted).toBe(true);
+    expect(ride.destination).toBe(1);
+    expect(lift.targetFloor).toBe(1);
+    expect(lift.state).toBe(LIFT_STATE.CALLED);
+  });
+
   it('a refused press gives a red light, a 2 m low tone, and does not move', () => {
     const lift = makeLift();
     lift.floor = 2;
     lift.state = LIFT_STATE.DOORS_OPEN;
 
-    const refused = lift.press(2, 1); // level 1 cannot open floor 3
+    // A keycard that opens no other floor: the press has nowhere to go.
+    const stuck = new Lift(
+      { ...CONFIG, keycard: { ...CONFIG.keycard, requiredLevel: { 1: 9, 2: 1, 3: 2, 4: 3, 5: 4 } } },
+      { random: () => 0.99 },
+    );
+    stuck.floor = 2;
+    stuck.state = LIFT_STATE.DOORS_OPEN;
+    const refused = stuck.press(2, 1);
     expect(refused.accepted).toBe(false);
     expect(refused.refused).toBe(true);
     expect(refused.noise.radius).toBe(CONFIG.keycard.refusedNoiseRadius);
@@ -172,9 +194,9 @@ describe('Keycard check', () => {
     expect(refused.noise.kind).toBe('low');
     expect(refused.light.color).toBe(CONFIG.keycard.refusedColor);
 
-    expect(lift.state).toBe(LIFT_STATE.DOORS_OPEN);
-    expect(lift.floor).toBe(2);
-    expect(advance(lift, 5)).toEqual([]); // no ding: it never left
+    expect(stuck.state).toBe(LIFT_STATE.DOORS_OPEN);
+    expect(stuck.floor).toBe(2);
+    expect(advance(stuck, 5)).toEqual([]); // no ding: it never left
   });
 
   it('a refused call does not move the car either', () => {

@@ -83,7 +83,9 @@ export function createPostChain({ renderer, scene, camera, cfg = CONFIG.render }
   const film = passes.film.uniforms;
   film.uResolution.value = new THREE.Vector2(1, 1);
   film.uGrain.value = cfg.grain.amount;
-  film.uGrainCell.value = cfg.grain.cellSize;
+  // The grain cell is in device pixels: at a 3x phone pixel ratio a 1 px cell is
+  // a third of a CSS pixel and reads as TV static. Scale it with the ratio.
+  film.uGrainCell.value = cfg.grain.cellSize * renderer.getPixelRatio();
   film.uVignette.value = cfg.vignette.amount;
   film.uVignetteInner.value = cfg.vignette.inner;
 
@@ -156,6 +158,7 @@ export function createPostChain({ renderer, scene, camera, cfg = CONFIG.render }
       const bufferWidth = Math.max(1, Math.round(w * state.pixelRatio));
       const bufferHeight = Math.max(1, Math.round(h * state.pixelRatio));
       film.uResolution.value.set(bufferWidth, bufferHeight);
+      film.uGrainCell.value = cfg.grain.cellSize * renderer.getPixelRatio();
       film.uAspect.value = bufferWidth / bufferHeight;
       return chain;
     },
