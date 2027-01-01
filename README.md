@@ -56,7 +56,7 @@ Filing moves the clock 40 minutes forward and raises the keycard level by one.
 | `src/render/` | `renderer.js`, `post.js`, `aoPass.js`, `shaders.js`, `presets.js`, `adaptive.js`, `frameStats.js` |
 | `src/vfx/` | 11 event-driven effects, listed in `src/vfx/effects.md` |
 | `tests/` | vitest: 20 files, 379 tests |
-| `docs/` | `art/look.md`, `art/quality-bar.md`, `art/palette.json`, `play.md`, `release-notes.md` |
+| `docs/` | `art/look.md`, `art/quality-bar.md`, `art/palette.json`, `play.md`, `release-notes.md`, `ROADMAP.md` |
 | `art/` | `props.md`, `placement/floor-1.json` to `floor-5.json`, `screenshots/` |
 | `.github/workflows/` | `deploy.yml`: install, test, build, deploy to Pages |
 
