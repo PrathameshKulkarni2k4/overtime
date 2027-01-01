@@ -63,8 +63,13 @@ export const GUIDE_STEPS = [
 /** The number of lines the caught screen cycles through (caught.1 .. caught.4). */
 export const CAUGHT_LINE_COUNT = 4;
 
-/** The two endings: 'filed' (Ending A) and 'left' (Ending B). */
-export const ENDING_KEYS = ['filed', 'left'];
+/**
+ * The four endings, in the order docs/story/twists.md §4 evaluates them:
+ * 'filed' (Ending A), 'left' (Ending B), 'disputed' (Ending C) and
+ * 'appointed' (Ending D). The Hud accepts exactly these four kinds in
+ * showEnding() and reads end.title.<kind>, end.<kind> and end.para.<kind>.
+ */
+export const ENDING_KEYS = ['filed', 'left', 'disputed', 'appointed'];
 
 /**
  * The pause screen's touch control map, in the order it is listed. The pause
@@ -319,6 +324,64 @@ export const STRINGS = {
   'end.time.hours': '{hours} h {minutes} m',
   'end.time.minutes': '{minutes} m',
   'end.restart': 'Start a new night',
+
+  // ------------------------------------------------------------------ the story
+  // The whole block from docs/story/twists.md §7, verbatim and in the order it
+  // is revealed: the five floor notes and their prompts, the three sound cues,
+  // the reply to the blank sender, the four endings' paragraphs and titles, and
+  // the second-night hook. Every key here is new; no key above was edited.
+  'note.reception':
+    'OUT OF HOURS\nThis building closes at 20:14.\nAnything left inside will be\nactioned on Monday.',
+  'hud.note.read':
+    'Hold E — read the notice',
+  'note.record':
+    'RECORD\nCreated: Friday 20:14\nDated: Monday\nFields complete: 1 of 5\nSigned by: (blank)',
+  'note.record.back':
+    'RECORD (continued)\nPosition: held\nHolder: see field 5\nField 5 is a signature.',
+  'hud.record.read':
+    'Hold E — turn the record over',
+  'note.sheet':
+    'EXPENSE SHEET\nOvertime: 1 night, 12 h 46 m\nPrevious claims: 41\nApproved by: (blank)',
+  'note.server':
+    'COPY JOB 4417\nFrom: pending  To: Monday\nCopies on file: 41\nOwner: Manager\nStatus: walking',
+  'cue.terminal.tick':
+    '[near] a terminal ticks, slowly',
+  'note.pad':
+    'Please sign below.\nBy signing, you confirm\nthe record is complete.',
+  'note.pad.signed':
+    'Signed.\nThe record has been sent.',
+  'email.signature.from.signed':
+    'You',
+  'hud.state.absent':
+    'not on this floor',
+  'cue.rearrange.stop':
+    '[far] the building settles and stops',
+  'cue.lift.ding.elsewhere':
+    '[far] a lift dings on another floor',
+  'hud.terminal.reply':
+    'Hold E — reply to the blank sender',
+  'hud.terminal.replied':
+    'Replied. The sender is you.',
+  'end.title.disputed':
+    'Ending C - the record stands',
+  'end.title.appointed':
+    'Ending D - the seat is filled',
+  'end.disputed':
+    'The objection is noted. The record is filed.',
+  'end.appointed':
+    'You did not leave. The position is filled.',
+  'end.para.filed':
+    'The report is on the desk.\nNobody is in to read it.\nIt will be read on Monday, by whoever is.',
+  'end.para.left':
+    'You are outside at 9:00 am.\nThe record is still pending.\nThe building closes again at 20:14.',
+  'end.para.disputed':
+    'You replied to a message with no sender.\nThe reply was received.\nIt is attached to the record.\nThe record is filed.',
+  'end.para.appointed':
+    'The record is signed and the desk is taken.\nYou will read Monday yourself.\nThe building did not keep you.',
+  'title.night':
+    'Night {n} - the building remembers',
+  'note.record.again':
+    'RECORD\nSigned by: you\nDated: Monday\nFiled: last night',
 };
 
 /**

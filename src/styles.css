@@ -132,18 +132,45 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #email-panel .email-subject { margin: 6px 0 14px; font-size: 16px; color: #d8dee9; }
 #email-panel .email-body { font-size: 13px; line-height: 1.6; color: #9aa5b1; white-space: pre-wrap; }
 
+/* The note card: one card, five uses (docs/story/twists.md §2). It is the email
+   body's own typography - 13 px, line-height 1.6, white-space: pre-wrap - because
+   the line breaks the narrative designer wrote ARE the card's layout, and the
+   width is min(560px, 82vw): 295 px on a 360 px phone, with 16 px of padding
+   either side, so the longest note line (30 characters, ~7.8 px each at 13 px
+   monospace) sits inside 263 px without wrapping.
+
+   It is a read card, not a screen. It takes no pointer, no key and no focus, it
+   has no timer, and it never calls onPause: the clock and the Manager keep
+   running while it is open. Its background is the HUD plate itself,
+   rgba(3, 6, 10, 0.88), so its contrast is measured the same way the HUD's is -
+   over the brightest pixel of a lit ceiling (#f0eadf) the plate composites to
+   #1f2124 and the ink #9aa5b1 holds 5.46:1 (tests/ui-strings.test.js does the
+   arithmetic). It sits above the frame (5) and below the pause (18), the guide
+   (19) and the caught sheet (20); it is before #email-panel in the markup, so
+   held-open mail paints over it. */
+#note { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 82vw); padding: 14px 16px; background: rgba(3, 6, 10, 0.88); border: 1px solid #24303c; border-left: 3px solid #e0a33c; font-size: 13px; line-height: 1.6; color: #9aa5b1; white-space: pre-wrap; text-shadow: 0 1px 2px rgba(3, 6, 10, 0.95); pointer-events: none; z-index: 5; }
+#note.hidden { display: none; }
+/* An empty note is no card at all: no plate, no amber edge. */
+#note:empty { display: none; }
+
 /* The caught screen: a black sheet that cannot be clicked, keyed or scrolled past.
    It is only ever taken down by the Hud's hideCaught(). */
 #caught { position: fixed; inset: 0; display: grid; place-content: center; background: #000; text-align: center; z-index: 20; pointer-events: all; cursor: default; user-select: none; }
 #caught.hidden { display: none; }
 #caught span { font-size: 15px; letter-spacing: 0.14em; color: #9aa5b1; }
 
-/* The ending screens: Ending A (filed) and Ending B (left). */
+/* The ending screens: the four endings - filed (A), left (B), disputed (C) and
+   appointed (D). One screen, four texts: data-ending says which one is up. */
 #ending { position: fixed; inset: 0; display: grid; place-content: center; background: rgba(3, 6, 10, 0.92); z-index: 16; pointer-events: all; }
 #ending.hidden { display: none; }
 #ending .ending-card { width: min(520px, 84vw); padding: 28px 32px; background: rgba(8, 12, 18, 0.96); border: 1px solid #24303c; }
 #ending .ending-title { margin: 0 0 14px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
-#ending .ending-line { margin: 0 0 22px; font-size: 19px; line-height: 1.5; color: #d8dee9; }
+#ending .ending-line { margin: 0 0 12px; font-size: 19px; line-height: 1.5; color: #d8dee9; }
+/* The closing paragraph: the same treatment as the email body and the note card -
+   13 px, line-height 1.6, white-space: pre-wrap - so the line breaks the narrative
+   designer wrote are the paragraph, and the card's own background holds the ink
+   #9aa5b1 at 7.8:1 (tests/ui-strings.test.js does the arithmetic). */
+#ending .ending-para { margin: 0 0 22px; font-size: 13px; line-height: 1.6; color: #9aa5b1; white-space: pre-wrap; }
 #ending .ending-label { margin: 0 0 8px; font-size: 11px; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
 #ending .ending-tasks { margin: 0 0 20px; padding: 0; list-style: none; }
 #ending .ending-task { font-size: 13px; line-height: 1.9; color: #9aa5b1; }
@@ -259,6 +286,9 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
   #email-panel { width: min(560px, 90vw); padding: 14px 16px; }
   #email-panel .email-subject { font-size: 14px; margin: 4px 0 10px; }
   #email-panel .email-body { font-size: 12px; }
+  /* The note card keeps its 13 px and its 82vw on a phone: the lines are short
+     enough to fit and the card is the one thing being read. */
+  #note { padding: 12px 14px; }
 
   /* The touch buttons keep their sizes here - a thumb target is a thumb
      target - so the cluster still fits a 360 x 640 portrait screen. Only the

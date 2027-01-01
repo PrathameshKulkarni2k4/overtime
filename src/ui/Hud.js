@@ -21,8 +21,8 @@ function formatBuildTime(iso) {
 }
 
 /**
- * The DOM layer over the canvas: the HUD, the caught overlay and the two
- * ending screens. Every player-facing string comes from strings.js.
+ * The DOM layer over the canvas: the HUD, the caught overlay, the note card and
+ * the ending screens. Every player-facing string comes from strings.js.
  *
  * The HUD is the clock, the floor, the objective line with the lift hint under
  * it, the noise bar, the Manager state word, the build stamp and the keycard
@@ -44,14 +44,18 @@ export class Hud {
     this.caughtEl = document.getElementById('caught');
     this.caughtLineEl = document.getElementById('caught-line');
 
-    // The ending screens
+    // The ending screens (all four kinds; data-ending says which one is up)
     this.endingEl = document.getElementById('ending');
     this.endingTitleEl = document.getElementById('ending-title');
     this.endingLineEl = document.getElementById('ending-line');
+    this.endingParaEl = document.getElementById('ending-para');
     this.endingTasksLabelEl = document.getElementById('ending-tasks-label');
     this.endingTasksEl = document.getElementById('ending-tasks');
     this.endingTimeEl = document.getElementById('ending-time');
     this.restartEl = document.getElementById('ending-restart');
+
+    // The note card: one card, five uses (docs/story/twists.md §2)
+    this.noteEl = document.getElementById('note');
 
     // The subtitle line
     this.subtitleEl = document.getElementById('subtitle');
@@ -207,6 +211,53 @@ export class Hud {
   }
 
   /**
+   * Show the note card: the one card the five floor notes share - the notice on
+   * the glass doors, the record and its back page, the expense sheet, the copy
+   * job and the pad.
+   *
+   * The card is read, not answered. It takes no input, holds no key and no
+   * focus, has no timer, and this method calls nothing on Game: no onPause, no
+   * clock, no Manager. It stays up until hideNote() - it is a thing you read with
+   * a man walking the floor.
+   *
+   * Either a string table key (the note.* keys in strings.js) or the finished
+   * text is accepted, the same way subtitle() takes a cue.
+   *
+   * @param {string} text a note key from strings.js, or the note itself
+   * @returns {boolean} true when the card went on screen; false when there is
+   *          nothing to show (empty text) or the card is not in the markup
+   */
+  showNote(text) {
+    const body = STRINGS[text] !== undefined ? STRINGS[text] : text;
+    if (typeof body !== 'string' || body.trim() === '') return false;
+    if (!this.noteEl) return false;
+    this.noteEl.textContent = body;
+    this.noteEl.classList.remove('hidden');
+    return true;
+  }
+
+  /**
+   * Take the note card down and clear its text.
+   * @returns {boolean} false - the card is never on screen after this call
+   */
+  hideNote() {
+    if (this.noteEl) {
+      this.noteEl.textContent = '';
+      this.noteEl.classList.add('hidden');
+    }
+    return this.noteVisible;
+  }
+
+  /** True while a note card is on screen with something to read on it. */
+  get noteVisible() {
+    if (!this.noteEl) return false;
+    const classes = this.noteEl.classList;
+    if (classes && typeof classes.contains === 'function' && classes.contains('hidden')) return false;
+    const text = this.noteEl.textContent;
+    return typeof text === 'string' && text.trim() !== '';
+  }
+
+  /**
    * Open the pause screen: resume, the control map, the options, restart night.
    * Calls onPause, where Game stops the clock and the Manager.
    */
@@ -344,9 +395,12 @@ export class Hud {
   }
 
   /**
-   * Show an ending screen: the ending line, the five tasks with their state,
-   * the time the night took, and the "start a new night" action.
-   * @param {'filed'|'left'} kind 'filed' = Ending A, 'left' = Ending B
+   * Show an ending screen: the ending line, its closing paragraph, the five tasks
+   * with their state, the time the night took, and the "start a new night" action.
+   * One screen, four endings: `data-ending` on #ending says which one is up.
+   * @param {'filed'|'left'|'disputed'|'appointed'} kind the ending key from
+   *        ENDING_KEYS: filed = Ending A, left = Ending B, disputed = Ending C,
+   *        appointed = Ending D; an unknown kind falls back to 'filed'
    * @param {{filedTasks?: string[], timeMinutes?: number}} [view] the task keys
    *        that were filed, and the game minutes the night took
    */
@@ -359,6 +413,7 @@ export class Hud {
     }
     if (this.endingTitleEl) this.endingTitleEl.textContent = STRINGS[`end.title.${ending}`];
     if (this.endingLineEl) this.endingLineEl.textContent = STRINGS[`end.${ending}`];
+    if (this.endingParaEl) this.endingParaEl.textContent = STRINGS[`end.para.${ending}`];
     if (this.endingTasksLabelEl) this.endingTasksLabelEl.textContent = STRINGS['end.tasks.label'];
     if (this.endingTimeEl) {
       this.endingTimeEl.textContent = fill(STRINGS['end.time'], { time: this.formatDuration(timeMinutes) });

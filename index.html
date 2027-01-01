@@ -74,6 +74,19 @@
       </div>
       <p id="touch-rotate"></p>
     </div>
+    <!-- The note card: one card, five uses (docs/story/twists.md §2). It shows the
+         text Hud.showNote() is handed - the notice on the glass doors, the record
+         and its back page, the expense sheet, the copy job, the pad - and stays up
+         until Hud.hideNote(). It is styled like the email body (13 px, line-height
+         1.6, pre-wrap) because the line breaks in the text are the card's layout.
+
+         It is a read-only card, not a screen: pointer-events: none, no key, no
+         timer and no focus, and it takes no input, so a man can still walk the
+         floor while it is open. It is not a dialog and does not pause anything.
+         The text is never written here: it comes from the string table, through
+         Hud.showNote() (strings.js note.*). It sits before #email-panel so the
+         mail, when it is held open, paints over it. -->
+    <div id="note" class="hidden" role="note" aria-live="polite"></div>
     <div id="email-panel" class="hidden">
       <div class="email-from" id="email-from"></div>
       <div class="email-subject" id="email-subject"></div>
@@ -85,6 +98,11 @@
       <div class="ending-card">
         <p class="ending-title" id="ending-title"></p>
         <p class="ending-line" id="ending-line"></p>
+        <!-- The closing paragraph: one line per fact, filled from
+             STRINGS['end.para.' + kind] by Hud.showEnding(). Same treatment as the
+             email body - 13 px, line-height 1.6, white-space: pre-wrap - so the
+             line breaks the narrative designer wrote are the paragraph. -->
+        <p class="ending-para" id="ending-para"></p>
         <h2 class="ending-label" id="ending-tasks-label"></h2>
         <ul class="ending-tasks" id="ending-tasks"></ul>
         <p class="ending-time" id="ending-time"></p>
