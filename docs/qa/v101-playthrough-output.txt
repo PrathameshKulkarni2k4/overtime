@@ -1,0 +1,22 @@
+  ok   the night starts
+  ok   floor 1: the task is printer — printer
+  ok   floor 1: the hold completes the task
+  ok   task 1 files at the terminal
+  ok   floor 2: the task is file — file
+  ok   floor 2: the hold completes the task
+  ok   task 2 files at the terminal
+  ok   floor 3: the task is stamp — stamp
+  ok   floor 3: the hold completes the task
+  ok   task 3 files at the terminal
+  ok   floor 4: the task is server — server
+  ok   floor 4: the hold completes the task
+  ok   task 4 files at the terminal
+  ok   floor 5: the task is signature — signature
+  ok   floor 5: the hold completes the task
+  ok   task 5 files at the terminal
+  ok   all five tasks are filed — 5 filed
+  ok   the night ends at 9:00 am
+  ok   Ending A is shown — ENDING A - THE NIGHT IS OVER The report is filed. Nobody is in yet. THE NIGHT Pr
+  ok   no console errors
+
+PLAYTHROUGH OK

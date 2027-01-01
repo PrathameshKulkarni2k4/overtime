@@ -131,6 +131,55 @@ try {
   ok('the email button opens the email panel', buttons.email);
   ok('the pause button opens the pause card', buttons.paused);
 
+  // The redesigned cluster (v1.0.1): INTERACT is a hold, like E. The four
+  // checks above cover the other four buttons; this one covers the big one.
+  const interact = await page.evaluate(async () => {
+    const g = window.__overtime;
+    const el = document.getElementById('touch-interact');
+    const ev = (type) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 4, pointerType: 'touch',
+    }));
+    const before = g.input.down('KeyE');
+    ev('pointerdown');
+    await new Promise((r) => setTimeout(r, 250));
+    const held = g.input.down('KeyE');
+    const painted = el.classList.contains('is-down') && el.getAttribute('aria-pressed') === 'true';
+    ev('pointerup');
+    await new Promise((r) => setTimeout(r, 250));
+    return { before, held, painted, after: g.input.down('KeyE') };
+  });
+  ok(
+    'the interact button holds E and lets go',
+    interact.before === false && interact.held === true && interact.painted === true && interact.after === false,
+    JSON.stringify(interact),
+  );
+
+  // The cluster's geometry: five round targets in an arc, all reachable on the
+  // screen and none of them covering another, or a thumb lands on the wrong one.
+  const cluster = await page.evaluate(() => {
+    const ids = ['touch-interact', 'touch-crouch', 'touch-torch', 'touch-email', 'touch-pause'];
+    const rects = ids.map((id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return { id, l: r.left, t: r.top, r: r.right, b: r.bottom };
+    });
+    const offscreen = rects
+      .filter((x) => x.l < 0 || x.t < 0 || x.r > window.innerWidth || x.b > window.innerHeight)
+      .map((x) => x.id);
+    const overlaps = [];
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i];
+        const b = rects[j];
+        const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (ox > 0 && oy > 0) overlaps.push(`${a.id}/${b.id} overlap ${Math.round(ox)}x${Math.round(oy)} px`);
+      }
+    }
+    return { offscreen, overlaps, sizes: rects.map((x) => `${x.id} ${Math.round(x.r - x.l)}x${Math.round(x.b - x.t)}`) };
+  });
+  ok('all five buttons sit inside the viewport', cluster.offscreen.length === 0, cluster.offscreen.join(', '));
+  ok('no two touch buttons overlap', cluster.overlaps.length === 0, cluster.overlaps.join('; ') || cluster.sizes.join(', '));
+
   ok('no console errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   await page.screenshot({ path: path.join(ROOT, 'docs/qa/mobile-emulated.png') });
 } finally {

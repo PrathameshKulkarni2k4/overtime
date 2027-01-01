@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { findSpawn, reachableCells } from './Collision.js';
 import { PROPS, buildProp } from './Kit.js';
 import { FLOOR_1, FLOOR_1_PATROL } from './layouts/floor1.js';
 import { FLOOR_2, FLOOR_2_PATROL, FLOOR_2_META } from './layouts/floor2.js';
@@ -104,7 +105,7 @@ const ARCHITECTURE = [
  * A prop faces its anchor; open-plan props face the nearest patrol waypoint.
  */
 /** Prop types that block their floor cell (v1.0.1 prop collision). */
-const SOLID_PROPS = new Set([
+export const SOLID_PROPS = new Set([
   'desk', 'filingCabinet', 'bookshelf', 'sofa', 'serverRack', 'waterCooler',
   'plant', 'printer', 'whiteboard', 'coatStand', 'floorLamp', 'cardboardBox',
 ]);
@@ -606,12 +607,56 @@ export class World {
     const add = (c) => { if (c) set.add(`${c.cx},${c.cz}`); };
     add(this.features.lift);
     add(this.features.task);
-    add(this.entry?.spawn);
+    // The cell the player actually starts on: a layout with no spawn cell on its
+    // map (floor 1) spawns on the first open cell, found by findSpawn(), so that
+    // is the cell to keep clear - not the meta's null.
+    add(this.spawnCell());
     for (const hide of this.features.hides ?? []) add(hide);
     for (const lamp of this.lamps) add(lamp);
     for (const point of this.entry?.patrol ?? []) add(point);
     // A doorway is a way through the floor, so nothing stands in one either.
     for (const door of doorwayCells(this.grid)) add(door);
+    return set;
+  }
+
+  /**
+   * The cell the player starts on this floor: the layout's spawn cell, or - for a
+   * layout whose map marks no spawn (floor 1) - the first open cell, the one
+   * findSpawn() picks. Game places the player here, so it is the same cell the
+   * dressing must leave empty.
+   * @returns {{cx:number,cz:number}}
+   */
+  spawnCell() {
+    if (this.entry?.spawn) return this.entry.spawn;
+    const at = findSpawn(this.grid, this.cell);
+    return { cx: Math.floor(at.x / this.cell), cz: Math.floor(at.z / this.cell) };
+  }
+
+  /**
+   * Every cell the Manager's patrol legs cross, waypoints included.
+   *
+   * He walks a straight line from one waypoint to the next and has no
+   * pathfinding (Manager.update), so a floor-standing prop on one of these cells
+   * would stop him mid-leg - and the leg he is stopped on is the rest of the
+   * night. v1.0.1 reserved the waypoint cells alone; this reserves the whole
+   * corridor between them, and placeProps() keeps the solid props off it.
+   * @returns {Set<string>} "cx,cz" keys
+   */
+  patrolCorridor() {
+    const route = this.entry?.patrol ?? [];
+    const set = new Set();
+    if (!route.length) return set;
+    for (let i = 0; i < route.length; i++) {
+      const a = route[i];
+      const b = route[(i + 1) % route.length];
+      // Eight samples per cell: exact on a straight leg, fine enough on a
+      // diagonal one that no cell it clips goes unlisted.
+      const steps = Math.max(1, Math.ceil(Math.hypot(b.cx - a.cx, b.cz - a.cz) * 8));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        set.add(`${Math.round(a.cx + (b.cx - a.cx) * t)},${Math.round(a.cz + (b.cz - a.cz) * t)}`);
+      }
+    }
     return set;
   }
 
@@ -827,7 +872,12 @@ export class World {
 
       const anchor = this.anchorCell(row.anchor);
       if (row.anchor !== 'open' && !anchor) continue;
-      const pool = cells.filter(([cx, cz]) => !used.has(`${cx},${cz}`));
+      // A prop that blocks its cell never stands on the Manager's patrol
+      // corridor: he walks the legs straight and cannot step around it. Props
+      // that do not block (a bin, a cable run) may still dress the corridor.
+      const clear = SOLID_PROPS.has(row.type) ? this.patrolCorridor() : null;
+      const pool = cells.filter(([cx, cz]) => !used.has(`${cx},${cz}`)
+        && !(clear !== null && clear.has(`${cx},${cz}`)));
       const ordered = anchor ? byDistance(pool, anchor) : pool;
       let taken = 0;
       for (const [cx, cz] of ordered) {
@@ -841,6 +891,109 @@ export class World {
       }
     }
     return placements;
+  }
+
+  /**
+   * A prop that blocks its cell may not seal the floor off.
+   *
+   * v1.0.1 item 6 reserved the cells the floor needs (reservedCells) but not the
+   * floor between them: on floor 2 the dressing stood props on all four
+   * neighbours of the lift cell (3,2), so the player arrived by lift, could not
+   * take a single step, and the task cell (4,4) sat in a pocket of its own. The
+   * night was not completable.
+   *
+   * So while an open cell is cut off from the spawn, the first blocking prop
+   * that sits between the floor the player can walk and the floor he cannot is
+   * lifted off its cell and stood on a free cell elsewhere on the floor - the
+   * dressing keeps its props, and the player gets through. If the floor has no
+   * room for it the prop is dropped instead.
+   * @param {Array<object>} placements every placement, mutated in place
+   */
+  unseal(placements) {
+    // A displaced prop may not stand where a prop already stands, where the
+    // floor needs the cell, or on the Manager's patrol corridor.
+    const keep = new Set([...this.reservedCells(), ...this.patrolCorridor()]);
+    for (const p of placements) keep.add(`${p.cx},${p.cz}`);
+    for (;;) {
+      const reach = reachableCells(this.grid, this.spawnCell(), this.blocked);
+      let cut = null;
+      for (let cz = 0; cz < this.grid.length && cut === null; cz++) {
+        for (let cx = 0; cx < this.grid[cz].length; cx++) {
+          const key = `${cx},${cz}`;
+          if (!this.blocked.has(key)) continue;
+          let toWalkable = false;
+          let toCutOff = false;
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const k = `${cx + dx},${cz + dz}`;
+            if (reach.has(k)) toWalkable = true;
+            else if (this.isFloorCell(cx + dx, cz + dz) && !this.blocked.has(k)) toCutOff = true;
+          }
+          if (toWalkable && toCutOff) { cut = key; break; }
+        }
+      }
+      // Nothing bridges the two: what is cut off is cut off by the walls.
+      if (cut === null) return;
+      this.blocked.delete(cut);
+      const [cx, cz] = cut.split(',').map(Number);
+      // The prop that blocked the cell and anything standing on it (a desk's
+      // chair, monitor and keyboard share its cell). The skirting and the wall
+      // pieces that merely touch the cell stay: they take no floor.
+      const moved = placements.filter((p) => `${p.cx},${p.cz}` === cut
+        && ((SOLID_PROPS.has(p.type) && !p.trim && p.y <= 0) || p.host));
+      for (const p of moved) placements.splice(placements.indexOf(p), 1);
+      const to = this.freeCellFor(cx, cz, keep);
+      if (to === null) continue;               // nowhere to stand it: it is off the floor
+      const dx = (to.cx - cx) * this.cell;
+      const dz = (to.cz - cz) * this.cell;
+      for (const p of moved) {
+        p.cx = to.cx;
+        p.cz = to.cz;
+        p.x += dx;
+        p.z += dz;
+        placements.push(p);
+      }
+      this.blocked.add(`${to.cx},${to.cz}`);
+      keep.add(`${to.cx},${to.cz}`);
+    }
+  }
+
+  /** True for a cell the player can stand on: anything but a wall and the void. */
+  isFloorCell(cx, cz) {
+    const row = this.grid[cz];
+    return row !== undefined && cx >= 0 && cx < row.length && row[cx] !== '#';
+  }
+
+  /**
+   * A free cell near (cx,cz) that a displaced prop can block without sealing
+   * any of the floor off, or null when the floor has no such cell.
+   * @param {number} cx the cell the prop is leaving
+   * @param {number} cz
+   * @param {Set<string>} keep the cells a prop may not take
+   * @returns {{cx:number,cz:number}|null}
+   */
+  freeCellFor(cx, cz, keep) {
+    const before = reachableCells(this.grid, this.spawnCell(), this.blocked);
+    // Nearest first: the prop is stood on the closest cell that does not cost
+    // the floor a step. Blocking a cell can only ever take that cell out of
+    // reach, so a candidate is safe when the walk still finds every other cell
+    // it found before.
+    const pool = [];
+    for (let z = 0; z < this.grid.length; z++) {
+      for (let x = 0; x < this.grid[z].length; x++) {
+        const key = `${x},${z}`;
+        if (this.blocked.has(key) || keep.has(key) || !this.isFloorCell(x, z)) continue;
+        pool.push({ cx: x, cz: z, d: Math.hypot(x - cx, z - cz) });
+      }
+    }
+    pool.sort((a, b) => a.d - b.d || a.cz - b.cz || a.cx - b.cx);
+    for (const { cx: x, cz: z } of pool) {
+      const key = `${x},${z}`;
+      this.blocked.add(key);
+      const after = reachableCells(this.grid, this.spawnCell(), this.blocked);
+      this.blocked.delete(key);
+      if (after.size === before.size - 1) return { cx: x, cz: z };
+    }
+    return null;
   }
 
   /**
@@ -863,6 +1016,8 @@ export class World {
       if (reserved.has(key)) continue;
       this.blocked.add(key);
     }
+    // ...and the furniture may not seal a room off either: see unseal().
+    this.unseal(placements);
     this.props = {};
 
     const byType = new Map();

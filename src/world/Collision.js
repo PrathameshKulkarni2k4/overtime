@@ -31,6 +31,36 @@ export function moveWithCollision(grid, cell, pos, dx, dz, radius, blocked = nul
   return pos;
 }
 
+/**
+ * Every open cell reachable from `start`, with the walls and the `blocked` cells
+ * solid: a four-connected breadth-first walk over the grid. Used to check that
+ * the furniture has not sealed a room off - the lift, the task object, a hiding
+ * spot or the spawn itself (World.unseal, tests/prop-reachability.test.js).
+ * @param {string[]} grid
+ * @param {{cx:number,cz:number}} start the cell to walk out from
+ * @param {Set<string>} [blocked] "cx,cz" keys of the cells a prop blocks
+ * @returns {Set<string>} the "cx,cz" keys reachable, `start` included when open
+ */
+export function reachableCells(grid, start, blocked = null) {
+  const key = (cx, cz) => `${cx},${cz}`;
+  const seen = new Set();
+  if (solidAt(grid, start.cx, start.cz, blocked)) return seen;
+  seen.add(key(start.cx, start.cz));
+  const queue = [start];
+  while (queue.length) {
+    const { cx, cz } = queue.shift();
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      const k = key(nx, nz);
+      if (seen.has(k) || solidAt(grid, nx, nz, blocked)) continue;
+      seen.add(k);
+      queue.push({ cx: nx, cz: nz });
+    }
+  }
+  return seen;
+}
+
 export function findSpawn(grid, cell) {
   for (let cz = 0; cz < grid.length; cz++) {
     for (let cx = 0; cx < grid[cz].length; cx++) {

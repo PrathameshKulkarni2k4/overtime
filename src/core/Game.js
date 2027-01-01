@@ -5,7 +5,6 @@ import { Input } from './Input.js';
 import { EventBus } from './EventBus.js';
 import { World, FLOORS } from '../world/World.js';
 import { Props } from '../world/Props.js';
-import { findSpawn } from '../world/Collision.js';
 import { createRearrangeState } from '../world/Rearrange.js';
 import {
   cellOfPoint,
@@ -398,11 +397,13 @@ export class Game {
     // Floor 1's printer, terminal and page belong to floor 1 only.
     this.showFloorOneProps(floorNumber === 1);
 
+    // Where the player stands on arrival: the lift cell, or the floor's spawn
+    // cell. World.spawnCell() resolves that cell the same way the dressing does
+    // (reservedCells()), so the cell the player is put on is a cell no prop
+    // blocks - floor 1's spawn was a solid prop's cell before v1.0.1 item 6.
     const spawn = atLift
       ? this.world.center(entry.lift)
-      : entry.spawn
-        ? this.world.center(entry.spawn)
-        : findSpawn(entry.map, CONFIG.cell);
+      : this.world.center(this.world.spawnCell());
     this.player.placeAt(spawn.x, spawn.z);
 
     this.interact.items = this.floorInteractables(entry);

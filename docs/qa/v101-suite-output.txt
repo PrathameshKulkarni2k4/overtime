@@ -1,0 +1,33 @@
+Overtime v1.0.1 QA — vitest suite
+Command: npx vitest run --no-file-parallelism (run in 7 file batches, see docs/qa/v101-report.md)
+Date: 2027-01-01  (build: npm run build, vite 8.4.6)
+
+### BATCH 1: tests/audio.test.js tests/bench.test.js tests/clock.test.js tests/collision.test.js tests/difficulty.test.js tests/dressing.test.js
+ Test Files  6 passed (6)
+      Tests  93 passed (93)
+EXIT=0
+### BATCH 2: tests/escalation.test.js tests/floors.test.js tests/fog-config.test.js tests/footsteps.test.js tests/hiding.test.js tests/hold-toggle.test.js
+ Test Files  6 passed (6)
+      Tests  60 passed (60)
+EXIT=0
+### BATCH 3: tests/lamps.test.js tests/lift.test.js tests/loop.test.js tests/m6-textures.test.js tests/manager.test.js tests/materials.test.js
+ Test Files  6 passed (6)
+      Tests  108 passed (108)
+EXIT=0
+### BATCH 4: tests/mouse-look.test.js tests/noise-floor.test.js tests/noise.test.js tests/prop-collision.test.js tests/props.test.js tests/qa-bugs.test.js
+ Test Files  6 passed (6)
+      Tests  49 passed (49)
+EXIT=0
+### BATCH 5: tests/rearrange-live.test.js tests/rearrange.test.js tests/render.test.js tests/task-origins.test.js tests/tasks.test.js tests/torch.test.js
+ Test Files  6 passed (6)
+      Tests  107 passed (107)
+EXIT=0
+### BATCH 6: tests/touch.test.js tests/ui-a11y-contrast.test.js tests/ui-a11y-focus.test.js tests/ui-a11y-settings.test.js tests/ui-options.test.js tests/ui-strings.test.js
+ Test Files  6 passed (6)
+      Tests  227 passed (227)
+EXIT=0
+### BATCH 7: tests/vfx.test.js
+ Test Files  1 passed (1)
+      Tests  36 passed (36)
+
+TOTAL: 37 files, 680 tests, 680 passed, 0 failed

@@ -1,0 +1,16 @@
+  ok   the touch layer is shown on a coarse pointer — body[data-touch]=on
+  ok   Input knows it is a touch device
+  ok   the portrait hint has text — Turn your phone sideways
+  ok   a tap starts the night
+  FAIL the stick shows and moves the player — {"moved":false,"stickShown":true}
+  ok   the look drag turns the view — yaw -0.264
+  ok   the torch button turns the torch on
+  ok   the crouch button crouches
+  ok   the email button opens the email panel
+  ok   the pause button opens the pause card
+  ok   the interact button holds E and lets go — {"before":false,"held":true,"painted":true,"after":false}
+  ok   all five buttons sit inside the viewport
+  FAIL no two touch buttons overlap — touch-email/touch-pause overlap 48x4 px
+  ok   no console errors
+
+MOBILE FAILED (2)
