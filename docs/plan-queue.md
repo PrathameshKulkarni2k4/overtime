@@ -176,9 +176,11 @@ round. It runs the same way — chained on completion, first unchecked item firs
 watchdog as a safety net.
 
 The order is deliberate: **first the seams Queue 1 left behind** (each one is a known gap a
-worker named in a report, not a guess), **then the look of the second building**, **then the
-next act** (a third night and the rearrangement made felt), **then performance and access**.
-New content only after the seams are closed.
+worker named in a report, not a guess), **then Queue 3, the hooks** (inserted right after
+Part 1 — a building that looks better is still a chore if nothing pays you for the night),
+**then the look of the second building**, **then the next act** (a third night and the
+rearrangement made felt), **then performance and access**. New content only after the seams
+are closed.
 
 ### Part 1 — the seams Queue 1 left (small, each one a test)
 
@@ -208,6 +210,49 @@ New content only after the seams are closed.
 - [ ] **R8 Walls occlude his sight** — today only the partitions block his line of sight; a
       wall does not. Make the map's `#` cells block it too (the same grid DDA). The biggest
       stealth change of the round — re-check the chase tests and the difficulty.
+
+## Queue 3 — the hooks (why anyone plays a second night)
+
+The owner's words: "what we are doing feels more like a boring work — who will do it. we have
+to add some new interesting things there. why would one play the game." The research is
+consistent: a game hooks people when it runs a tight loop — you act, you get feedback, you
+get a reward, a new possibility opens — and when the reward is not the same every time.
+
+This queue sits between Queue 2's seams and its look pass on purpose: a building that looks
+better is still a chore if nothing pays you for the night. These are the items that make the
+night worth playing twice.
+
+- [ ] **S1 Pay off every field filed** — today filing gives a tick and a shorter clock; the
+      building does not react. Make filing the win state of the loop: the floor's lights
+      step down, a new email lands, the Manager's behaviour changes — the reward is that the
+      night gets worse. Acceptance: filing a task visibly changes the building within a
+      couple of seconds, and a test names each change.
+- [ ] **S2 Something random in the desks** — a drawer loot table per run, seeded so it can be
+      tested: a spare battery, a keycard upgrade, a note — and sometimes a desk phone that
+      rings and gives you away. Acceptance: the table is seeded per run; two seeds differ;
+      the phone's noise goes through the noise field like any other.
+- [ ] **S3 A grade and a best time** — the record the ending screen already shows becomes a
+      score: S / A / B / C from time, times caught and noise; the best time per night on the
+      title. Acceptance: the grade is derived from the record (no invented numbers) and the
+      title shows the best.
+- [ ] **S4 The threat must climb** — after the third field the Manager stops patrolling your
+      floor and hunts it; the building locks at 8:50. Acceptance: the escalation is a state
+      the Manager enters and leaves, with a test, and night 1's first two fields are
+      unchanged.
+- [ ] **S5 A risk you choose to take** — the lift stops between floors for a beat; a ringing
+      phone can be answered for a shortcut that costs noise. Acceptance: a choice with a
+      cost, tested, never forced.
+- [ ] **S6 A mystery that pulls** — the twist arrives late. Put one wrong detail in the first
+      email, a note about the person before you, and "the building remembers" on the title
+      once a night has been finished. Acceptance: the wrong detail is in the night-1 opening
+      mail, the earlier-person note exists, the title line reads the remember count.
+- [ ] **S7 Juice on every action** — the stamp thuds and the page shivers, the printer spits
+      a sheet, dust kicks up at a sprint, the lift door shudders shut. Subtle — it is horror.
+      Acceptance: each effect is in the vfx registry, off under reduce-motion, and the frame
+      budget holds.
+- [ ] **S8 The graphics pass** — a contact shadow under the Manager, dust in the torch beam,
+      a little bloom on the lit panels, fabric texture on the cubicle screens. Acceptance:
+      the numbers (draw calls, triangles) before and after, and a frame at each change.
 
 ### Part 2 — the second building's look
 
