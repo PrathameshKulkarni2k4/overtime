@@ -1,5 +1,6 @@
 import { TouchControls } from '../ui/TouchControls.js';
-import { bindings as defaultBindings, ALSO_CODES } from '../ui/Bindings.js';
+import { bindings as defaultBindings, ALSO_CODES, BINDING_SPEC } from '../ui/Bindings.js';
+import { Gamepad, GAMEPAD_BUTTONS, GAMEPAD_ACTIONS } from './Gamepad.js';
 
 /**
  * The overlays that own the keyboard while they are on screen. Tab is the
@@ -56,11 +57,12 @@ function clamp(value, lo, hi) {
 }
 
 /**
- * One input state, fed by two devices.
+ * One input state, fed by three devices.
  *
  * The keyboard and the mouse write to it directly; the touch layer
- * (src/ui/TouchControls.js) writes through `this.touch`, and every reader -
- * down(), moveAxis, sprinting, crouching, consumeMouse() - merges both. Nothing
+ * (src/ui/TouchControls.js) writes through `this.touch` and the gamepad
+ * (src/core/Gamepad.js) through `this.pad`, and every reader - down(),
+ * moveAxis, sprinting, crouching, consumeMouse() - merges all three. Nothing
  * outside this class has to know which device the player is using.
  *
  * The keyboard reads the codes in the binding table (src/ui/Bindings.js), never
@@ -129,6 +131,17 @@ export class Input {
       ? options.touch
       : (this.isTouch ? this.createTouch() : null);
 
+    /**
+     * The gamepad (Q3): one standard-mapping pad, polled once a frame by
+     * poll(). Passed in by the tests, built here in the game; with no
+     * navigator.getGamepads it simply never reports a pad and every reader
+     * below answers exactly as it did without one.
+     */
+    this.pad = options.pad !== undefined ? options.pad : new Gamepad();
+    /** True while the Start button was down on the previous poll: the edge is
+     *  what asks for the pause, the way one press of Esc does. */
+    this.startHeld = false;
+
     /** Set by Game: the pause button on the touch layer asks the same question
      *  the Esc key does. */
     this.onPause = null;
@@ -138,6 +151,75 @@ export class Input {
         if (typeof this.onPause === 'function') this.onPause();
       };
     }
+  }
+
+  /**
+   * One frame of gamepad, called once per Game.update(): take a fresh snapshot
+   * of the pad, fold this frame's right-stick look into the pending delta, and
+   * turn a press of Start into the same pause the Esc key asks for (the pause
+   * screen still decides whether it may pause - the title, the caught sheet and
+   * the ending block it, as they do for Esc).
+   *
+   * Called even while the night is paused: a press of Start has to close the
+   * pause screen again, and Game.update() returns early once it is up.
+   */
+  poll() {
+    if (!this.pad) return;
+    this.pad.poll();
+    if (this.padBlocked()) {
+      // A dialog owns the screen, or there is no pad: nothing is driven, and no
+      // look is saved up to jump the view when the dialog closes.
+      this.pad.consumeLook();
+    } else {
+      this.pad.stepLook();
+    }
+    const start = this.pad.connected && this.pad.button(GAMEPAD_BUTTONS.pause);
+    if (start && !this.startHeld && typeof this.onPause === 'function') this.onPause();
+    this.startHeld = Boolean(start);
+  }
+
+  /**
+   * True when the pad may drive the game: a pad is plugged in and no dialog
+   * overlay is on screen. The keyboard's own rule (dialogOpen) is the same one.
+   * @returns {boolean}
+   */
+  padBlocked() {
+    if (!this.pad || !this.pad.connected) return true;
+    return dialogOpen();
+  }
+
+  /**
+   * True when a gamepad button stands in for this key code.
+   *
+   * The pad's buttons are not bindable: A is always interact, B crouch, X
+   * torch, and each answers for the code its action is bound to now as well as
+   * the legacy code another module still names literally (Game reads
+   * CONFIG.interact.key, Input reads the bound crouch code) - the same rule
+   * touchAliasesFor() follows for the touch layer.
+   * @param {string} code a KeyboardEvent code
+   * @returns {boolean}
+   */
+  padDown(code) {
+    if (!this.pad) return false;
+    if (!this.pad.connected) return false;
+    if (dialogOpen()) return false;
+    this.pad.poll();   // a fresh snapshot, without stepping the look
+    for (const action of GAMEPAD_ACTIONS) {
+      if (!this.pad.button(GAMEPAD_BUTTONS[action])) continue;
+      const bound = this.bindings.get(action);
+      const legacy = BINDING_SPEC[action] && BINDING_SPEC[action].legacy;
+      if (code === bound || (legacy && code === legacy)) return true;
+    }
+    return false;
+  }
+
+  /** The left stick as an axis, zeroed when there is no pad or a dialog is up. */
+  padAxis() {
+    if (!this.pad) return { forward: 0, strafe: 0 };
+    if (!this.pad.connected) return { forward: 0, strafe: 0 };
+    if (dialogOpen()) return { forward: 0, strafe: 0 };
+    this.pad.poll();
+    return this.pad.moveAxis;
   }
 
   /**
@@ -164,24 +246,31 @@ export class Input {
   }
 
   /**
-   * The look deltas since the last call: the mouse's and the touch drag's,
-   * added together in the same units and the same sign.
+   * The look deltas since the last call: the mouse's, the touch drag's and the
+   * right stick's, added together in the same units and the same sign. The
+   * pad's share is handed over once: a second call in the same frame gets none.
    * @returns {{yawDelta: number, pitchDelta: number}}
    */
   consumeMouse() {
     const look = this.touch && typeof this.touch.consumeLook === 'function'
       ? this.touch.consumeLook()
       : { yawDelta: 0, pitchDelta: 0 };
+    // A dialog on screen turns the pad off, and its pending look is dropped
+    // rather than saved up to jump the view when the dialog closes.
+    const pad = this.pad ? this.pad.consumeLook() : { yawDelta: 0, pitchDelta: 0 };
+    const blocked = this.padBlocked();
     const out = {
-      yawDelta: this.yawDelta + look.yawDelta,
-      pitchDelta: this.pitchDelta + look.pitchDelta,
+      yawDelta: this.yawDelta + look.yawDelta + (blocked ? 0 : pad.yawDelta),
+      pitchDelta: this.pitchDelta + look.pitchDelta + (blocked ? 0 : pad.pitchDelta),
     };
     this.yawDelta = 0;
     this.pitchDelta = 0;
     return out;
   }
 
-  /** True while the key is down, from the keyboard or from the touch layer. */
+  /**
+   * True while the key is down, from the keyboard, the touch layer or the pad.
+   */
   down(code) {
     // The binding table turns a code into the codes that count for it on the
     // keyboard - the bound code itself, or the code an action is bound to when
@@ -191,17 +280,19 @@ export class Input {
     for (const alias of this.bindings.aliasesFor(code)) {
       if (this.keys.has(alias)) return true;
     }
-    if (!this.touch) return false;
-    for (const alias of this.bindings.touchAliasesFor(code)) {
-      if (this.touch.down(alias)) return true;
+    if (this.touch) {
+      for (const alias of this.bindings.touchAliasesFor(code)) {
+        if (this.touch.down(alias)) return true;
+      }
     }
-    return false;
+    // The pad (Q3) answers for the same actions, by the same rule.
+    return this.padDown(code);
   }
 
   /**
    * The movement axis, -1..1 on both: the bound forward/back and left/right
-   * keys plus the stick, clamped so a key and a finger on the same axis cannot
-   * add up past full deflection.
+   * keys plus the stick and the pad's left stick, clamped so a key, a finger
+   * and a stick on the same axis cannot add up past full deflection.
    */
   get moveAxis() {
     const forward = this.bindings.get('forward');
@@ -211,9 +302,10 @@ export class Input {
     const keyForward = (this.down(forward) ? 1 : 0) - (this.down(back) ? 1 : 0);
     const keyStrafe = (this.down(right) ? 1 : 0) - (this.down(left) ? 1 : 0);
     const stick = this.touch ? this.touch.moveAxis : { forward: 0, strafe: 0 };
+    const pad = this.padAxis();
     return {
-      forward: clamp(keyForward + stick.forward, -1, 1),
-      strafe: clamp(keyStrafe + stick.strafe, -1, 1),
+      forward: clamp(keyForward + stick.forward + pad.forward, -1, 1),
+      strafe: clamp(keyStrafe + stick.strafe + pad.strafe, -1, 1),
     };
   }
 
@@ -238,12 +330,13 @@ export class Input {
     return extras.some((code) => this.down(code));
   }
 
-  /** Drop every key and every finger. Called when the game pauses. */
+  /** Drop every key, every finger and every pending stick. Called when the game pauses. */
   releaseAll() {
     this.keys.clear();
     this.yawDelta = 0;
     this.pitchDelta = 0;
     if (this.touch && typeof this.touch.reset === 'function') this.touch.reset();
+    if (this.pad && typeof this.pad.reset === 'function') this.pad.reset();
     return this;
   }
 }

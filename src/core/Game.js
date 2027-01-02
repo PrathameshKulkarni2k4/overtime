@@ -1079,6 +1079,10 @@ export class Game {
   }
 
   update(dt) {
+    // The pad is read once a frame, before anything can stop the frame: a press
+    // of Start has to be able to close the pause screen again, and the early
+    // returns below are exactly the paused frames (Q3).
+    if (this.input) this.input.poll();
     // The marker goes with the screens that stop the night: the title, the
     // pause screen, the caught sheet and the ending. It is asked before the
     // early returns below so the fade-out still runs on those frames.

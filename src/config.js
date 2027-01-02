@@ -99,6 +99,18 @@ export const CONFIG = {
     // enough for Game.pressed() to see the edge on the next frame.
     tapMs: 120,
   },
+  // Gamepad support (Q3): the numbers the standard-mapping pad runs on, read by
+  // src/core/Gamepad.js. The mapping itself (which button is which action) is
+  // the module's GAMEPAD_BUTTONS / GAMEPAD_AXES tables, not a config number.
+  gamepad: {
+    // The fraction of the stick that reads as no input at all, so a resting
+    // stick does not creep. The touch layer's stick uses the same figure.
+    deadZone: 0.2,
+    // Mouse pixels per frame at full right-stick deflection: the same units the
+    // mouse's movementX/movementY arrive in, so the right stick and the mouse
+    // share one sensitivity setting (Game scales both by it).
+    lookSpeed: 22,
+  },
   // The building: five floors, one lift, one night.
   building: {
     firstFloor: 1,

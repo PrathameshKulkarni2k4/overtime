@@ -100,6 +100,21 @@ export const CONTROL_KEYS = [
 ];
 
 /**
+ * The pause screen's gamepad control map (Q3), in the order it is listed. The
+ * pause screen adds these rows under the keyboard map while a pad is plugged
+ * in and drops them again when it is not, so a player with no pad reads the
+ * eight rows they always did.
+ */
+export const GAMEPAD_CONTROL_KEYS = [
+  'controls.gamepad.move',
+  'controls.gamepad.look',
+  'controls.gamepad.interact',
+  'controls.gamepad.crouch',
+  'controls.gamepad.torch',
+  'controls.gamepad.pause',
+];
+
+/**
  * The sound cues the subtitle line can caption, in the order they are listed.
  * A cue is '[where] what happened' - never dialogue, never a full sentence.
  */
@@ -209,6 +224,17 @@ export const STRINGS = {
   'controls.touch.torch': 'Torch button — torch',
   'controls.touch.email': 'Email button — objective and email log',
   'controls.touch.pause': 'Pause button — pause',
+
+  // The pause screen's gamepad map (Q3, GAMEPAD_CONTROL_KEYS): listed under the
+  // keyboard map while a pad is plugged in, so a player holding one reads the
+  // controls they have. The buttons are not bindable, so no line here follows
+  // a rebind - the keyboard rows above already do.
+  'controls.gamepad.move': 'Left stick — move',
+  'controls.gamepad.look': 'Right stick — look',
+  'controls.gamepad.interact': 'A — interact, hold to work',
+  'controls.gamepad.crouch': 'B — crouch (quiet)',
+  'controls.gamepad.torch': 'X — torch',
+  'controls.gamepad.pause': 'Start — pause',
 
   // Key rebinding (Q2): the controls panel that opens from the pause card, and
   // the names of the ten actions in it. One line each, so a phone can read them.

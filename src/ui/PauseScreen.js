@@ -11,7 +11,8 @@
  * ending. Opening calls onPause, closing calls onResume; Game is what stops the
  * clock and the Manager, and what re-requests the pointer lock.
  */
-import { STRINGS, CONTROL_KEYS, TOUCH_CONTROL_KEYS, fill } from './strings.js';
+import { STRINGS, CONTROL_KEYS, TOUCH_CONTROL_KEYS, GAMEPAD_CONTROL_KEYS, fill } from './strings.js';
+import { gamepadConnected } from '../core/Gamepad.js';
 import { OptionsPanel } from './OptionsPanel.js';
 import { ControlsPanel } from './ControlsPanel.js';
 import { bindings as defaultBindings, keyLabel } from './Bindings.js';
@@ -52,16 +53,19 @@ export class PauseScreen {
   /**
    * @param {{settings?: object, onPause?: Function, onResume?: Function,
    *          onRestart?: Function, onGuide?: Function, frameStats?: Function,
-   *          bindings?: object}} [hooks]
+   *          bindings?: object, gamepads?: Function}} [hooks]
    *        frameStats: returns Game's frameStats() reading for the pause card's
    *        readout; absent or empty, the readout line stays hidden.
    *        onGuide: opens the how-to-play card over the pause screen.
    *        bindings: the key-binding store the control map and the Controls
    *        panel read; the game's own by default.
+   *        gamepads: () => array-like of pads, for the gamepad rows (Q3); the
+   *        browser's navigator.getGamepads() by default.
    */
-  constructor({ settings = defaultSettings, onPause, onResume, onRestart, onGuide, frameStats, bindings = defaultBindings } = {}) {
+  constructor({ settings = defaultSettings, onPause, onResume, onRestart, onGuide, frameStats, bindings = defaultBindings, gamepads } = {}) {
     this.settings = settings;
     this.bindings = bindings;
+    this.gamepads = typeof gamepads === 'function' ? gamepads : undefined;
     this.onPause = onPause;
     this.onResume = onResume;
     this.onRestart = onRestart;
@@ -177,6 +181,23 @@ export class PauseScreen {
       row.textContent = actions ? this.withKeys(STRINGS[key], actions) : STRINGS[key];
       this.controlsEl.appendChild(row);
     }
+    // Q3: the pad's own rows go under the device map, and only while a pad is
+    // plugged in. A player with no pad reads exactly the rows they always did.
+    for (const key of this.gamepadKeys()) {
+      const row = document.createElement('li');
+      row.className = 'pause-control pause-control-pad';
+      row.textContent = STRINGS[key];
+      this.controlsEl.appendChild(row);
+    }
+  }
+
+  /**
+   * The gamepad rows (Q3): listed only while a pad is connected, so the card
+   * follows the device the way the touch map already does.
+   * @returns {string[]} the string keys, in the order they are listed
+   */
+  gamepadKeys() {
+    return gamepadConnected(this.gamepads) ? GAMEPAD_CONTROL_KEYS : [];
   }
 
   /**
