@@ -239,11 +239,14 @@ This queue sits between Queue 2's seams and its look pass on purpose: a building
 better is still a chore if nothing pays you for the night. These are the items that make the
 night worth playing twice.
 
-- [ ] **S1 Pay off every field filed** — today filing gives a tick and a shorter clock; the
-      building does not react. Make filing the win state of the loop: the floor's lights
-      step down, a new email lands, the Manager's behaviour changes — the reward is that the
-      night gets worse. Acceptance: filing a task visibly changes the building within a
-      couple of seconds, and a test names each change.
+- [x] **S1 Pay off every field filed** — DONE: filing a task now changes the building on the
+      same frame. Lights step down 0.06 per filed field to a 0.70 floor (`CONFIG.lighting.filing`,
+      `Lighting.setFiledFields`, applied to lamps, panel glow and room light, re-applied on
+      resume); a new email lands through `deliverEmail(filedEmailKey(n))` with 15 strings in
+      `src/ui/strings.js`; the Manager takes a 12 s filed shift — patrol speed ×1.05–1.25 and
+      hearing +0.6–2.4 m (`CONFIG.manager.filing`, `Manager.startFiledShift`, `NoiseField.heardAt`
+      bonus) — and leaves it. Chase/investigate speeds, route and corridor untouched.
+      12 tests in `tests/filing-payoff-s1.test.js`.
 - [ ] **S2 Something random in the desks** — a drawer loot table per run, seeded so it can be
       tested: a spare battery, a keycard upgrade, a note — and sometimes a desk phone that
       rings and gives you away. Acceptance: the table is seeded per run; two seeds differ;
