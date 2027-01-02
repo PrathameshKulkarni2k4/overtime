@@ -433,12 +433,22 @@ export const CONFIG = {
   save: {
     key: 'overtime.save.v1',
     // A save written by another version of the game is ignored, not migrated.
+    // R5: still 1. The night's record is an added, soft field - a v1 save
+    // written before R5 (no `record` on it) still reads, its record at zero -
+    // and bumping the version would make every save already on a player's
+    // device read as no save at all, losing the night they left.
     version: 1,
     // The floors a save may name: the five either night has.
     minFloor: 1,
     maxFloor: 5,
     // How many holds a floor's note can have spent (floor 2's record has two).
     maxNoteStages: 2,
+    // R5: the most a save's record may claim. A catch count above this, or a
+    // loudest noise above this many metres, is held to it rather than killing
+    // the save - the numbers are a guard on garbage, not a game rule. The
+    // minutes lost are held to the night's own length (CONFIG.clock).
+    maxCaught: 99,
+    maxPeakNoise: 100,
   },
   // Grey-box props placed on floor 1, in world metres.
   props: {

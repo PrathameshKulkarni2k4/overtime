@@ -65,6 +65,12 @@ function goodSave(over = {}) {
     notes: { stages: { 1: 1, 2: 2 }, padSigned: false },
     remember: 0,
     runSeconds: 143.2,
+    // R5: the night's record travels in the save, so a night picked up again
+    // carries one record across both sittings (the ending after a continue
+    // shows the whole night). It is a soft field like the flags: a v1 save
+    // written before R5 has no record on it and still reads, its record at
+    // zero - which is why CONFIG.save.version stays 1.
+    record: { caught: 2, minutesLost: 40, peakNoise: 12, loudest: 'sprint' },
     ...over,
   };
 }
@@ -153,7 +159,7 @@ describe('Q19: the save is one small object under its own key', () => {
     expect(SAVE_VERSION).toBe(1);
   });
 
-  it('writes the twelve fields and nothing else, and reads them back whole', () => {
+  it('writes the eleven fields and the R5 record, and nothing else, and reads them back whole', () => {
     const storage = makeStorage();
     const written = writeSave(storage, goodSave());
     expect(written).toEqual(goodSave());
@@ -161,9 +167,12 @@ describe('Q19: the save is one small object under its own key', () => {
     expect(Object.keys(raw).sort()).toEqual([
       'filed', 'flags', 'keycard', 'minutes', 'night', 'notes',
       'remember', 'runSeconds', 'taskId', 'v', 'floor',
+      // R5: the night's record (caught, minutesLost, peakNoise, loudest).
+      'record',
     ].sort());
     expect(raw.flags).toEqual({ seenNotice: true, readRecord: false, replied: false });
     expect(raw.notes).toEqual({ stages: { 1: 1, 2: 2 }, padSigned: false });
+    expect(raw.record).toEqual({ caught: 2, minutesLost: 40, peakNoise: 12, loudest: 'sprint' });
     expect(readSave(storage)).toEqual(written);
   });
 
@@ -196,7 +205,7 @@ describe('Q19: the save is one small object under its own key', () => {
 /* ------------------------------------------------------------- the triggers */
 
 describe('Q19: what a save holds, read off a night that was played', () => {
-  it('a snapshot is the night, the floor, the task, the count, the keycard, the clock, the flags and the timer', () => {
+  it('a snapshot is the night, the floor, the task, the count, the keycard, the clock, the flags, the timer and the record', () => {
     const game = makeGame();
     game.started = true;
     game.nightTimer.start();
@@ -218,6 +227,10 @@ describe('Q19: what a save holds, read off a night that was played', () => {
       notes: { stages: { 1: 1 }, padSigned: false },
       remember: 0,
       runSeconds: 0,
+      // R5: this Game-shaped object kept no record, so the snapshot writes the
+      // untouched zeros. A record with numbers on it is pinned in
+      // tests/record-resume-r5.test.js.
+      record: { caught: 0, minutesLost: 0, peakNoise: 0, loudest: null },
     });
   });
 
@@ -360,12 +373,14 @@ describe('Q19: a corrupt, missing or out-of-range save reads as no save', () => 
     expect(sanitiseSave(goodSave({ taskId: 'stamp', filed: 4 }))).toBeNull();
   });
 
-  it('reads the four soft fields as their safe empty value, not as a dead save', () => {
+  it('reads the five soft fields as their safe empty value, not as a dead save', () => {
     const clean = sanitiseSave(goodSave({
       flags: { seenNotice: 'yes', readRecord: 1, replied: null },
       notes: { stages: { 1: 99, 9: 1, two: 1 }, padSigned: 'true' },
       remember: -4,
       runSeconds: 'a while',
+      // R5: the record is the fifth soft field, read the same way.
+      record: { caught: 'twice', minutesLost: -20, peakNoise: 'loud', loudest: 'a-ghost' },
     }));
     expect(clean).not.toBeNull();
     expect(clean.flags).toEqual({ seenNotice: false, readRecord: false, replied: false });
@@ -374,6 +389,7 @@ describe('Q19: a corrupt, missing or out-of-range save reads as no save', () => 
     expect(clean.notes).toEqual({ stages: { 1: CONFIG.save.maxNoteStages }, padSigned: false });
     expect(clean.remember).toBe(0);
     expect(clean.runSeconds).toBe(0);
+    expect(clean.record).toEqual({ caught: 0, minutesLost: 0, peakNoise: 0, loudest: null });
   });
 });
 

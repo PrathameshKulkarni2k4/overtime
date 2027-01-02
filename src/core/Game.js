@@ -493,6 +493,9 @@ export class Game {
     // once, here, and shown as the continue line beside the start button.
     // Pressing it resumes the night; starting a fresh one deletes it.
     this.save = readSave(this.storage);
+    // R5: true only while startNight() is starting a night that applySave()
+    // has just put back, so the record restored with the save is kept.
+    this.resuming = false;
     if (this.hud && typeof this.hud.setContinueLine === 'function') this.hud.setContinueLine(this.save);
     this.bindContinueLine();
     window.addEventListener('resize', () => this.resize());
@@ -559,6 +562,15 @@ export class Game {
         : { stages: {}, padSigned: false },
       remember: this.remember ? this.remember.nights : 0,
       runSeconds: this.nightTimer ? this.nightTimer.elapsedSeconds : 0,
+      // R5: the night's record so far, so a night left and picked up again
+      // carries one record across both sittings. A Game-shaped object in a
+      // test with no record on it writes the untouched zeros.
+      record: {
+        caught: this.nightRecord ? this.nightRecord.caught : 0,
+        minutesLost: this.nightRecord ? this.nightRecord.minutesLost : 0,
+        peakNoise: this.nightRecord ? this.nightRecord.peakNoise : 0,
+        loudest: this.nightRecord ? this.nightRecord.loudest : null,
+      },
     };
   }
 
@@ -613,7 +625,12 @@ export class Game {
     if (!this.applySave(save)) return false;
     this.save = null;
     if (this.hud && typeof this.hud.hideContinueLine === 'function') this.hud.hideContinueLine();
-    return this.startNight();
+    // R5: this night's record is the one applySave() just put back, so
+    // startNight() must not wipe it as it does for a fresh night.
+    this.resuming = true;
+    const started = this.startNight();
+    this.resuming = false;
+    return started;
   }
 
   /**
@@ -640,9 +657,13 @@ export class Game {
     this.keycardLevel = save.keycard;
     this.clock.minutes = save.minutes;
     this.ended = false;
-    // Q20: the Q19 save holds twelve fields and no record, so a night picked up
-    // again starts its record at zero: the counters show what this sitting did,
-    // not a guess at what the last one did.
+    // R5: the night's record comes back with the save, so the counters and the
+    // ending after a continue show the whole night, not just the second
+    // sitting. A v1 save written before R5 has no record on it: restore() reads
+    // that as an untouched record, every counter at zero.
+    if (this.nightRecord && typeof this.nightRecord.restore === 'function') {
+      this.nightRecord.restore(save.record);
+    }
     // The run timer carries on from the seconds it had when the night was left.
     if (this.nightTimer) this.nightTimer.resume(save.runSeconds);
     if (this.manager && typeof this.manager.resetLiftWait === 'function') this.manager.resetLiftWait();
@@ -818,6 +839,12 @@ export class Game {
     // Q19: and so does the continue line.
     if (this.hud && typeof this.hud.hideContinueLine === 'function') this.hud.hideContinueLine();
     this.started = true;
+    // R5: a night started from the title is a fresh night, so its record starts
+    // at nothing - except a night picked up by continueNight(), whose record
+    // applySave() has just put back (the whole night, both sittings).
+    if (!this.resuming && this.nightRecord && typeof this.nightRecord.reset === 'function') {
+      this.nightRecord.reset();
+    }
     // Q5: the run starts here - the moment the title goes down.
     if (this.nightTimer) this.nightTimer.start();
     this.input.requestLock(this.canvas);

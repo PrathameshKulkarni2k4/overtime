@@ -91,6 +91,28 @@ export class NightRecord {
     return this.caught;
   }
 
+  /**
+   * R5: put a saved record back on this one - the catches, the minutes the
+   * clock lost, the loudest noise and its cause. A night picked up again
+   * carries the record of the whole night, both sittings.
+   *
+   * Read defensively, like the save's own soft fields: no record at all (a v1
+   * save written before R5), a field that is not a number, a negative, a cause
+   * the record has no word for - each reads as its own honest zero, and never
+   * as a dead save. The save has already held the numbers to their range
+   * (NightSave.js's cleanRecord); this only refuses nonsense.
+   * @param {object|null|undefined} saved the record as the save holds it
+   * @returns {this}
+   */
+  restore(saved) {
+    const src = saved && typeof saved === 'object' ? saved : {};
+    this.caught = Math.round(count(src.caught));
+    this.minutesLost = count(src.minutesLost);
+    this.peakNoise = count(src.peakNoise);
+    this.loudest = LOUD_CAUSES.includes(src.loudest) ? src.loudest : null;
+    return this;
+  }
+
   /** Back to an untouched record: a fresh night. */
   reset() {
     this.caught = 0;

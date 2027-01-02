@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { taskOrderFor } from './TaskSystem.js';
+import { LOUD_CAUSES } from './NightRecord.js';
 
 /**
  * Q19: the night that can be left and picked up.
@@ -22,14 +23,18 @@ import { taskOrderFor } from './TaskSystem.js';
  *     "flags": { "seenNotice": false, "readRecord": false, "replied": false },
  *     "notes": { "stages": { "1": 1 }, "padSigned": false },
  *     "remember": 0,                the night count the title line reads
- *     "runSeconds": 143.2           the wall-clock run so far
+ *     "runSeconds": 143.2,          the wall-clock run so far
+ *     "record": { "caught": 1, "minutesLost": 20,   R5: the night's record
+ *                 "peakNoise": 12, "loudest": "sprint" }   (Q20, so far)
  *   }
  *
  * A missing key, a corrupt value, a save from another version, or a field out
  * of range all read as no save at all - the title simply has no continue line.
- * The four soft fields (the flags, the notes, the remember count and the run
- * timer) are read defensively rather than rejected: they can only ever come
- * back as their safe empty value.
+ * The five soft fields (the flags, the notes, the remember count, the run
+ * timer and the record) are read defensively rather than rejected: they can
+ * only ever come back as their safe empty value. A v1 save written before R5
+ * has no `record` on it and reads with every counter at zero - the same shape
+ * this build writes.
  */
 
 /** The save format this build writes and reads (CONFIG.save.version). */
@@ -73,6 +78,36 @@ function cleanNotes(notes, config) {
     stages[String(f)] = Math.min(config.save.maxNoteStages, Math.round(c));
   }
   return { stages, padSigned: src.padSigned === true };
+}
+
+/** A number held to [0, max]: nonsense and negatives read as zero, a value
+ *  above the cap is held to it - a bad record never kills the save. */
+function held(value, max) {
+  const n = typeof value === 'number' ? value : NaN;
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, max);
+}
+
+/**
+ * R5: the night's record as a save holds it - the catches, the minutes the
+ * clock lost, the loudest noise and its cause. Soft, like the flags: no record
+ * on the save (a v1 save written before R5), a record that is not an object, a
+ * field that is not a number or is negative, a cause the record has no word
+ * for - each reads as its own honest zero, never as a dead save. A count over
+ * CONFIG.save.maxCaught, a noise over CONFIG.save.maxPeakNoise or minutes lost
+ * beyond the length of the night is held to the cap rather than rejected.
+ * `loudest` is null when nothing was loud, which is what NightRecord starts at.
+ */
+function cleanRecord(record, config) {
+  const src = record && typeof record === 'object' ? record : {};
+  const nightMinutes = config.clock.endMinutes - config.clock.startMinutes;
+  const caught = whole(src.caught);
+  return {
+    caught: caught === null || caught < 0 ? 0 : Math.min(caught, config.save.maxCaught),
+    minutesLost: held(src.minutesLost, nightMinutes),
+    peakNoise: held(src.peakNoise, config.save.maxPeakNoise),
+    loudest: LOUD_CAUSES.includes(src.loudest) ? src.loudest : null,
+  };
 }
 
 /**
@@ -119,6 +154,7 @@ export function sanitiseSave(raw, config = CONFIG) {
     notes: cleanNotes(raw.notes, config),
     remember: remember === null || remember < 0 ? 0 : remember,
     runSeconds,
+    record: cleanRecord(raw.record, config),
   };
 }
 

@@ -207,9 +207,10 @@ are closed.
       `game.opening` is true, and the update loop asks again after the move steps so the arrow
       is back on the landing frame. A skipped move and a reduce-motion cut both count as ended.
       One pinned line in tests/guide.test.js re-pinned with the reason. 17 new tests.
-- [ ] **R5 The record across a resume** — Q19's save holds no record fields, so a continued
-      night starts its record at zero. Put the record in the save and say what the pinned
-      save shape becomes.
+- [x] **R5 The record across a resume** — DONE: the save gains one field, `record` (caught,
+      minutesLost, peakNoise, loudest), read defensively — a v1 save with no record still reads
+      whole, and out-of-range values are clamped. Version stays 1 (a bump would throw away
+      every save on a device). A continued night's ending now shows the whole night. 15 tests.
 - [ ] **R6 Silence on pause** — the ambient bed, the HVAC and the rain keep sounding under the
       pause screen. Duck or stop the building's loops on pause and bring them back on resume.
 - [ ] **R7 The Manager round a cluster** — the greedy side-step gets him past one furniture
