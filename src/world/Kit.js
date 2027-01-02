@@ -1159,6 +1159,30 @@ export function partitionScreenGeometry(cfg, cell) {
 }
 
 /**
+ * Q16: the floor number drawn onto the indicator's own canvas. Split out of
+ * floorIndicatorTexture() so the counter can be redrawn on the display the
+ * player is looking at as the car passes each floor - the same canvas, the
+ * same lamp, no new texture and no new mesh.
+ * @param {object} ctx a 2d context
+ * @param {number} width the canvas width in pixels
+ * @param {number} height the canvas height in pixels
+ * @param {number} floor 1..5
+ */
+export function drawFloorIndicator(ctx, width, height, floor) {
+  if (!ctx) return;
+  ctx.fillStyle = '#0a0d10';
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#1d2126';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, width - 4, height - 4);
+  ctx.fillStyle = '#ffd27a';
+  ctx.font = 'bold 62px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(floor), width / 2, height / 2 + 4);
+}
+
+/**
  * The floor-number display above the lift door, drawn to a canvas: the one
  * texture the look pass adds. Returns null where there is no DOM (the tests
  * build the world in node), and the caller falls back to a plain lit panel.
@@ -1177,16 +1201,7 @@ export function floorIndicatorTexture(floor) {
   canvas.height = 80;
   const ctx = canvas.getContext && canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.fillStyle = '#0a0d10';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#1d2126';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
-  ctx.fillStyle = '#ffd27a';
-  ctx.font = 'bold 62px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(floor), canvas.width / 2, canvas.height / 2 + 4);
+  drawFloorIndicator(ctx, canvas.width, canvas.height, floor);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;

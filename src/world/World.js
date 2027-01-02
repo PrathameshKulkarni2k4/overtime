@@ -12,6 +12,7 @@ import {
   glazingParts,
   lightPanelGeometry,
   floorIndicatorTexture,
+  drawFloorIndicator,
   mergeByMaterial,
   cctvBodyGeometry,
   cctvHeadGeometry,
@@ -855,6 +856,47 @@ export class World {
     mesh.position.set(at.x, at.y, at.z);
     this.group.add(mesh);
     this.floorIndicator = mesh;
+    // Q16: the number on the display now, and the lamp's own brightness, so
+    // the counter can redraw the one and the flicker dim the other and the
+    // display still goes back to exactly what the look pass set.
+    this.indicatorFloor = floor;
+    this.indicatorBaseIntensity = material.emissiveIntensity;
+  }
+
+  /**
+   * Q16: the lift's floor counter, on the display above the door - the panel
+   * the player is looking at when the car is called. Redraws the one canvas
+   * the look pass made: no new mesh, no new draw call.
+   * @param {number} floor the floor the car is passing (1..5)
+   * @returns {number} the number now on the display
+   */
+  setFloorIndicator(floor) {
+    const value = Number.isFinite(Number(floor)) ? Math.round(Number(floor)) : 0;
+    if (value <= 0) return this.indicatorFloor;
+    this.indicatorFloor = value;
+    const texture = this.indicatorTexture;
+    const canvas = texture && texture.image;
+    if (!canvas || typeof canvas.getContext !== 'function') return value;
+    drawFloorIndicator(canvas.getContext('2d'), canvas.width, canvas.height, value);
+    texture.needsUpdate = true;
+    return value;
+  }
+
+  /**
+   * Q16: the car's light, as a multiplier on the indicator's emissive: 1 is the
+   * look pass's own brightness, 0 is dark. The flicker (src/vfx/liftLight.js)
+   * is what drives it, once per floor passed.
+   * @param {number} level 0..1
+   * @returns {number} the emissive intensity now set
+   */
+  setFloorIndicatorLight(level) {
+    const mesh = this.floorIndicator;
+    if (!mesh || !mesh.material) return 1;
+    const base = Number.isFinite(this.indicatorBaseIntensity) ? this.indicatorBaseIntensity : 1;
+    const value = Math.min(1, Math.max(0, Number.isFinite(Number(level)) ? Number(level) : 1));
+    const next = base * value;
+    if (mesh.material.emissiveIntensity !== next) mesh.material.emissiveIntensity = next;
+    return next;
   }
 
   /**

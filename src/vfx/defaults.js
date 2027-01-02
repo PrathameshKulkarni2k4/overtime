@@ -128,6 +128,12 @@ export const VFX_DEFAULTS = {
 
   // 11. The rearrangement: invisible, it only marks the moment.
   rearrange: { strength: 0.5, seconds: 0.6 },
+
+  // 12. Q16: the lift car's light, flickering once as the car passes a floor.
+  //     No draw call of its own: it multiplies the emissive of the lift's own
+  //     indicator above the door. The pattern is seeded per floor, so a floor
+  //     always flickers the same way (src/vfx/liftLight.js).
+  liftLight: { strength: 0.85, seconds: 0.4, steps: 6, low: 0.16, seed: 1607 },
 };
 
 /**

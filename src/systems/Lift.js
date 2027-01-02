@@ -342,7 +342,10 @@ export class Lift {
           kind: 'ding',
         },
         shaft: this.shaftNoise(),
-        floorTick: tick === null ? this.floor : tick,
+        // Q16: the floor the counter has just ticked to. The arrival is the
+        // last boundary of the ride, so it is ticked on the arrival's own
+        // frame - and not a second time on the frame after it.
+        floorTick: tick,
       };
     }
 

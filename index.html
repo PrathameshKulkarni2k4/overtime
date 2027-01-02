@@ -25,6 +25,10 @@
         <!-- Q15: the unread-mail counter: '2 unread'. Filled by Hud.setUnread(),
              empty (and so hidden) when the inbox has been read. -->
         <span id="unread" aria-live="polite"></span>
+        <!-- Q16: the lift's floor counter: 'LIFT 2', ticking as the car passes
+             each floor. Filled by Hud.setLiftCounter(), empty (and so hidden)
+             while the car is not travelling. -->
+        <span id="lift-counter" aria-live="polite"></span>
         <span id="stamp">v0.0.0</span>
       </div>
       <div id="objective"></div>

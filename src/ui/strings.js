@@ -265,6 +265,10 @@ export const STRINGS = {
   'hud.lift.ride': 'Hold E — ride to floor {floor}',
   'hud.lift.coming': 'The lift is coming…',
   'hud.lift.hint': 'Take the lift to floor {floor}',
+  // Q16: the lift's floor counter, in the top strip while the car is
+  // travelling: 'LIFT 2'. It ticks as the car passes each floor and is empty
+  // (so hidden) the moment the ride ends - Hud.setLiftCounter(0).
+  'hud.lift.counter': 'LIFT {floor}',
 
   // Q15: the inbox is the tension. The countdown to the end of the night sits
   // beside the clock - 'to 9:00 am · 42 min' - and is read from the building's

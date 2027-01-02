@@ -70,6 +70,8 @@ export class Hud {
     this.deadlineEl = document.getElementById('deadline');
     // Q15: how many emails have arrived and not been read yet.
     this.unreadEl = document.getElementById('unread');
+    // Q16: the lift's floor counter, in the same strip while the car travels.
+    this.liftCounterEl = document.getElementById('lift-counter');
     this.stateEl = document.getElementById('state');
     this.noiseEl = document.getElementById('noise-bar');
     this.objectiveEl = document.getElementById('objective');
@@ -167,6 +169,8 @@ export class Hud {
     this.keycardLevel = null;
     /** Q15: the unread emails, counted up on arrival and cleared on a read. */
     this.unreadCount = 0;
+    /** Q16: the floor the lift's counter is showing; 0 when no ride is running. */
+    this.liftCounter = 0;
     /** Q15: minutes to the deadline, last drawn; null until a clock is handed over. */
     this.deadlineMinutes = null;
     if (this.unreadEl && typeof this.unreadEl.setAttribute === 'function') {
@@ -452,6 +456,23 @@ export class Hud {
    */
   mailArrived() {
     return this.setUnread(this.unreadCount + 1);
+  }
+
+  /**
+   * Q16: the lift's floor counter - 'LIFT 2' while the car is travelling, and
+   * nothing at all (the element empties, so the CSS hides it) when it is not.
+   * Game calls this every frame from the lift's own state: the number is the
+   * floor the car is passing, never a timer of the HUD's own.
+   * @param {number} floor the floor the car is passing; 0 clears the readout
+   * @returns {number} the floor now on screen, 0 when the readout is clear
+   */
+  setLiftCounter(floor) {
+    const value = Number.isFinite(Number(floor)) ? Math.max(0, Math.round(Number(floor))) : 0;
+    this.liftCounter = value;
+    if (this.liftCounterEl) {
+      this.liftCounterEl.textContent = value > 0 ? fill(STRINGS['hud.lift.counter'], { floor: value }) : '';
+    }
+    return value;
   }
 
   /**

@@ -263,7 +263,9 @@ describe('A-13: the direction word is the real side of the sound', () => {
 
   it('the lift ding is captioned once, by the positional sound itself', () => {
     expect(gameSrc).not.toContain("this.hud.subtitle('cue.lift.ding')");
-    expect(gameSrc).toContain("this.sound.play('lift_ding', { position: this.world.liftButton })");
+    // Q16: the ding is played at the shaft of the floor the car left, not at
+    // the lift button of the floor the player is standing on.
+    expect(gameSrc).toContain("this.sound.play('lift_ding', { position: liftStep.noise })");
   });
 
   it('directedCue measures the side the way the audio module measures a pan', () => {

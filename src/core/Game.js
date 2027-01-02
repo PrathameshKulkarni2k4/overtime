@@ -19,7 +19,7 @@ import { Hiding } from '../player/Hiding.js';
 import { Manager, escalatedRoute, advanceStepTimer } from '../entities/Manager.js';
 import { Lighting, buzzBand } from '../systems/Lighting.js';
 import { Clock, NightTimer, recordBestTime } from '../systems/Clock.js';
-import { Lift } from '../systems/Lift.js';
+import { Lift, LIFT_STATE } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER, TASK_ORDER_NIGHT_2 } from '../systems/TaskSystem.js';
 import { createNoteSystem, doneFloors } from '../systems/Notes.js';
 import { pickEnding, inCornerOffice } from '../systems/Endings.js';
@@ -27,6 +27,7 @@ import { readRemember, writeRemember, defaultStorage } from '../systems/Remember
 import { objectiveFloor } from '../systems/ObjectiveFloor.js';
 import { currentGoal, guideAim, guideMarkerPlacement, guideVisible } from '../systems/Guide.js';
 import { buildGuideMarker } from '../vfx/GuideMarker.js';
+import { buildLiftLight } from '../vfx/liftLight.js';
 import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
@@ -256,6 +257,12 @@ export class Game {
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });
     // The car starts on the floor the last night left it on.
     this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });
+    // Q16: the car's light, flickering once as it passes each floor. The
+    // counter is the lift's own state; this is only the lamp.
+    this.liftLight = buildLiftLight(CONFIG);
+    // The state the lift was in last frame, so a transition (the doors
+    // shutting after their hold) can be told from a steady state.
+    this.lastLiftState = this.lift.state;
     // The story's three flags. seenNotice and readRecord are set by the notes
     // (floor 1's notice, floor 2's back page); replied by the terminal only.
     this.flags = { seenNotice: false, readRecord: false, replied: false };
@@ -709,6 +716,9 @@ export class Game {
     this.refreshNoteItem(entry);
 
     this.lift.setPosition(this.world.liftButton.x, this.world.liftButton.z);
+    // Q16: the shaft sits on the lift cells of the night being played, so the
+    // ding is heard from the floor the car left on either building.
+    this.lift.setFloorTable(this.floors());
 
     // Twist 1: he walks the objective's floor, not the player's. His route is
     // only rebuilt when that floor is the one the player has just stepped onto.
@@ -1634,6 +1644,41 @@ export class Game {
     this.liftFlash = seconds;
   }
 
+  /**
+   * Q16: the car has just passed a floor. The panel above the door reads that
+   * floor and the car's own light flickers once - the flicker's pattern is
+   * seeded per floor (src/vfx/liftLight.js), so it is the same every ride.
+   * @param {number} floor the floor passed (1..5)
+   * @returns {number} the floor now on the panel
+   */
+  liftFloorTick(floor) {
+    if (this.world && typeof this.world.setFloorIndicator === 'function') {
+      this.world.setFloorIndicator(floor);
+    }
+    this.liftLight.trigger(floor);
+    return floor;
+  }
+
+  /**
+   * Q16: the lift's floor counter on the HUD (only while the car travels) and
+   * the flicker's level on the car's own light. Both read the lift's state:
+   * the counter is the floor the car is passing, the flicker is the level its
+   * last floor boundary left it at.
+   * @param {number} dt seconds
+   * @returns {number} the light's level, 0..1
+   */
+  updateLiftCounter(dt) {
+    const riding = this.lift.state === LIFT_STATE.CALLED;
+    if (this.hud && typeof this.hud.setLiftCounter === 'function') {
+      this.hud.setLiftCounter(riding ? this.lift.counterFloor : 0);
+    }
+    const level = this.liftLight.update(dt);
+    if (this.world && typeof this.world.setFloorIndicatorLight === 'function') {
+      this.world.setFloorIndicatorLight(level);
+    }
+    return level;
+  }
+
   setLiftPanel(color) {
     const panel = this.world.liftPanel;
     if (!panel) return;
@@ -1681,10 +1726,15 @@ export class Game {
     if (liftStep.noise && liftStep.noise.radius > 0) {
       this.noise.emit(liftStep.noise.radius, liftStep.noise.x, liftStep.noise.z);
     }
+    // Q16: the car has just passed a floor - the counter ticks and the car's
+    // light flickers once, on the same frame.
+    if (liftStep.floorTick) this.liftFloorTick(liftStep.floorTick);
     if (liftStep.event === 'arrived') {
       // The ding is positional, so its own caption carries the real side (A-13).
       this.vfx.trigger('liftDoors', { x: this.world.liftButton.x, z: this.world.liftButton.z });
-      this.sound.play('lift_ding', { position: this.world.liftButton });
+      // Q16: heard from the floor the car left, at that floor's shaft - not at
+      // the ear of the player, who is already on the way to the new floor.
+      this.sound.play('lift_ding', { position: liftStep.noise });
       // Twist 2: the arrival dings at the shaft on all five floors, and the far
       // ones are the ones the player is not standing in.
       this.emitShaftNoise(liftStep.shaft);
@@ -1693,6 +1743,13 @@ export class Game {
         this.loadFloor(this.lift.floor);
       }
     }
+    // Q16: the doors hold their moment and then shut; the leaves in the
+    // doorway are told, so the car reads as open, hold, shut.
+    if (this.lift.state === LIFT_STATE.DOORS_SHUT && this.lastLiftState !== LIFT_STATE.DOORS_SHUT) {
+      this.vfx.trigger('liftDoors', { open: false });
+    }
+    this.lastLiftState = this.lift.state;
+    this.updateLiftCounter(dt);
 
     if (this.player.noiseRadius > 0) {
       this.noise.emit(this.player.noiseRadius * this.difficulty.noise, this.player.position.x, this.player.position.z);
@@ -1956,7 +2013,13 @@ export class Game {
       this.hud.setActionHint(STRINGS['hud.lift.coming']);
       return;
     }
-    if (state === 'doors open' && this.lift.floor === this.floorNumber) {
+    if (state === 'doors open' || state === 'doors shut') {
+      // Q16: the doors shut again after their hold, but the car is still
+      // parked here, so the prompt still offers the ride.
+      if (!this.lift.isParkedAt(this.floorNumber)) {
+        this.hud.setActionHint(STRINGS['hud.lift.call']);
+        return;
+      }
       const to = this.lift.nextFloor(this.floorNumber, this.keycardLevel);
       this.hud.setActionHint(STRINGS['hud.lift.ride'].replace('{floor}', String(to)));
       return;
