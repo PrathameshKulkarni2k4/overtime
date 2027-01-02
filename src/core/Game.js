@@ -35,7 +35,7 @@ import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
-import { STRINGS, taskKeysFor } from '../ui/strings.js';
+import { STRINGS, taskKeysFor, filedEmailKey } from '../ui/strings.js';
 import { createSound, duckAmount, distanceBetween, panFor, directionFor, RECIPES } from '../audio/index.js';
 import { createMaterialLibrary, applyMaterials } from '../art/index.js';
 import { Effects } from '../vfx/index.js';
@@ -1454,6 +1454,9 @@ export class Game {
       this.lighting.planFirstPanel(this.firstPanelBeat.minute);
     }
     this.lighting.bindPanels(this.world.group?.getObjectByName?.('ceiling-light-panels') ?? null);
+    // S1: the filing payoff follows the filed count onto every floor - a night
+    // continued from a save keeps the dimming its filed fields earned.
+    this.lighting.setFiledFields(this.filedTasks?.length ?? 0);
     // The quality preset caps how many lamps stay lit (2 on low, 4 otherwise).
     this.applyLampBudget();
   }
@@ -2381,10 +2384,45 @@ export class Game {
     this.clock.advance(this.tasks.clockJump);
     this.keycardLevel = Math.min(CONFIG.keycard.maxLevel, this.keycardLevel + CONFIG.task.keycardGain);
     this.rebuildPatrol();
+    // S1: filing is the win state of the loop - the building answers, all three
+    // within this one frame. Scaled by how many fields are filed and clamped,
+    // so night 1's first field is a nudge and not a beating.
+    this.applyFilingPayoff();
     this.events.emit('filed');
     // Q19: a filed task is a save point - the task, the count and the keycard
     // it just raised all go down together.
     this.saveNight();
+  }
+
+  /**
+   * S1: the building's answer to a filed field. Three named changes, one place:
+   *
+   *  - the floor's lights step down one step (Lighting.setFiledFields -
+   *    CONFIG.lighting.filing.stepPerField per filed field, clamped at .floor,
+   *    so the floor is dim and never pitch black);
+   *  - a new email lands in the inbox (deliverEmail, the one place an email
+   *    arrives: the panel takes it, the unread badge goes up, the ping plays).
+   *    Its text is the string table's email.filed.<n>.* - no UI text here;
+   *  - the Manager goes into his filing shift (Manager.startFiledShift): for
+   *    CONFIG.manager.filing.shiftSeconds he walks the patrol faster and hears
+   *    a noise a little past its own radius, both scaled by the filed count
+   *    and clamped, and both ending on their own when the shift runs out.
+   *
+   * Everything is scaled by the number of filed fields, so the first field of
+   * night 1 is 0.94 on the lights, 1.05x on his patrol speed and 0.6 m on his
+   * hearing - and the fifth is 0.70, 1.25x and 2.4 m, which is the last of it.
+   * @returns {number} the filed count the payoff was applied for
+   */
+  applyFilingPayoff() {
+    const filed = this.filedTasks.length;
+    if (this.lighting && typeof this.lighting.setFiledFields === 'function') {
+      this.lighting.setFiledFields(filed);
+    }
+    if (this.manager && typeof this.manager.startFiledShift === 'function') {
+      this.manager.startFiledShift(CONFIG.manager.filing.shiftSeconds, filed);
+    }
+    this.deliverEmail(filedEmailKey(filed));
+    return filed;
   }
 
   /**

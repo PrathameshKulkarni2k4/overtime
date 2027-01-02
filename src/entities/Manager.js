@@ -37,6 +37,32 @@ export function escalatedRoute(points, filedTasks) {
   return points.slice(0, routeLength(points.length, filedTasks));
 }
 
+/**
+ * S1: the filing payoff - how far past its own radius he hears a noise, in
+ * metres, for a number of filed fields. CONFIG.manager.filing, clamped:
+ * 1 field is 0.6 m, 5 fields or more is 2.4 m.
+ * @param {number} filed how many fields are filed
+ * @returns {number} 0..hearingBonusMax
+ */
+export function filedHearingBonus(filed) {
+  const cfg = CONFIG.manager.filing;
+  const n = Number.isFinite(Number(filed)) ? Math.max(0, Math.floor(Number(filed))) : 0;
+  return Math.min(cfg.hearingBonusMax, cfg.hearingBonusPerField * n);
+}
+
+/**
+ * S1: the filing payoff - how much faster he walks the patrol, as a multiplier
+ * on CONFIG.manager.patrolSpeed, for a number of filed fields. Clamped:
+ * 1 field is 1.05x, 5 fields or more is 1.25x.
+ * @param {number} filed how many fields are filed
+ * @returns {number} 1..1 + patrolSpeedMax
+ */
+export function filedPatrolScale(filed) {
+  const cfg = CONFIG.manager.filing;
+  const n = Number.isFinite(Number(filed)) ? Math.max(0, Math.floor(Number(filed))) : 0;
+  return 1 + Math.min(cfg.patrolSpeedMax, cfg.patrolSpeedPerField * n);
+}
+
 /** Seconds between his footsteps in this state: 1.2 s on patrol, 0.7 s in a chase. */
 export function stepSecondsFor(state) {
   const table = CONFIG.manager.stepSeconds;
@@ -206,6 +232,16 @@ export class Manager {
     this.liftWaitUsed = false;
     this.liftWaitTimer = 0;
     this.liftWaitAt = null;
+    // S1: the filing payoff. A filed field puts him into a short shift: for
+    // `filedShift` seconds he walks the patrol faster and hears a noise past
+    // its own radius (startFiledShift). It runs down in update() and then he
+    // is back at the config's own numbers - a state he enters and leaves.
+    // 0 seconds is no shift, which is how he starts and how every test above
+    // still sees him.
+    this.filedShift = 0;
+    // How many fields the shift was armed with: the two multipliers below are
+    // read off it, clamped.
+    this.filedShiftFields = 0;
     // The body: a low-poly man in a suit (ManagerModel.js). The Group is the
     // root the scene holds; its origin is the floor between his feet, so the
     // mesh sits at y = 0 and his shoes touch the ground.
@@ -213,6 +249,29 @@ export class Manager {
     this.mesh = this.model.group;
     this.mesh.position.set(this.position.x, 0, this.position.z);
     scene.add(this.mesh);
+  }
+
+  /**
+   * S1: a field was filed - he goes into the short filing shift: faster on
+   * the patrol and a wider hearing radius, scaled by how many fields are filed
+   * and clamped (filedPatrolScale, filedHearingBonus). Reversible: the timer
+   * runs down in update() and the shift ends on its own. Nothing else about
+   * him moves - his route, his grid, his corridor, his reachability, his
+   * chase and investigate speeds and his sight are untouched.
+   * @param {number} [seconds] how long the shift lasts; CONFIG.manager.filing.shiftSeconds
+   * @param {number} [filed] how many fields are filed now
+   * @returns {number} the seconds of shift he has left
+   */
+  startFiledShift(seconds = CONFIG.manager.filing.shiftSeconds, filed = 1) {
+    const s = Number.isFinite(Number(seconds)) ? Math.max(0, Number(seconds)) : 0;
+    this.filedShift = s;
+    this.filedShiftFields = Number.isFinite(Number(filed)) ? Math.max(0, Math.floor(Number(filed))) : 0;
+    return this.filedShift;
+  }
+
+  /** True while the filing shift is running (S1). */
+  get filedShiftActive() {
+    return this.filedShift > 0;
   }
 
   /**
@@ -416,6 +475,9 @@ export class Manager {
       return false;
     }
     this.mesh.visible = true;
+    // S1: the filing shift runs down with the clock. When it reaches zero he
+    // is out of it and back at the config's own numbers.
+    if (this.filedShift > 0) this.filedShift = Math.max(0, this.filedShift - dt);
     if (this.graceTimer > 0) {
       this.graceTimer -= dt;
       this.model.update(dt, false, 0);
@@ -438,7 +500,10 @@ export class Manager {
 
     const distToPlayer = Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
     // His own floor only: a noise made on another floor is not heard here.
-    const heardHere = noise.heardAt(this.position.x, this.position.z, floor);
+    // S1: in the filing shift he hears a noise a little past its own radius
+    // (CONFIG.manager.filing.hearingBonusPerField, clamped).
+    const hearingBonus = this.filedShift > 0 ? filedHearingBonus(this.filedShiftFields) : 0;
+    const heardHere = noise.heardAt(this.position.x, this.position.z, floor, hearingBonus);
     const heardClose = distToPlayer < CONFIG.manager.alertDistance && heardHere;
 
     if (this.canSee(player, torchOn) || heardClose) {
@@ -458,7 +523,10 @@ export class Manager {
       : this.state === STATE.INVESTIGATE
         ? CONFIG.manager.investigateSpeed
         : CONFIG.manager.patrolSpeed;
-    const speed = baseSpeed * this.speedScale;
+    const speed = baseSpeed * this.speedScale
+      * (this.filedShift > 0 && this.state === STATE.PATROL
+        ? filedPatrolScale(this.filedShiftFields)
+        : 1);
 
     const dx = this.target.x - this.position.x;
     const dz = this.target.z - this.position.z;

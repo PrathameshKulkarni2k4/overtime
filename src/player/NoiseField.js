@@ -102,17 +102,22 @@ export class NoiseField {
 
   /**
    * Would a noise of this size, made where it was made, be heard here?
+   * S1: `bonus` is a wider hearing radius in metres - the Manager's filing
+   * shift adds it to the noise's own radius. 0 (the default) is the plain
+   * rule every earlier test pins.
    * @param {number} x
    * @param {number} z
    * @param {number} [floor] the floor the listener stands on
+   * @param {number} [bonus] extra hearing radius in metres
    * @returns {boolean}
    */
-  heardAt(x, z, floor = this.floor) {
+  heardAt(x, z, floor = this.floor, bonus = 0) {
     const field = this.fields.get(floorKey(floor));
     if (!field || field.level <= 0) return false;
     const dx = x - field.origin.x;
     const dz = z - field.origin.z;
-    return Math.hypot(dx, dz) <= field.level;
+    const extra = Number.isFinite(bonus) ? Math.max(0, bonus) : 0;
+    return Math.hypot(dx, dz) <= field.level + extra;
   }
 
   /**

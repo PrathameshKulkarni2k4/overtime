@@ -24,6 +24,25 @@ export function taskKeysFor(night = 1) {
   return night === 2 ? TASK_KEYS_NIGHT_2 : TASK_KEYS;
 }
 
+/**
+ * S1: the five filing-payoff emails, one per filed field. The key of the nth
+ * field is `filed.<n>`, so the panel reads the mail out of the same table as
+ * every other one: email.filed.<n>.from / .subject / .body.
+ */
+export const FILED_EMAIL_KEYS = ['filed.1', 'filed.2', 'filed.3', 'filed.4', 'filed.5'];
+
+/**
+ * S1: the email key a filed field lands, clamped to the five the table holds:
+ * the fifth mail is the last one, however many fields are filed.
+ * @param {number} filed how many fields are filed now (1 is the first)
+ * @returns {string} 'filed.1' .. 'filed.5'
+ */
+export function filedEmailKey(filed) {
+  const n = Number.isFinite(Number(filed)) ? Math.floor(Number(filed)) : 1;
+  const i = Math.min(FILED_EMAIL_KEYS.length, Math.max(1, n));
+  return FILED_EMAIL_KEYS[i - 1];
+}
+
 /** The longest an objective line may be, in characters. */
 export const OBJECTIVE_MAX_LENGTH = 60;
 
@@ -567,6 +586,31 @@ export const STRINGS = {
   'email.signature.subject': 'The report is due.',
   'email.signature.body':
     'The corner office on floor 5 is open.\nThe pad is on the desk.\n\nHe is already there.',
+
+  // S1: the filing payoff. A filed field lands one of these in the inbox -
+  // the building answering, one step at a time. Night-neutral: both nights
+  // file fields, and the building is the same building. Read by EmailPanel
+  // through the ordinary email.<key>.* lookup (see filedEmailKey).
+  'email.filed.1.from': 'Building Services',
+  'email.filed.1.subject': 'Field 1 filed - lights adjusted',
+  'email.filed.1.body':
+    'Field 1 is filed.\nThe floor has been dimmed a step.\nHe walks a little quicker now.',
+  'email.filed.2.from': 'Building Services',
+  'email.filed.2.subject': 'Field 2 filed - lights adjusted',
+  'email.filed.2.body':
+    'Field 2 is filed.\nAnother step off the lights.\nHe hears a little further.',
+  'email.filed.3.from': 'Building Services',
+  'email.filed.3.subject': 'Field 3 filed - lights adjusted',
+  'email.filed.3.body':
+    'Field 3 is filed.\nThe floor is dimmer again.\nTwo fields left to file.',
+  'email.filed.4.from': 'Building Services',
+  'email.filed.4.subject': 'Field 4 filed - lights adjusted',
+  'email.filed.4.body':
+    'Field 4 is filed.\nThe lights are down to their floor.\nOne field left.',
+  'email.filed.5.from': 'Building Services',
+  'email.filed.5.subject': 'Field 5 filed - the record is complete',
+  'email.filed.5.body':
+    'Field 5 is filed.\nThe lights stay where they are.\nThere is nothing left to file.',
 
   // The three reminders
   'reminder.printer':

@@ -133,6 +133,22 @@ export function buzzBand(distance) {
   return i;
 }
 
+/**
+ * S1: the filing payoff's dim factor for a number of filed fields: one step
+ * (CONFIG.lighting.filing.stepPerField) off the floor's lights for each field
+ * filed, and it stops at CONFIG.lighting.filing.floor - the floor is dim, never
+ * pitch black. 0 filed is 1 (nothing changes), 1 filed is 0.94, 5 filed or more
+ * is 0.70.
+ * @param {number} filed how many fields are filed
+ * @returns {number} CONFIG.lighting.filing.floor .. 1
+ */
+export function filingDimFactor(filed) {
+  const cfg = CONFIG.lighting.filing;
+  const n = Number.isFinite(Number(filed)) ? Math.floor(Number(filed)) : 0;
+  const steps = Math.min(cfg.maxFields, Math.max(0, n));
+  return Math.max(cfg.floor, 1 - cfg.stepPerField * steps);
+}
+
 export class Lighting {
   /**
    * @param {THREE.Scene} scene
@@ -162,6 +178,27 @@ export class Lighting {
     this.reduceFlicker = Boolean(reduceFlicker);
     /** Q18: the panel the opening brought forward (planFirstPanel), or null. */
     this.firstPanelIndex = null;
+    /**
+     * S1: the filing payoff. How many fields are filed (clamped, see
+     * CONFIG.lighting.filing.maxFields) and the factor they step the floor's
+     * lights down by. 1 until a field is filed, so every number the Q11 tests
+     * pin is the number they pinned.
+     */
+    this.filedFields = 0;
+    this.filedFactor = 1;
+  }
+
+  /**
+   * S1: a field was filed. The floor's lights step down one step (see
+   * filingDimFactor), clamped at CONFIG.lighting.filing.floor.
+   * @param {number} filed how many fields are filed now
+   * @returns {number} the factor the floor's lights are multiplied by
+   */
+  setFiledFields(filed) {
+    this.filedFactor = filingDimFactor(filed);
+    this.filedFields = Math.min(CONFIG.lighting.filing.maxFields,
+      Math.max(0, Number.isFinite(Number(filed)) ? Math.floor(Number(filed)) : 0));
+    return this.filedFactor;
   }
 
   /**
@@ -330,12 +367,15 @@ export class Lighting {
         if (state === 'flickering') factor *= this.stutter(lamp, minutes);
       }
       lamp.factor = factor;
-      lamp.light.intensity = lamp.base * factor * this.level;
-      lamp.glow = state === 'dead' ? 0 : clamp01(factor * this.level);
+      // S1: the filing payoff multiplies the whole floor - the lamps and the
+      // room light alike - by filedFactor (1 until a field is filed).
+      lamp.light.intensity = lamp.base * factor * this.level * this.filedFactor;
+      lamp.glow = state === 'dead' ? 0 : clamp01(factor * this.level * this.filedFactor);
     }
 
     this.deadCount = dead;
-    this.ambientLevel = this.level * Math.max(shut.ambientFloor, 1 - shut.ambientStep * dead);
+    this.ambientLevel = this.level * this.filedFactor
+      * Math.max(shut.ambientFloor, 1 - shut.ambientStep * dead);
     this.hemi.intensity = cfg.hemiBase * this.ambientLevel;
     this.ambient.intensity = cfg.ambientBase * this.ambientLevel;
     this.updatePanels();

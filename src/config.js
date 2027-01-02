@@ -59,6 +59,21 @@ export const CONFIG = {
     // pathReplanSeconds is the least time between two searches.
     pathBudgetCells: 48,
     pathReplanSeconds: 0.35,
+    // S1: the filing payoff. A filed field puts him into a short shift
+    // (Manager.startFiledShift): he walks the patrol faster and he hears a
+    // noise a little past its own radius. It runs out after shiftSeconds and
+    // he is back at the numbers above - a state he enters and leaves. Both
+    // terms are per filed field and clamped (filedHearingBonus /
+    // filedPatrolScale in Manager.js): 1 field is 1.05x and 0.6 m, 5 fields is
+    // 1.25x and 2.4 m. Only patrol speed moves; the chase and investigate
+    // speeds, the corridor and his reachability are untouched.
+    filing: {
+      shiftSeconds: 12,
+      hearingBonusPerField: 0.6,
+      hearingBonusMax: 2.4,
+      patrolSpeedPerField: 0.05,
+      patrolSpeedMax: 0.25,
+    },
   },
   // Difficulty (M5): the three levels the options panel offers (Settings.js,
   // SETTINGS_SPEC.difficulty) and the numbers the design book gives each: the
@@ -380,6 +395,11 @@ export const CONFIG = {
       // plays the same night.
       seed: 11,
     },
+    // S1: the filing payoff. Every filed field steps the floor's lights down
+    // one more step (Lighting.setFiledFields / filingDimFactor), and the steps
+    // stop at `floor` so the floor is dim, never pitch black: 1, 0.94, 0.88,
+    // 0.82, 0.76 and 0.70 from the fifth field on.
+    filing: { stepPerField: 0.06, floor: 0.7, maxFields: 5 },
     // Q11: the buzz of the nearest lit panel. The loop is a positional voice,
     // so its volume is set when it starts: `bands` are the distance edges (m)
     // the player has to cross before it is restarted at the new distance.
