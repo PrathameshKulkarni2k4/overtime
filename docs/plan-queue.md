@@ -54,8 +54,10 @@ game (a screenshot or a measured number — never "it looks fine").
       storage, swap on conflict), `src/ui/ControlsPanel.js` (the screen, off the pause card
       — the ten-option table is untouched), `Input.js` reads the bound codes, `Tab` and the
       interact/hide pair follow the rebind. 110 new tests.
-- [ ] **Q3 Gamepad support** — left stick moves, right stick looks, A interacts, B crouches,
-      X torches, Start pauses; one browser test with a fake gamepad.
+- [x] **Q3 Gamepad support** — DONE: `src/core/Gamepad.js`, a pure reader of the Gamepad API
+      (standard layout, radial dead zone 0.2), merged into `Input` as a third device beside
+      the keyboard and the touch layer. Left stick moves, right stick looks, A interact,
+      B crouch, X torch, Start pause; no pad = unchanged. 31 new tests.
 - [ ] **Q4 Subtitles to 13 of 13** — every recipe in `src/audio/recipes.js` has a subtitle
       string and a call site.
 - [ ] **Q5 A local speedrun timer and a reduce-motion mode** — the ending screen shows the
