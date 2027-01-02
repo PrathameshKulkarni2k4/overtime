@@ -92,9 +92,10 @@ game (a screenshot or a measured number — never "it looks fine").
       6 FAIL) against v1.0.0: it still expects the v0.5.1 build stamp, KEYCARD 1 at the
       start and a title click that headless SwiftShader cannot do. Bring the expectations up
       to the shipped game and get a green run with a screenshot.
-- [ ] **Q10 The leaderboard and the daily seed** — a Supabase table, a submit on the ending
-      screen, a top-20 list; offline play still works and submits nothing. Needs the owner's
-      Supabase project: ask before building.
+- [ ] **Q10 The leaderboard and the daily seed** — BLOCKED ON THE OWNER: it needs the
+      owner's Supabase project (a table, a submit on the ending screen, a top-20 list;
+      offline play still works and submits nothing). The queue skips it and asks before
+      building.
 
 ## The office tension — make it feel like a corporate building after hours
 
