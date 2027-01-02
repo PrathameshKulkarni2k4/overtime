@@ -29,6 +29,7 @@ Nothing is mixed louder than it.
 | `printer_far` | Printer, far | 90 Hz saw through a low-pass at 420 Hz with a 6 Hz pulse + thin paper noise | 3200 ms | -26 dB | 6 | `sub.printer_far` | a printer spools, far off |
 | `door_far` | Door, another floor | 95 to 48 Hz sine thud + low-passed body noise + a latch click 0.35 s in | 1100 ms | -26 dB | 6 | `sub.door_far` | a door closes, another floor |
 | `lift_ding_far` | Lift ding, far | two sine partials at 880 and 1320 Hz through a low-pass at 900 Hz, long decay | 1400 ms | -26 dB | 6 | `sub.lift_ding_far` | a lift dings, far off |
+| `new_mail` | New mail | one sine ping at 660 Hz with a fifth above it, short decay | 180 ms | -12 dB | 5 | `sub.new_mail` | new mail in the inbox |
 
 ## The building's night sounds (Q12)
 

@@ -96,7 +96,8 @@ describe('Q4: 13 of 13 — every recipe has a subtitle and a call site', () => {
     // Q12: the building's night sounds are five new recipes (hvac_hum,
     // rain_glass, printer_far, door_far, lift_ding_far), so the Q4 count of 13
     // moves to 18. Nothing was removed: the first thirteen are unchanged.
-    expect(SOUND_KEYS.length).toBe(18);
+    // Q15: the new-mail ping (new_mail) is the nineteenth.
+    expect(SOUND_KEYS.length).toBe(19);
     expect(SOUND_KEYS.slice(0, 13)).toEqual([
       'footstep_manager', 'caught_sting', 'footstep_carpet', 'keyboard', 'printer',
       'stamp', 'phone_ring', 'server_beep', 'lift_ding', 'email_chime', 'hum',

@@ -213,6 +213,8 @@ export const SUBTITLE_KEYS = [
   'sub.printer_far',
   'sub.door_far',
   'sub.lift_ding_far',
+  // Q15: the new-mail ping that plays when an email arrives in the panel.
+  'sub.new_mail',
 ];
 
 /** The three footstep states the player's own cue is captioned by. */
@@ -263,6 +265,16 @@ export const STRINGS = {
   'hud.lift.ride': 'Hold E — ride to floor {floor}',
   'hud.lift.coming': 'The lift is coming…',
   'hud.lift.hint': 'Take the lift to floor {floor}',
+
+  // Q15: the inbox is the tension. The countdown to the end of the night sits
+  // beside the clock - 'to 9:00 am · 42 min' - and is read from the building's
+  // own clock, the one the HUD already shows, so it never runs while paused.
+  'hud.deadline': 'to {time} · {minutes} min',
+  // The unread counter in the same strip: '2 unread'. Nothing on screen when
+  // the inbox is empty (Hud.setUnread() clears the element).
+  'hud.unread': '{count} unread',
+  // Its accessible name, so the count is never carried by the glyph alone.
+  'hud.unread.label': 'Unread emails',
 
   // Objective lines - one per task, and one for each end of a task.
   // 60 characters or fewer, one line each. Each one says what to DO and WHICH
@@ -466,6 +478,8 @@ export const STRINGS = {
   'sub.printer_far': 'a printer spools, far off',
   'sub.door_far': 'a door closes, another floor',
   'sub.lift_ding_far': 'a lift dings, far off',
+  // Q15: the cue for the new-mail ping (recipe new_mail).
+  'sub.new_mail': 'new mail in the inbox',
 
   // Email panel labels
   'email.label.from': 'From',

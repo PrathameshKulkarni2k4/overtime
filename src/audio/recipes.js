@@ -280,6 +280,29 @@ export const RECIPES = Object.freeze({
     subtitle: 'a lift dings, far off',
     subtitleKey: 'sub.lift_ding_far',
   }),
+
+  /* ------------------------------------------------ Q15: the inbox is the tension */
+
+  /*
+   * An email landing in the panel gets its own cue, so the arrival is heard and
+   * not only filed away: one soft ping, a fifth up, shorter than the filing
+   * chime. It rides the same interface bus (-12 dB) and is played with no
+   * position - the mail arrives in the panel, not in the room - and it is never
+   * a quiet cue (QUIET_CUES in Game.js): it is the one thing the player must
+   * not miss.
+   */
+  new_mail: Object.freeze({
+    key: 'new_mail',
+    name: 'New mail',
+    recipe: 'one sine ping at 660 Hz with a fifth above it, short decay',
+    length: 0.18,
+    looped: false,
+    layer: 'interface',
+    gainDb: -12,
+    priority: 5,
+    subtitle: 'new mail in the inbox',
+    subtitleKey: 'sub.new_mail',
+  }),
 });
 
 /** Every sound key, in table order. */

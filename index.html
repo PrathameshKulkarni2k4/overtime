@@ -13,10 +13,18 @@
     <div id="hud">
       <div class="hud-top">
         <span id="clock">8:14 pm</span>
+        <!-- Q15: the countdown to the 9:00 am deadline, beside the clock, so the
+             deadline is always on screen. Filled by Hud.renderDeadline() from the
+             building's own clock (the one above) - never a wall-clock timer. Empty
+             (and so hidden) until a clock is handed over. -->
+        <span id="deadline"></span>
         <!-- The floor the player is on: filled by hud.setFloor(), and empty
              (so hidden, no plate) until Game says. -->
         <span id="floor"></span>
         <span id="keycard"></span>
+        <!-- Q15: the unread-mail counter: '2 unread'. Filled by Hud.setUnread(),
+             empty (and so hidden) when the inbox has been read. -->
+        <span id="unread" aria-live="polite"></span>
         <span id="stamp">v0.0.0</span>
       </div>
       <div id="objective"></div>

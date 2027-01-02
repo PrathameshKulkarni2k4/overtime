@@ -12,6 +12,12 @@ export class EmailPanel {
     this.bodyEl = document.getElementById('email-body');
     this.key = null;
     this.visible = false;
+    /**
+     * Q15: called when the panel comes up, i.e. the player has opened the mail
+     * and is reading it. Game wires it to hud.clearUnread(); the panel itself
+     * knows nothing about a HUD, and it still never pauses the game.
+     */
+    this.onRead = null;
   }
 
   /**
@@ -89,6 +95,8 @@ export class EmailPanel {
     if (visible === this.visible) return;
     this.visible = visible;
     this.panelEl.classList.toggle('hidden', !visible);
+    // Q15: the mail has been read the moment the panel is held open.
+    if (visible && typeof this.onRead === 'function') this.onRead();
   }
 }
 

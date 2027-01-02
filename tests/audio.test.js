@@ -166,6 +166,8 @@ describe('the recipe table', () => {
       'printer_far',
       'door_far',
       'lift_ding_far',
+      // Q15: the new-mail ping that plays when an email arrives in the panel.
+      'new_mail',
     ]);
   });
 

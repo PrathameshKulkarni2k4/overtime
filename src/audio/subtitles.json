@@ -16,5 +16,6 @@
   "rain_glass": "rain on the glass",
   "printer_far": "a printer spools, far off",
   "door_far": "a door closes, another floor",
-  "lift_ding_far": "a lift dings, far off"
+  "lift_ding_far": "a lift dings, far off",
+  "new_mail": "new mail in the inbox"
 }

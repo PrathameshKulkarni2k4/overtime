@@ -8,7 +8,7 @@ import {
   taskKeysFor,
 } from './strings.js';
 import { settings as defaultSettings } from './Settings.js';
-import { formatRunTime } from '../systems/Clock.js';
+import { formatRunTime, formatClockLabel } from '../systems/Clock.js';
 import { PauseScreen } from './PauseScreen.js';
 import { GuideCard } from './GuideCard.js';
 
@@ -22,17 +22,54 @@ function formatBuildTime(iso) {
 }
 
 /**
+ * Q15: the minutes left on the night's clock, read from the building's own
+ * clock - the same state the HUD already prints as '8:14 pm'. Never negative,
+ * and null when the clock cannot say (a stub with no numbers on it).
+ * @param {{minutes?: number, endMinutes?: number}|null} clock
+ * @returns {number|null}
+ */
+export function minutesToDeadline(clock) {
+  if (!clock) return null;
+  const end = Number(clock.endMinutes);
+  const now = Number(clock.minutes);
+  if (!Number.isFinite(end) || !Number.isFinite(now)) return null;
+  return Math.max(0, end - now);
+}
+
+/**
+ * Q15: the countdown line beside the clock: 'to 9:00 am · 42 min'. The deadline
+ * is the clock's own endMinutes, so the words and the minutes come from the
+ * same place; the minutes round up, so '1 min' is on screen for the whole last
+ * minute and '0 min' only once the night is over.
+ * @param {{minutes?: number, endMinutes?: number}|null} clock
+ * @returns {string} the line, or '' when the clock cannot say
+ */
+export function deadlineLine(clock) {
+  const left = minutesToDeadline(clock);
+  if (left === null) return '';
+  return fill(STRINGS['hud.deadline'], {
+    time: formatClockLabel(Number(clock.endMinutes)),
+    minutes: Math.ceil(left),
+  });
+}
+
+/**
  * The DOM layer over the canvas: the HUD, the caught overlay, the note card and
  * the ending screens. Every player-facing string comes from strings.js.
  *
- * The HUD is the clock, the floor, the objective line with the lift hint under
- * it, the noise bar, the Manager state word, the build stamp and the keycard
- * level - and nothing else.
+ * The HUD is the clock with the 9:00 am countdown and the unread-mail counter
+ * beside it, the floor, the objective line with the lift hint under it, the
+ * noise bar, the Manager state word, the build stamp and the keycard level -
+ * and nothing else.
  */
 export class Hud {
   constructor() {
     // The HUD
     this.clockEl = document.getElementById('clock');
+    // Q15: the countdown to 9:00 am, beside the clock, read from the same clock.
+    this.deadlineEl = document.getElementById('deadline');
+    // Q15: how many emails have arrived and not been read yet.
+    this.unreadEl = document.getElementById('unread');
     this.stateEl = document.getElementById('state');
     this.noiseEl = document.getElementById('noise-bar');
     this.objectiveEl = document.getElementById('objective');
@@ -128,6 +165,13 @@ export class Hud {
     }
 
     this.keycardLevel = null;
+    /** Q15: the unread emails, counted up on arrival and cleared on a read. */
+    this.unreadCount = 0;
+    /** Q15: minutes to the deadline, last drawn; null until a clock is handed over. */
+    this.deadlineMinutes = null;
+    if (this.unreadEl && typeof this.unreadEl.setAttribute === 'function') {
+      this.unreadEl.setAttribute('aria-label', STRINGS['hud.unread.label']);
+    }
     /** The floor the player is standing on, once Game has said (hud.setFloor). */
     this.floorNumber = 0;
     this.floorName = '';
@@ -358,11 +402,65 @@ export class Hud {
    */
   update({ clock, state, noise, maxNoise, objective, keycard, floor }) {
     this.clockEl.textContent = clock.label;
+    this.renderDeadline(clock);
     this.stateEl.textContent = STRINGS[`hud.state.${state}`] ?? state;
     this.noiseEl.style.width = `${Math.min(100, (noise / maxNoise) * 100)}%`;
     if (floor && typeof floor === 'object') this.setFloor(floor.number, floor.name);
     if (objective) this.setObjective(objective);
     if (typeof keycard === 'number') this.setKeycard(keycard);
+  }
+
+  /**
+   * Q15: the 9:00 am countdown, beside the clock.
+   *
+   * It is not a wall-clock timer: it is the building's clock's own end minus its
+   * own minutes, the two numbers the HUD is handed every frame (Game.update
+   * passes `clock`). So it stops when the clock stops - pausing the night stops
+   * the clock, and the countdown with it - and filing a task, which jumps the
+   * clock forty minutes, takes forty minutes off the countdown.
+   *
+   * @param {{minutes?: number, endMinutes?: number}} clock
+   * @returns {string} the line now on screen, or '' when the clock cannot say
+   */
+  renderDeadline(clock) {
+    const left = minutesToDeadline(clock);
+    this.deadlineMinutes = left;
+    const text = deadlineLine(clock);
+    if (this.deadlineEl) this.deadlineEl.textContent = text;
+    return text;
+  }
+
+  /**
+   * Q15: the unread-mail counter: '2 unread', or nothing at all when it is 0.
+   * @param {number} count how many emails are waiting to be read
+   * @returns {number} the count now on screen
+   */
+  setUnread(count) {
+    const value = Number.isFinite(Number(count)) ? Math.max(0, Math.round(Number(count))) : 0;
+    this.unreadCount = value;
+    if (this.unreadEl) {
+      this.unreadEl.textContent = value > 0 ? fill(STRINGS['hud.unread'], { count: value }) : '';
+    }
+    return value;
+  }
+
+  /**
+   * Q15: an email has arrived. The counter goes up by one and the element is on
+   * screen from that frame. Game calls this from deliverEmail(), on the same
+   * frame the chime plays.
+   * @returns {number} the count now on screen
+   */
+  mailArrived() {
+    return this.setUnread(this.unreadCount + 1);
+  }
+
+  /**
+   * Q15: the player has opened the email panel and read the mail. The counter
+   * clears - 0, and the element is empty (and so hidden) again.
+   * @returns {number} always 0
+   */
+  clearUnread() {
+    return this.setUnread(0);
   }
 
   /**

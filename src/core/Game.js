@@ -287,6 +287,12 @@ export class Game {
     this.managerStepTimer = 0;
     this.applyDifficulty();
     this.email = new EmailPanel();
+    // Q15: holding Tab to read the mail clears the unread counter. The panel
+    // itself owns no HUD: it says the mail was read, and Game is what knows
+    // where the count lives.
+    this.email.onRead = () => {
+      if (this.hud) this.hud.clearUnread();
+    };
     this.events = new EventBus();
     this.input = new Input();
     // The pause button on the touch layer (M6) asks the same question Esc asks:
@@ -414,7 +420,7 @@ export class Game {
     this.applySetting('reduceFlicker', this.settings.get('reduceFlicker'));
     this.applySetting('reduceMotion', this.settings.get('reduceMotion'));
     this.applySetting('headBob', this.settings.get('headBob'));
-    this.email.receive(this.tasks.emailKey);
+    this.deliverEmail(this.tasks.emailKey, { chime: false });
     this.hud.applyStaticText();
     // Q9: the how-to-play card, the objective lines and the ending all read the
     // night that is about to be played, so the HUD is told before the title is up.
@@ -495,6 +501,8 @@ export class Game {
     this.ended = false;
     if (this.manager && typeof this.manager.resetLiftWait === 'function') this.manager.resetLiftWait();
     if (this.email) this.email.receive(this.tasks.emailKey);
+    // Q15: a fresh night's inbox holds one unread email, and the counter says so.
+    if (this.hud) this.hud.setUnread(this.email && this.email.key ? 1 : 0);
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
     if (this.hud) {
       if (typeof this.hud.setNight === 'function') this.hud.setNight(value);
@@ -1730,7 +1738,7 @@ export class Game {
     this.refreshNoteItem();
     this.updateLiftPrompt();
     if (result.event === 'filed') this.fileTask();
-    if (result.event === 'unlocked') this.email.receive(this.tasks.emailKey);
+    if (result.event === 'unlocked') this.deliverEmail(this.tasks.emailKey);
     // The server's beeps and the cue a completed hold makes (audit A-12).
     if (result.event === 'beep') this.sound.play('server_beep', { position: this.tasks.task.origin });
     if (result.event === 'complete') this.playTaskCue();
@@ -1816,6 +1824,29 @@ export class Game {
     this.guide = { goal, ...guideAim(player, goal) };
     this.guideMarker.setVisible(true);
     this.guideMarker.update(dt, guideMarkerPlacement(player, goal, CONFIG.guide), player.yaw);
+  }
+
+  /**
+   * Q15: an email arrives. One place does all three things the inbox does: the
+   * panel takes the mail (so the sender line and the body are on Tab), the
+   * unread counter goes up by one, and the new-mail ping plays.
+   *
+   * `chime: false` is for the two moments the mail is there without anything
+   * arriving in the player's ears: the mail the night boots with, and the one
+   * a night change puts back in the panel. Everything else - the next job's
+   * email, when the task chain unlocks it - chimes.
+   *
+   * @param {string} key the email key ('printer', 'file', 'signature', ...)
+   * @param {{chime?: boolean}} [options]
+   * @returns {number} the unread count now on screen
+   */
+  deliverEmail(key, { chime = true } = {}) {
+    if (this.email && typeof this.email.receive === 'function') this.email.receive(key);
+    const unread = this.hud && typeof this.hud.mailArrived === 'function'
+      ? this.hud.mailArrived()
+      : 0;
+    if (chime && this.sound) this.sound.play('new_mail');
+    return unread;
   }
 
   /** Filing a task jumps the clock, raises the keycard level and shortens the patrol. */

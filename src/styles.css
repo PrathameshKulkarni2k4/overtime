@@ -33,6 +33,16 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #objective-hint:empty { display: none; }
 /* The floor label is empty until Game tells the HUD which floor it is. */
 #floor:empty { display: none; }
+/* Q15: the countdown is empty until a clock is handed over, and the unread
+   counter is empty whenever the inbox has been read: no plate, no gap. */
+#deadline:empty { display: none; }
+#unread:empty { display: none; }
+/* The countdown reads as one quiet line beside the clock, the same dim colour
+   the rest of the top strip uses (4.5:1 on the plate, audit A-01). */
+#deadline { font-size: 0.857em; letter-spacing: 0.06em; color: #9aa5b1; font-variant-numeric: tabular-nums; }
+/* The unread counter is the one thing in the strip that is allowed to be amber:
+   it is the mail you have not read. #e0a33c on the plate is 8.8:1. */
+#unread { font-size: 0.786em; letter-spacing: 0.14em; color: #e0a33c; }
 #objective { align-self: flex-start; }
 #objective-hint { align-self: flex-start; font-size: 0.857em; letter-spacing: 0.06em; color: #e0a33c; }
 #state { align-self: flex-start; }

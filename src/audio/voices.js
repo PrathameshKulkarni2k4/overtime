@@ -318,6 +318,25 @@ export const VOICES = {
     }
   },
 
+  /* Q15: one soft sine ping at 660 Hz with a fifth above it, short decay. */
+  new_mail(ctx, out, t0, recipe) {
+    const dur = recipe.length;
+    const notes = [
+      [659.25, 0, dur], // E5, the ping
+      [987.77, dur * 0.22, dur * 0.78], // B5, a fifth up, the tail
+    ];
+    for (const [frequency, offset, length] of notes) {
+      const at = t0 + offset;
+      const tone = osc(ctx, 'sine', frequency, at);
+      const level = ctx.createGain();
+      envelope(level.gain, at, length, { attack: 0.004, curve: 3.2 });
+      tone.connect(level);
+      level.connect(out);
+      tone.start(at);
+      tone.stop(at + length + 0.02);
+    }
+  },
+
   /* 1 kHz square, 60 ms. */
   server_beep(ctx, out, t0, recipe) {
     const dur = recipe.length;

@@ -1,5 +1,20 @@
 import { CONFIG } from '../config.js';
 
+/**
+ * Game minutes as the building clock's label: '8:14 pm'. Minutes past midnight,
+ * so 24:00 + 540 (the end of the night) reads '9:00 am'.
+ * @param {number} minutes
+ * @returns {string}
+ */
+export function formatClockLabel(minutes) {
+  const total = ((Number(minutes) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(total / 60);
+  const m = Math.floor(total % 60);
+  const suffix = h24 >= 12 ? 'pm' : 'am';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
 export class Clock {
   constructor({ startMinutes, endMinutes, minutesPerSecond } = CONFIG.clock) {
     this.startMinutes = startMinutes;
@@ -29,12 +44,7 @@ export class Clock {
   }
 
   get label() {
-    const total = this.minutes % 1440;
-    const h24 = Math.floor(total / 60);
-    const m = Math.floor(total % 60);
-    const suffix = h24 >= 12 ? 'pm' : 'am';
-    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+    return formatClockLabel(this.minutes);
   }
 }
 
