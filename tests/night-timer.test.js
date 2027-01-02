@@ -235,7 +235,17 @@ function makeGame({ storage = makeStorage(), timer = null } = {}) {
   game.flags = { seenNotice: false, readRecord: false, replied: false };
   game.filedTasks = [];
   game.floorNumber = 1;
-  game.player = { position: { x: 0, z: 0 } };
+  game.player = {
+    position: { x: 0, z: 0 },
+    // Q18: startNight() begins the opening move, which reads the player's eye
+    // off the camera and its look off the player.
+    camera: { position: { x: 0, y: 1.6, z: 0, set() {} }, rotation: { x: 0, y: Math.PI } },
+    yaw: Math.PI,
+    pitch: 0,
+    hidden: false,
+    crouching: false,
+    bobOffset: 0,
+  };
   game.guideMarker = { setVisible() {} };
   game.remember = { nights: 0, ending: null, floor: null, filed: [] };
   game.storage = storage;

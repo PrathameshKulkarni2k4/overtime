@@ -151,10 +151,12 @@ at this hour.
       a noticeboard with the building's five rules, one draw call. 3–7 monitors a floor on
       both nights. +3 draw calls a floor (pin 71 → 74 in node). 39 new tests
       (`tests/paperwork-q17.test.js`); sound count pins 19 → 20.
-- [ ] **Q18 The first minute** — the title screen drops into the seat: the camera comes
-      down, the clock ticks to 8:14 pm, the first panel goes out, and the first email
-      arrives. One smooth move, no cut. `src/core/Game.js`, `src/vfx/**`.
-      Acceptance: pressing Enter plays the move; the night is playable the moment it ends.
+- [x] **Q18 The first minute** — DONE: the title fades while the camera eases from 2.6 m up
+      and 2.4 m behind the eye down into the seat over 1.8 s (cubic ease, following the live
+      eye pose). The clock is held at 8:14 pm through the move; on the landing frame it starts,
+      the first email arrives (chime + badge) and the first panel is armed to die ~11 s later.
+      Any movement key skips it; reduce-motion makes it a cut. 35 tests.
+      `src/vfx/openMove.js`, `src/systems/Lighting.js` (`planFirstPanel`).
 - [ ] **Q19 Save and resume a night** — the night can be left and picked up: the floor, the
       task, the keycard, the clock and the flags in localStorage, one "continue" line on the
       title. `src/core/Game.js`, `src/ui/strings.js`. Acceptance: quit at floor 3 with two

@@ -160,6 +160,8 @@ export class Lighting {
     this.panelColour = new THREE.Color(1, 1, 1);
     /** A-05: with this on the flicker is dropped; only the clock's dim is left. */
     this.reduceFlicker = Boolean(reduceFlicker);
+    /** Q18: the panel the opening brought forward (planFirstPanel), or null. */
+    this.firstPanelIndex = null;
   }
 
   /**
@@ -208,7 +210,49 @@ export class Lighting {
       lamp.state = 'lit';
       lamp.panelValue = -1;
     });
+    // Q18: a fresh schedule has no panel brought forward yet; Game's
+    // armFirstPanel()/applyLamps() re-arms the opening's beat if it is still due.
+    this.firstPanelIndex = null;
     return deathAt;
+  }
+
+  /**
+   * Q18: the first panel. Bring one panel's death forward to `minutes`, so the
+   * opening minute has a beat of its own without touching the night's plan.
+   *
+   * Which one: the panel whose scheduled death comes first, i.e. the one
+   * shutdownSchedule() was going to take first anyway. It dies early and the
+   * rest of the schedule is left exactly as planShutdown() wrote it - the same
+   * panels die over the night, the same panels burn all night (minLit holds),
+   * and every other panel keeps its own minute. Nothing here calls
+   * shutdownSchedule() again and no number in CONFIG.lighting.shutdown moves,
+   * so the Q11 schedule and its tests are the same schedule.
+   *
+   * The panel keeps its own dying window: it is `dyingMinutes` of clock before
+   * `minutes` that it starts to stutter, so a minute that is closer than that
+   * to the start of the night has the panel stuttering from the first frame
+   * and then going out - which is what the opening wants.
+   *
+   * @param {number} minutes the clock minute the panel should die at
+   * @returns {number|null} the panel's index, or null when no panel can be
+   *          brought forward (a floor where every panel burns all night)
+   */
+  planFirstPanel(minutes) {
+    if (!Number.isFinite(minutes)) return null;
+    let pick = -1;
+    let first = Infinity;
+    this.lamps.forEach((lamp, i) => {
+      if (lamp.deathAt == null || !Number.isFinite(lamp.deathAt)) return;
+      if (lamp.deathAt < first) {
+        first = lamp.deathAt;
+        pick = i;
+      }
+    });
+    if (pick < 0) return null;
+    this.lamps[pick].deathAt = minutes;
+    this.lamps[pick].panelValue = -1;
+    this.firstPanelIndex = pick;
+    return pick;
   }
 
   /**

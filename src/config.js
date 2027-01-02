@@ -75,6 +75,34 @@ export const CONFIG = {
     // Twist 3: game minutes the reply to the blank sender costs (twists.md 3).
     replyPenalty: 20,
   },
+  // Q18: the first minute. Pressing Enter at the title does not cut to the
+  // seat: the camera comes down from above and behind the desk over `seconds`,
+  // the clock holds at 8:14 pm (CONFIG.clock.startMinutes) until it lands, the
+  // first email arrives with the landing, and one ceiling panel goes out
+  // inside the first minute. The path itself is src/vfx/openMove.js.
+  intro: {
+    // How long the camera move takes, in seconds. The brief asks for ~1.5-2 s:
+    // an ease, not a cut. A movement key lands it at once; reduce motion makes
+    // it a cut outright.
+    seconds: 1.8,
+    // Where the move starts, measured from the player's eye at the title click:
+    // metres above it, metres behind it (the desk is in front), and the pitch
+    // the opening shot looks down at the desk with, in radians.
+    above: 2.6,
+    behind: 2.4,
+    pitch: -0.62,
+    // How long the title overlay takes to fade out, in seconds. src/styles.css
+    // carries the same number as --title-fade, and the overlay's fade runs from
+    // the same click the move does.
+    titleFade: 0.9,
+    // Real seconds after the move lands that the first ceiling panel goes out.
+    // The building's clock runs at CONFIG.clock.minutesPerSecond (0.4 a second
+    // at standard difficulty), so eleven seconds is 4.4 clock minutes - well
+    // inside the first minute, and long enough after the landing to be its own
+    // beat rather than part of the move. One panel, once: the rest of the night
+    // is Q11's seeded schedule (CONFIG.lighting.shutdown).
+    firstPanelSeconds: 11,
+  },
   // Hold-to-work: the key, how close you must stand, and the pulse it makes.
   interact: {
     key: 'KeyE',

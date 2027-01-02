@@ -27,8 +27,8 @@ import { readRemember, writeRemember, defaultStorage } from '../systems/Remember
 import { objectiveFloor } from '../systems/ObjectiveFloor.js';
 import { currentGoal, guideAim, guideMarkerPlacement, guideVisible } from '../systems/Guide.js';
 import { buildGuideMarker } from '../vfx/GuideMarker.js';
+import { openingStart, openingPose } from '../vfx/openMove.js';
 import { buildLiftLight } from '../vfx/liftLight.js';
-import { createSeatIntro, SEAT_INTRO_SECONDS } from '../vfx/seatIntro.js';
 import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
@@ -338,6 +338,13 @@ export class Game {
     // The night has started once the title overlay is down: the cues that
     // belong to the night (a ringing phone, a buzzing lamp) wait for it.
     this.started = false;
+    // Q18: the opening move - { elapsed, seconds, from, done } while the camera
+    // is easing down from above the desk, and null once it has landed. The path
+    // is src/vfx/openMove.js; Game is the one that writes it onto the camera.
+    this.intro = null;
+    // Q18: the first panel's beat - the clock minute one ceiling panel is due to
+    // go out at, and whether it already has. Null until the move lands.
+    this.firstPanelBeat = null;
     // The scripted desk phone: which ring is due, and the loop playing now.
     this.phoneRingIndex = 0;
     this.phoneRingTimer = 0;
@@ -421,11 +428,6 @@ export class Game {
     // title, the pause screen, the caught sheet and the ending.
     this.guideMarker = buildGuideMarker(CONFIG.guide);
     this.scene.add(this.guideMarker.object);
-    // Q18: the first minute - the move the title screen drops into the seat
-    // with (src/vfx/seatIntro.js). It is built here and started by startNight();
-    // updateSeatIntro() steps it and applies its camera offset.
-    this.seatIntro = createSeatIntro();
-    this.seatIntroSeconds = SEAT_INTRO_SECONDS;
     this.guide = null;   // { goal, turn, distance }, refreshed every frame
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
 
@@ -434,6 +436,10 @@ export class Game {
     this.applySetting('reduceMotion', this.settings.get('reduceMotion'));
     this.applySetting('headBob', this.settings.get('headBob'));
     this.deliverEmail(this.tasks.emailKey, { chime: false });
+    // Q18: the first email is in the panel from boot, but it does not arrive
+    // until the opening move lands - that is the moment the chime plays and the
+    // unread badge comes up (finishOpeningMove). Nothing is unread on the title.
+    if (this.hud && typeof this.hud.setUnread === 'function') this.hud.setUnread(0);
     this.hud.applyStaticText();
     // Q9: the how-to-play card, the objective lines and the ending all read the
     // night that is about to be played, so the HUD is told before the title is up.
@@ -514,8 +520,9 @@ export class Game {
     this.ended = false;
     if (this.manager && typeof this.manager.resetLiftWait === 'function') this.manager.resetLiftWait();
     if (this.email) this.email.receive(this.tasks.emailKey);
-    // Q15: a fresh night's inbox holds one unread email, and the counter says so.
-    if (this.hud) this.hud.setUnread(this.email && this.email.key ? 1 : 0);
+    // Q18: the inbox holds the night's first email again, and the badge waits:
+    // it comes up with the chime, at the end of the opening move.
+    if (this.hud) this.hud.setUnread(0);
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
     if (this.hud) {
       if (typeof this.hud.setNight === 'function') this.hud.setNight(value);
@@ -640,12 +647,6 @@ export class Game {
     // Q9: the night picker belongs to the title and goes down with it.
     if (this.hud && typeof this.hud.hideNightPicker === 'function') this.hud.hideNightPicker();
     this.started = true;
-    // Q18: the first minute plays over the start of the night - the camera comes
-    // down into the seat, the clock settles on 8:14 pm, the first panel goes out
-    // and the first email arrives. It plays once per page: the intro's own
-    // start() refuses a second call, and this function refuses a second call
-    // anyway (the overlay is already down).
-    if (this.seatIntro && typeof this.seatIntro.start === 'function') this.seatIntro.start({ yaw: this.player ? this.player.yaw : Math.PI });
     // Q5: the run starts here - the moment the title goes down.
     if (this.nightTimer) this.nightTimer.start();
     this.input.requestLock(this.canvas);
@@ -655,7 +656,164 @@ export class Game {
     this.ambientHandle = this.sound.play('ambient_bed');
     this.hvacHandle = this.sound.play('hvac_hum');
     this.sound.play('hum');
+    // Q18: and the night starts with one move, not a cut - the camera comes
+    // down to the seat, the clock lands on 8:14 pm with it, the first email
+    // arrives then and the first panel goes out inside the first minute.
+    this.beginOpeningMove();
     return true;
+  }
+
+  /**
+   * Q18: the first minute begins here. The camera starts above and behind the
+   * desk and eases down to the player's eye over CONFIG.intro.seconds; the
+   * clock holds at 8:14 pm until it lands, the first email arrives with the
+   * landing, and one ceiling panel is brought forward to die inside the first
+   * minute.
+   *
+   * Nothing here blocks play: the night is simulated right through the move
+   * (updateOpeningMove only writes the camera), it is fully playable the frame
+   * the move lands, and a movement key lands it at once.
+   *
+   * @returns {object} the move now running
+   */
+  beginOpeningMove() {
+    const cfg = CONFIG.intro;
+    const camera = this.player && this.player.camera;
+    // No camera, no move: a Game-shaped object in a test, or a build without a
+    // player, simply has no opening to play (the night runs as it always did).
+    if (!camera) {
+      this.intro = null;
+      return null;
+    }
+    // Reduce motion (Q5) is the one option that makes this a cut: the move takes
+    // no time, so the first frame after the title is already the seat.
+    const seconds = this.reduceMotion ? 0 : Math.max(0, Number(cfg.seconds) || 0);
+    this.intro = {
+      elapsed: 0,
+      seconds,
+      from: openingStart(
+        { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+        this.player.yaw,
+        cfg,
+      ),
+      done: false,
+    };
+    // The title's fade is the stylesheet's own (--title-fade), and the badge
+    // waits for the arrival below rather than sitting on the title screen.
+    if (this.hud && typeof this.hud.setUnread === 'function') this.hud.setUnread(0);
+    return this.intro;
+  }
+
+  /**
+   * Q18: one frame of the opening move. The camera is written after the player
+   * has been stepped, so the pose the move eases towards is the eye the player
+   * is at this frame: walking or looking around during the move never leaves
+   * the camera behind, and the hand-over at t = 1 is not a jump (openingPose at
+   * t = 1 is exactly the pose Player.syncCamera just wrote).
+   * @param {number} dt seconds
+   * @returns {boolean} true while the move is still running
+   */
+  updateOpeningMove(dt) {
+    const move = this.intro;
+    if (!move || move.done) return false;
+    // Skippable: a movement key (or the touch stick, or the pad) lands it now.
+    if (this.openingMoveSkipped()) return this.finishOpeningMove();
+    move.elapsed += Number.isFinite(dt) && dt > 0 ? dt : 0;
+    if (move.seconds <= 0 || move.elapsed >= move.seconds) return this.finishOpeningMove();
+    const camera = this.player.camera;
+    const pose = openingPose(move.elapsed / move.seconds, move.from, this.eyePose());
+    camera.position.set(pose.x, pose.y, pose.z);
+    camera.rotation.y = pose.yaw;
+    camera.rotation.x = pose.pitch;
+    return true;
+  }
+
+  /**
+   * Q18: the pose the move eases down to - the eye the Player stands at this
+   * frame, as Player.syncCamera() writes it: the eye height for standing,
+   * crouching or hiding, plus the head bob, at the player's own position and
+   * look.
+   *
+   * It is read from the player's state and not from the camera, because the
+   * camera is the thing the move is writing: reading it back would make the
+   * destination chase its own last frame.
+   * @returns {{x:number, y:number, z:number, yaw:number, pitch:number}}
+   */
+  eyePose() {
+    const player = this.player;
+    const eye = player.hidden
+      ? CONFIG.hiding.cameraHeight
+      : player.crouching
+        ? CONFIG.player.crouchEyeHeight
+        : CONFIG.player.eyeHeight;
+    const bob = Number.isFinite(player.bobOffset) ? player.bobOffset : 0;
+    return {
+      x: player.position.x,
+      y: eye + bob,
+      z: player.position.z,
+      yaw: player.yaw,
+      pitch: player.pitch,
+    };
+  }
+
+  /**
+   * Q18: has the player asked for the move to be over? The movement axis is the
+   * one thing the brief names - a player who presses a movement key during the
+   * move is not stuck waiting it out - and it is the same axis the keyboard,
+   * the touch stick and the gamepad all feed, so the phone and the pad skip it
+   * the same way.
+   * @returns {boolean}
+   */
+  openingMoveSkipped() {
+    const axis = this.input && this.input.moveAxis;
+    if (!axis) return false;
+    return Math.abs(axis.forward) > 0 || Math.abs(axis.strafe) > 0;
+  }
+
+  /**
+   * Q18: the move has landed (or was skipped). The night is playable from this
+   * frame: the clock starts its run at 8:14 pm, the first email arrives with
+   * its chime and its unread badge, and the first ceiling panel is scheduled to
+   * go out inside the first minute.
+   * @returns {boolean} false - the move is over
+   */
+  finishOpeningMove() {
+    const move = this.intro;
+    if (!move || move.done) return false;
+    move.done = true;
+    this.intro = null;
+    // The first email: the panel has held it since boot; this is the arrival
+    // (the new-mail chime and the unread badge, Q15).
+    if (this.tasks && this.tasks.emailKey) this.deliverEmail(this.tasks.emailKey);
+    // The first panel: one of this floor's, inside the first minute.
+    this.armFirstPanel();
+    if (this.events && typeof this.events.emit === 'function') {
+      this.events.emit('opening', { seconds: move.seconds });
+    }
+    return false;
+  }
+
+  /**
+   * Q18: the first panel. The panel whose scheduled death comes first is the
+   * one the opening brings forward: it dies CONFIG.intro.firstPanelSeconds
+   * after the move lands, and every other panel keeps the minute Q11's seeded
+   * schedule gave it. Lighting.planFirstPanel only moves one death, so the
+   * number of panels that die over the night, and the ones that burn all night,
+   * are exactly the ones Q11 planned.
+   * @returns {number|null} the panel's index, or null when none can die
+   */
+  armFirstPanel() {
+    if (!this.lighting || typeof this.lighting.planFirstPanel !== 'function') return null;
+    const seconds = Math.max(0, Number(CONFIG.intro.firstPanelSeconds) || 0);
+    const rate = this.clock && Number.isFinite(this.clock.minutesPerSecond)
+      ? this.clock.minutesPerSecond
+      : CONFIG.clock.minutesPerSecond;
+    // The beat is kept in clock minutes, so it lands the same number of real
+    // seconds after the landing at any difficulty (applyDifficulty scales the
+    // clock's rate, and this reads the rate the clock is actually running at).
+    const minute = this.clock.minutes + seconds * rate;
+    this.firstPanelBeat = { minute, fired: false };
+    return this.lighting.planFirstPanel(minute);
   }
 
   /**
@@ -1038,6 +1196,12 @@ export class Game {
     // planShutdown), and the glowing diffusers the World built are handed over
     // so a dead panel's mesh goes dark with its light.
     this.lighting.planShutdown(lamps.length);
+    // Q18: the opening's own beat. A floor change re-plans the Q11 schedule,
+    // so a beat that has not gone out yet is put back on the new floor's lamps
+    // (the first minute is still the first minute, wherever the player is).
+    if (this.firstPanelBeat && !this.firstPanelBeat.fired) {
+      this.lighting.planFirstPanel(this.firstPanelBeat.minute);
+    }
     this.lighting.bindPanels(this.world.group?.getObjectByName?.('ceiling-light-panels') ?? null);
     // The quality preset caps how many lamps stay lit (2 on low, 4 otherwise).
     this.applyLampBudget();
@@ -1725,11 +1889,12 @@ export class Game {
     const invert = this.settings.get('invertY') ? -1 : 1;
     this.player.applyMouse(mouse.yawDelta * sens, mouse.pitchDelta * sens * invert);
     this.player.update(dt, this.input, this.map, this.world ? this.world.blocked : null);
+    // Q18: the opening move writes the camera after the player has been
+    // stepped, so the pose it eases to is where the player is now. The night
+    // runs underneath it - nothing here returns early - and `opening` is what
+    // holds the clock at 8:14 pm until the move lands.
+    const opening = this.updateOpeningMove(dt);
     this.playPlayerFootstep();
-    // Q18: the first minute's camera move, on top of the eye the Player wrote
-    // this frame. Input is not touched: the player can move and look all the way
-    // through, and the offset is exactly zero from the frame the move ends on.
-    this.updateSeatIntro(dt);
     this.updateRearrange(dt);
 
     // The torch: F toggles it, R swaps a spare in, and it burns as it burns.
@@ -1849,10 +2014,15 @@ export class Game {
       if (this.liftFlash <= 0) this.setLiftPanel(CONFIG.lift.panelColor);
     }
 
-    // Q18: the clock stands still while the first minute plays out - the move
-    // settles on 8:14 pm, and the night's clock runs from there.
-    if (!this.introHoldsClock()) this.clock.tick(dt);
+    // Q18: the clock holds at 8:14 pm until the opening move lands, so the
+    // night's clock starts its run on the frame the move ends.
+    if (!opening) this.clock.tick(dt);
     this.lighting.update(dt, this.clock.minutes);
+    // Q18: the first panel's beat is spent the moment its minute is reached:
+    // from here the night is Q11's own schedule again.
+    if (this.firstPanelBeat && !this.firstPanelBeat.fired && this.clock.minutes >= this.firstPanelBeat.minute) {
+      this.firstPanelBeat.fired = true;
+    }
     // Q11: the dead panels take their light shafts and a step of the hum with them.
     this.syncLampGlow();
     // Q13: the ceiling CCTV domes turn to face the player as they walk, and
@@ -1896,103 +2066,6 @@ export class Game {
     });
 
     if (this.clock.done && !this.ended) this.endNight();
-  }
-
-  /**
-   * Q18: the first minute, one frame. The intro's offset rides on the seat the
-   * player is in: it is added to the eye Player.syncCamera() wrote this frame,
-   * and it is exactly zero from the frame the move ends on, so the first frame
-   * of ordinary play sees the ordinary camera. Nothing here touches the input:
-   * the player can walk and look all the way through the move.
-   * @param {number} dt seconds
-   * @returns {string[]} the beats that landed on this frame
-   */
-  updateSeatIntro(dt) {
-    const intro = this.seatIntro;
-    if (!intro || typeof intro.update !== 'function') return [];
-    const fired = intro.update(dt) || [];
-    const offset = intro.offset;
-    const camera = this.player && this.player.camera;
-    if (camera && offset) {
-      camera.position.x += offset.x;
-      camera.position.y += offset.y;
-      camera.position.z += offset.z;
-      camera.rotation.x += offset.pitch;
-    }
-    for (const beat of fired) this.onSeatIntroBeat(beat);
-    return fired;
-  }
-
-  /**
-   * Q18: true while the first minute is playing, the one thing that holds the
-   * building's clock still. Once the move ends the clock runs and never stops
-   * for it again - the intro plays once.
-   * @returns {boolean}
-   */
-  introHoldsClock() {
-    return Boolean(this.seatIntro && this.seatIntro.active);
-  }
-
-  /**
-   * Q18: one beat of the first minute, in the order the plan gives them.
-   *   clock  the wall clock ticks; the last tick lands on 8:14 pm
-   *   panel  the first ceiling panel goes out (Q11's shutdown)
-   *   mail   the first email arrives (Q15's ping and unread counter)
-   * @param {string} beat 'clock', 'panel' or 'mail'
-   */
-  onSeatIntroBeat(beat) {
-    if (beat === 'panel') {
-      const index = this.firstPanelOut();
-      if (this.events) this.events.emit('panelOut', { index });
-      return;
-    }
-    if (beat === 'mail') {
-      this.firstEmailArrives();
-      return;
-    }
-    if (beat === 'clock') {
-      if (this.events) this.events.emit('clockTick', this.seatIntro ? this.seatIntro.ticks : 0);
-    }
-  }
-
-  /**
-   * Q18: the first ceiling panel goes out. Q11's shutdown already gave every
-   * panel of this floor its own death minute (Lighting.planShutdown, seeded, so
-   * the same panel goes first on every run of the floor): the one that would
-   * have gone first is brought forward to the minute the night stands at, and
-   * Lighting.update() puts it out on this frame - its light, its diffuser, the
-   * room's light step down with it, and the Q12 power drop reads the dead count
-   * on the next frame. Nothing new is invented: it is the Q11 mechanic, moved.
-   * @returns {number|null} the panel put out, or null when the floor has none
-   */
-  firstPanelOut() {
-    const lamps = this.lighting && this.lighting.lamps;
-    if (!Array.isArray(lamps)) return null;
-    let index = -1;
-    let earliest = Infinity;
-    lamps.forEach((lamp, i) => {
-      if (!lamp || !Number.isFinite(lamp.deathAt)) return;
-      if (lamp.deathAt < earliest) {
-        earliest = lamp.deathAt;
-        index = i;
-      }
-    });
-    if (index < 0) return null;
-    const now = this.clock && Number.isFinite(this.clock.minutes) ? this.clock.minutes : earliest;
-    lamps[index].deathAt = Math.min(lamps[index].deathAt, now);
-    return index;
-  }
-
-  /**
-   * Q18: the first email arrives. The night boots holding its first mail (the
-   * constructor's deliverEmail with chime: false), so the counter is cleared
-   * first and the arrival counted once: one mail, one unread, one ping - the
-   * Q15 delivery, unchanged.
-   * @returns {number} the unread count now on screen
-   */
-  firstEmailArrives() {
-    if (this.hud && typeof this.hud.clearUnread === 'function') this.hud.clearUnread();
-    return this.deliverEmail(this.tasks.emailKey);
   }
 
   /**

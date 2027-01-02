@@ -165,8 +165,13 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #controls-panel button:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
 
 /* Title overlay */
-#overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; z-index: 12; }
-#overlay.hidden { display: none; }
+/* Q18: the title does not vanish in one frame - it fades out over the opening
+   move. 'hidden' is the same class the wiring has always added; it is a fade
+   now, not a display cut: the overlay stays in the DOM for the length of
+   --title-fade (CONFIG.intro.titleFade, 0.9 s), unclickable, and only then is
+   it visibility:hidden. Nothing behind it is blocked while it goes. */
+#overlay { --title-fade: 0.9s; position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; z-index: 12; opacity: 1; transition: opacity var(--title-fade) ease, visibility 0s linear 0s; }
+#overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--title-fade) ease, visibility 0s linear var(--title-fade); }
 /* A-09: the title overlay is a button, so it takes focus and shows the ring. */
 #overlay:focus-visible { outline: 2px solid #d8dee9; outline-offset: -8px; }
 #overlay h1 { margin: 0; font-size: 42px; letter-spacing: 0.3em; font-weight: 400; }
