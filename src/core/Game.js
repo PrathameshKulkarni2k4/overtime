@@ -28,6 +28,7 @@ import { objectiveFloor } from '../systems/ObjectiveFloor.js';
 import { currentGoal, guideAim, guideMarkerPlacement, guideVisible } from '../systems/Guide.js';
 import { buildGuideMarker } from '../vfx/GuideMarker.js';
 import { buildLiftLight } from '../vfx/liftLight.js';
+import { createSeatIntro, SEAT_INTRO_SECONDS } from '../vfx/seatIntro.js';
 import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
@@ -420,6 +421,11 @@ export class Game {
     // title, the pause screen, the caught sheet and the ending.
     this.guideMarker = buildGuideMarker(CONFIG.guide);
     this.scene.add(this.guideMarker.object);
+    // Q18: the first minute - the move the title screen drops into the seat
+    // with (src/vfx/seatIntro.js). It is built here and started by startNight();
+    // updateSeatIntro() steps it and applies its camera offset.
+    this.seatIntro = createSeatIntro();
+    this.seatIntroSeconds = SEAT_INTRO_SECONDS;
     this.guide = null;   // { goal, turn, distance }, refreshed every frame
     this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
 
@@ -634,6 +640,12 @@ export class Game {
     // Q9: the night picker belongs to the title and goes down with it.
     if (this.hud && typeof this.hud.hideNightPicker === 'function') this.hud.hideNightPicker();
     this.started = true;
+    // Q18: the first minute plays over the start of the night - the camera comes
+    // down into the seat, the clock settles on 8:14 pm, the first panel goes out
+    // and the first email arrives. It plays once per page: the intro's own
+    // start() refuses a second call, and this function refuses a second call
+    // anyway (the overlay is already down).
+    if (this.seatIntro && typeof this.seatIntro.start === 'function') this.seatIntro.start({ yaw: this.player ? this.player.yaw : Math.PI });
     // Q5: the run starts here - the moment the title goes down.
     if (this.nightTimer) this.nightTimer.start();
     this.input.requestLock(this.canvas);
@@ -1714,6 +1726,10 @@ export class Game {
     this.player.applyMouse(mouse.yawDelta * sens, mouse.pitchDelta * sens * invert);
     this.player.update(dt, this.input, this.map, this.world ? this.world.blocked : null);
     this.playPlayerFootstep();
+    // Q18: the first minute's camera move, on top of the eye the Player wrote
+    // this frame. Input is not touched: the player can move and look all the way
+    // through, and the offset is exactly zero from the frame the move ends on.
+    this.updateSeatIntro(dt);
     this.updateRearrange(dt);
 
     // The torch: F toggles it, R swaps a spare in, and it burns as it burns.
@@ -1833,7 +1849,9 @@ export class Game {
       if (this.liftFlash <= 0) this.setLiftPanel(CONFIG.lift.panelColor);
     }
 
-    this.clock.tick(dt);
+    // Q18: the clock stands still while the first minute plays out - the move
+    // settles on 8:14 pm, and the night's clock runs from there.
+    if (!this.introHoldsClock()) this.clock.tick(dt);
     this.lighting.update(dt, this.clock.minutes);
     // Q11: the dead panels take their light shafts and a step of the hum with them.
     this.syncLampGlow();
@@ -1878,6 +1896,103 @@ export class Game {
     });
 
     if (this.clock.done && !this.ended) this.endNight();
+  }
+
+  /**
+   * Q18: the first minute, one frame. The intro's offset rides on the seat the
+   * player is in: it is added to the eye Player.syncCamera() wrote this frame,
+   * and it is exactly zero from the frame the move ends on, so the first frame
+   * of ordinary play sees the ordinary camera. Nothing here touches the input:
+   * the player can walk and look all the way through the move.
+   * @param {number} dt seconds
+   * @returns {string[]} the beats that landed on this frame
+   */
+  updateSeatIntro(dt) {
+    const intro = this.seatIntro;
+    if (!intro || typeof intro.update !== 'function') return [];
+    const fired = intro.update(dt) || [];
+    const offset = intro.offset;
+    const camera = this.player && this.player.camera;
+    if (camera && offset) {
+      camera.position.x += offset.x;
+      camera.position.y += offset.y;
+      camera.position.z += offset.z;
+      camera.rotation.x += offset.pitch;
+    }
+    for (const beat of fired) this.onSeatIntroBeat(beat);
+    return fired;
+  }
+
+  /**
+   * Q18: true while the first minute is playing, the one thing that holds the
+   * building's clock still. Once the move ends the clock runs and never stops
+   * for it again - the intro plays once.
+   * @returns {boolean}
+   */
+  introHoldsClock() {
+    return Boolean(this.seatIntro && this.seatIntro.active);
+  }
+
+  /**
+   * Q18: one beat of the first minute, in the order the plan gives them.
+   *   clock  the wall clock ticks; the last tick lands on 8:14 pm
+   *   panel  the first ceiling panel goes out (Q11's shutdown)
+   *   mail   the first email arrives (Q15's ping and unread counter)
+   * @param {string} beat 'clock', 'panel' or 'mail'
+   */
+  onSeatIntroBeat(beat) {
+    if (beat === 'panel') {
+      const index = this.firstPanelOut();
+      if (this.events) this.events.emit('panelOut', { index });
+      return;
+    }
+    if (beat === 'mail') {
+      this.firstEmailArrives();
+      return;
+    }
+    if (beat === 'clock') {
+      if (this.events) this.events.emit('clockTick', this.seatIntro ? this.seatIntro.ticks : 0);
+    }
+  }
+
+  /**
+   * Q18: the first ceiling panel goes out. Q11's shutdown already gave every
+   * panel of this floor its own death minute (Lighting.planShutdown, seeded, so
+   * the same panel goes first on every run of the floor): the one that would
+   * have gone first is brought forward to the minute the night stands at, and
+   * Lighting.update() puts it out on this frame - its light, its diffuser, the
+   * room's light step down with it, and the Q12 power drop reads the dead count
+   * on the next frame. Nothing new is invented: it is the Q11 mechanic, moved.
+   * @returns {number|null} the panel put out, or null when the floor has none
+   */
+  firstPanelOut() {
+    const lamps = this.lighting && this.lighting.lamps;
+    if (!Array.isArray(lamps)) return null;
+    let index = -1;
+    let earliest = Infinity;
+    lamps.forEach((lamp, i) => {
+      if (!lamp || !Number.isFinite(lamp.deathAt)) return;
+      if (lamp.deathAt < earliest) {
+        earliest = lamp.deathAt;
+        index = i;
+      }
+    });
+    if (index < 0) return null;
+    const now = this.clock && Number.isFinite(this.clock.minutes) ? this.clock.minutes : earliest;
+    lamps[index].deathAt = Math.min(lamps[index].deathAt, now);
+    return index;
+  }
+
+  /**
+   * Q18: the first email arrives. The night boots holding its first mail (the
+   * constructor's deliverEmail with chime: false), so the counter is cleared
+   * first and the arrival counted once: one mail, one unread, one ping - the
+   * Q15 delivery, unchanged.
+   * @returns {number} the unread count now on screen
+   */
+  firstEmailArrives() {
+    if (this.hud && typeof this.hud.clearUnread === 'function') this.hud.clearUnread();
+    return this.deliverEmail(this.tasks.emailKey);
   }
 
   /**
