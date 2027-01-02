@@ -12,14 +12,15 @@
  *   NODE_PATH=/usr/lib/node_modules node scripts/qa/smoke.mjs
  *
  * What it does, in order: loads the page, records every console message and
- * page error, clicks the title, waits, reads the HUD (clock, keycard,
- * objective, build stamp, state), holds Tab for the email panel, presses Esc
- * for the pause screen, changes one option, resumes, measures the frame rate,
- * and takes a screenshot.
+ * page error, closes the first-run how-to-play card, starts the night from the
+ * title with Enter (the keyboard start the title listens for, audit A-09),
+ * waits, reads the HUD (clock, keycard, objective, build stamp, state), holds
+ * Tab for the email panel, presses Esc for the pause screen, changes one
+ * option, resumes, measures the frame rate, and takes a screenshot.
  *
  * Exit code 0 when every step passed and the console had no errors.
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { serve } from './serve.mjs';
 
@@ -115,11 +116,28 @@ note('WebGL renderer in this browser', gl.ok ? `${gl.renderer} (${gl.version})` 
 const titleText = await page.$eval('#overlay h1', (el) => el.textContent.trim());
 check('the title overlay is up and reads OVERTIME', titleText === 'OVERTIME', JSON.stringify(titleText));
 
-// ---- 2. click the title -----------------------------------------------------
-await page.click('#overlay');
+// ---- 2. close the how-to-play card, then start the night from the title -----
+// On a fresh browser the first-run how-to-play card (Q2/Q9, src/ui/GuideCard.js)
+// is up over the title and swallows the click and the keys that would start the
+// night behind it. A player reads it and closes it - Esc, or its close button -
+// and the title takes the keyboard focus back; the title is a button that starts
+// the night on Enter or Space (audit A-09, Game.startNight). Enter is the path
+// used here: a click on the overlay's centre lands on whatever layer sits above
+// it, and the keyboard start is the one the title screen is built for.
+const guideUp = await page.$eval('#guide', (el) => !el.classList.contains('hidden'));
+check('the first-run how-to-play card is up over the title', guideUp === true);
+await page.keyboard.press('Escape');
+await sleep(300);
+const guideDown = await page.$eval('#guide', (el) => el.classList.contains('hidden'));
+check('Esc closes the how-to-play card', guideDown === true);
+const focusAfterGuide = await page.evaluate(() => document.activeElement?.id ?? null);
+check('closing the card hands the keyboard focus back to the title',
+  focusAfterGuide === 'overlay', JSON.stringify(focusAfterGuide));
+
+await page.keyboard.press('Enter');
 await sleep(400);
 const overlayDown = await page.$eval('#overlay', (el) => el.classList.contains('hidden'));
-check('clicking the title takes the overlay down', overlayDown);
+check('Enter on the title takes the overlay down', overlayDown);
 const clockAtStart = await page.$eval('#clock', (el) => el.textContent.trim());
 
 const canvasBox = await page.$eval('#game', (el) => {
@@ -150,18 +168,40 @@ const hud = await page.evaluate(() => {
   };
 });
 
-// The night is meant to start at 8:14 pm when the player clicks the title.
-// Game.update() has no guard for the title overlay, so the clock is already
-// running behind it - this check fails while that is true.
-check('the HUD clock reads 8:14 pm when the night starts (the title is clicked)',
+// The night starts at 8:14 pm (CONFIG.clock.startMinutes) and Game.update()
+// holds the clock until the title goes down (QA BUG-05), so the clock reads
+// 8:14 pm when the night begins and not before.
+check('the HUD clock reads 8:14 pm when the night starts (the title is down)',
   clockAtStart === '8:14 pm',
-  `${JSON.stringify(clockAtStart)} ${loadMs + 400} ms after navigation: the clock ran behind the title overlay`);
-check('the HUD clock is running (it has moved on 3 s later)',
-  hud.clock !== clockAtStart && /^8:1\d pm$/.test(hud.clock ?? ''), `${clockAtStart} -> ${hud.clock}`);
+  `${JSON.stringify(clockAtStart)} ${loadMs + 400} ms after navigation`);
+// The clock runs while the night runs - one game minute every 2.5 s of play
+// (CONFIG.clock.minutesPerSecond 0.4). A frame's delta is clamped to 0.1 s
+// (src/core/Loop.js) and this headless browser renders well under 1 fps
+// (SwiftShader), so a game minute takes tens of wall seconds here: the check
+// waits for the readout to move rather than assuming three wall seconds is
+// three seconds of play.
+let clockMoved = hud.clock;
+let clockWait = 0;
+while (clockMoved === clockAtStart && clockWait < 75000) {
+  await sleep(1000);
+  clockWait += 1000;
+  clockMoved = await page.$eval('#clock', (el) => el.textContent.trim());
+}
+check('the HUD clock is running (the readout moves on while the night runs)',
+  clockMoved !== clockAtStart && /^8:[0-5]\d pm$/.test(clockMoved ?? ''),
+  `${clockAtStart} -> ${clockMoved} after ${(clockWait / 1000).toFixed(0)} s of wall clock`);
 check('the HUD keycard reads KEYCARD 1', hud.keycard === 'KEYCARD 1', JSON.stringify(hud.keycard));
 check('the HUD objective line is filled', /^Objective: .+/.test(hud.objective ?? ''), JSON.stringify(hud.objective));
-check('the HUD build stamp names v0.5.1 and a build time',
-  /^v0\.5\.1 · built \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/.test(hud.stamp ?? ''), JSON.stringify(hud.stamp));
+// The stamp is 'v{version} · built {time}' (strings.js 'hud.stamp'): the version
+// is package.json's, defined into the build as __APP_VERSION__ by vite.config.js,
+// and the time is the moment of the build. The version is read from package.json
+// here so the check names the shipped version instead of going stale at the next
+// release, and still pins the exact stamp shape.
+const pkgVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
+const stampRe = new RegExp(
+  `^v${pkgVersion.replace(/\./g, '\\.')} · built \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC$`);
+check(`the HUD build stamp names v${pkgVersion} and a build time`,
+  stampRe.test(hud.stamp ?? ''), JSON.stringify(hud.stamp));
 check('the HUD Manager state reads patrol', hud.state === 'patrol', JSON.stringify(hud.state));
 note('the noise bar width', JSON.stringify(hud.noiseWidth));
 if (hud.subtitleHidden === false && hud.subtitle) {
@@ -213,12 +253,16 @@ const pause = await page.evaluate(() => {
   };
 });
 check('Esc opens the pause screen', pause.hidden === false);
+// Eight keyboard rows (strings.js CONTROL_KEYS): a pad plugged in adds its own
+// six under them, and headless Chromium has none, so the map is the eight.
 check('the pause screen has its heading and the control map',
   pause.heading === 'Paused' && pause.controls === 8,
   `${JSON.stringify(pause.heading)}, ${pause.controls} control rows`);
-check('every option has a label and a readout',
-  pause.options.length > 0 && pause.options.every((o) => o.label && o.value),
-  pause.options.map((o) => `${o.key}=${o.value}`).join(' '));
+// Eleven option rows: SETTINGS_SPEC in src/ui/Settings.js (pinned by
+// tests/ui-options.test.js), one .option per setting in index.html.
+check('the pause screen lists all eleven options, each with a label and a readout',
+  pause.options.length === 11 && pause.options.every((o) => o.label && o.value),
+  `${pause.options.length} rows: ${pause.options.map((o) => `${o.key}=${o.value}`).join(' ')}`);
 
 const clockWhilePaused = await page.$eval('#clock', (el) => el.textContent.trim());
 await sleep(1500);
