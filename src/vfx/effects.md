@@ -100,3 +100,26 @@ vfx: {
   dustMotes: { count: 200 },
 },
 ```
+
+## Q16 — the lift car's light (`src/vfx/liftLight.js`)
+
+The lift as a set piece adds one more pulse, and it is not a row of
+`EFFECT_LIST`: it draws nothing of its own. `buildLiftLight()` returns a level
+0..1 that Game multiplies into the emissive of the lift's own indicator above
+the door (`World.setFloorIndicatorLight`), so the car's light dips once as the
+car passes each floor — no new mesh, no new draw call, and the same 3-per-room
+budget.
+
+It is raised from the lift's own floor boundary, never a timer of its own:
+
+```js
+// in Game.update(), from the step Lift.update() reports
+if (liftStep.floorTick) this.liftFloorTick(liftStep.floorTick); // panel + flicker
+const level = this.liftLight.update(dt);                        // 1 when idle
+this.world.setFloorIndicatorLight(level);
+```
+
+The pattern is seeded per floor (`seededRandom`, as Lighting.js uses), so a
+floor always flickers the same way and two floors never flicker alike. Its
+numbers are `VFX_DEFAULTS.liftLight` — `strength`, `seconds`, `steps`, `low`,
+`seed`.
