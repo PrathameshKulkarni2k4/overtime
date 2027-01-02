@@ -265,6 +265,15 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #ending .ending-run.hidden { display: none; }
 #ending .ending-night-time { color: #d8dee9; }
 #ending .ending-best { color: #e0a33c; }
+/* Q20: the night's record - one small list under the ending card: a label on
+   the left and its figure on the right, so the numbers line up. Same two inks
+   as the run-time row above (#9aa5b1 for the label, #d8dee9 for the figure),
+   both measured on the card's rgba(8, 12, 18, 0.96): 7.8:1 and 12.6:1. At
+   360 px the card is 92vw wide, so the two columns keep their own line and
+   never wrap into each other. */
+#ending .ending-record { margin: 0 0 22px; padding: 0; list-style: none; }
+#ending .ending-record-row { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: baseline; font-size: 13px; line-height: 1.9; color: #9aa5b1; }
+#ending .ending-record-figure { color: #d8dee9; font-variant-numeric: tabular-nums; text-align: right; }
 #ending .ending-restart { padding: 10px 18px; font: inherit; font-size: 13px; letter-spacing: 0.08em; color: #05070a; background: #e0a33c; border: 1px solid #e0a33c; border-radius: 0; cursor: pointer; }
 #ending .ending-restart:hover { background: #f0b955; border-color: #f0b955; }
 #ending .ending-restart:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }

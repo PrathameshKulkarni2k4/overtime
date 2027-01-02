@@ -9,6 +9,7 @@ import {
   OBJECTIVE_MAX_LENGTH,
   fill,
 } from '../src/ui/strings.js';
+import { LOUD_CAUSES, NO_LOUD_CAUSE } from '../src/systems/NightRecord.js';
 
 const root = (p) => fileURLToPath(new URL(p, import.meta.url));
 const hudSrc = readFileSync(root('../src/ui/Hud.js'), 'utf8');
@@ -40,6 +41,10 @@ const TEMPLATE_VALUES = {
   // ending's night line (night.name.1, night.name.2).
   night: [1, 2],
   played: [1, 2],
+  // Q20: the loudest thing the night's record heard (end.record.loud.<cause>),
+  // the causes NightRecord knows plus the honest zero it reads when it heard
+  // nothing.
+  loudest: [...LOUD_CAUSES, NO_LOUD_CAUSE],
 };
 
 /** Every key built by a STRINGS[`...${x}...`] template in the UI. */
@@ -471,12 +476,21 @@ describe('ui strings: the markup and the DOM ids the UI looks up', () => {
       /^(objective\.|end\.|caught\.|hud\.keycard|hud\.floor|hud\.lift|guide\.)/.test(k),
     );
     expect(owned.length).toBeGreaterThan(20);
+    // A hardcoded string is the text sitting in quotes in a module, or between
+    // two tags in the markup - the same shape the story block's own check uses
+    // above. A bare word is not enough: Q20's record labels ('Caught', 'Ending')
+    // and one of its causes ('the lift') are ordinary words that also appear in
+    // the HUD's ids and its comments, and the record reads them from the table
+    // like every other string.
+    const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     for (const [key, text] of owned) {
       if (key === 'end.task.filed' || key === 'end.task.missed') continue; // template shapes
-      expect(hudSrc, key).not.toContain(text);
-      expect(panelSrc, key).not.toContain(text);
-      expect(guideSrc, key).not.toContain(text);
-      expect(html, key).not.toContain(text);
+      const literal = new RegExp(`(['"\`])${escape(text)}['"\`]`);
+      const inMarkup = new RegExp(`>${escape(text)}<`);
+      expect(hudSrc, key).not.toMatch(literal);
+      expect(panelSrc, key).not.toMatch(literal);
+      expect(guideSrc, key).not.toMatch(literal);
+      expect(html, key).not.toMatch(inMarkup);
     }
   });
 });

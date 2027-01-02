@@ -605,6 +605,46 @@ export const STRINGS = {
   'end.best': 'Best {time}',
   'end.restart': 'Start a new night',
 
+  // Q20: the night's record - the one small list under the ending card that
+  // says what the run actually did. Five rows, each a label and a figure; the
+  // figures are the run's own numbers (src/systems/NightRecord.js). Every cause
+  // the record can name has a line here, and a run that never made a noise
+  // reads 'nothing' rather than a made-up number. Flat voice, no exclamation
+  // marks, and short enough for the 360 px card: the label is 15 characters at
+  // most, the figure 14.
+  'end.record.label': 'What the night did',
+  'end.record.filed': 'Fields filed',
+  'end.record.filed.value': '{filed} / {total}',
+  'end.record.caught': 'Caught',
+  'end.record.caught.one': '1 time',
+  'end.record.caught.many': '{n} times',
+  'end.record.minutes': 'Minutes lost',
+  'end.record.minutes.value': '{minutes}',
+  'end.record.loudest': 'Loudest',
+  'end.record.ending': 'Ending',
+  // The loudest thing the player did, one line per cause the record knows.
+  'end.record.loud.sprint': 'a sprint',
+  'end.record.loud.walk': 'a walk',
+  'end.record.loud.crouch': 'a crouch',
+  'end.record.loud.phone': 'a phone',
+  'end.record.loud.printer': 'the printer',
+  'end.record.loud.lift': 'the lift',
+  'end.record.loud.work': 'the job you held',
+  'end.record.loud.reply': 'the reply',
+  'end.record.loud.battery': 'a battery swap',
+  'end.record.loud.other': 'something else',
+  // Nothing was ever loud: the honest zero, in words.
+  'end.record.loud.none': 'no noise at all',
+  // The ending reached, in the record's own words - the same four phrases the
+  // ending titles carry (the record stands, the seat is filled).
+  'end.record.ending.filed': 'the report is filed',
+  'end.record.ending.left': 'left early',
+  'end.record.ending.disputed': 'the record stands',
+  'end.record.ending.appointed': 'the seat is filled',
+  // A record with no ending on it at all (no kind was passed): said plainly
+  // rather than filled in with a guess.
+  'end.record.ending.none': 'not recorded',
+
   // ------------------------------------------------------------------ the story
   // The whole block from docs/story/twists.md §7, verbatim and in the order it
   // is revealed: the five floor notes and their prompts, the three sound cues,

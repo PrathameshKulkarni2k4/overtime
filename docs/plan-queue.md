@@ -163,10 +163,11 @@ at this hour.
       A "Continue — floor N" line on the title resumes it (task chain, keycard, clock, flags,
       notes, run timer, at the floor's lift); a fresh start clears it; the ending deletes it.
       Corrupt, missing or wrong-version reads as no save. 36 new tests.
-- [ ] **Q20 The night's record** — the ending screen shows what you did: fields filed, times
-      caught, minutes lost, the loudest thing you did, and the ending you reached. One
-      List, no numbers invented. `src/ui/Hud.js`, `src/core/Game.js`.
-      Acceptance: the numbers are the ones the run actually produced.
+- [x] **Q20 The night's record** — DONE: `src/systems/NightRecord.js` counts what the run did
+      — fields filed, times caught, minutes lost (the caught penalty, clamped by 9:00 am), the
+      loudest thing you did with its cause (sprint, phone, printer, lift, reply…) — and the
+      ending screen shows five rows under the card. Untouched counters read their honest zeros.
+      48 new tests.
 
 ## Blocked on the owner
 

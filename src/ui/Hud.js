@@ -9,6 +9,7 @@ import {
 } from './strings.js';
 import { settings as defaultSettings } from './Settings.js';
 import { formatRunTime, formatClockLabel } from '../systems/Clock.js';
+import { LOUD_CAUSES, NO_LOUD_CAUSE } from '../systems/NightRecord.js';
 import { PauseScreen } from './PauseScreen.js';
 import { GuideCard } from './GuideCard.js';
 
@@ -51,6 +52,68 @@ export function deadlineLine(clock) {
     time: formatClockLabel(Number(clock.endMinutes)),
     minutes: Math.ceil(left),
   });
+}
+
+/**
+ * Q20: the night's record as the ending card's five rows, in order: the fields
+ * filed, the times caught, the minutes the clock lost, the loudest thing the
+ * player did and the ending reached. Pure: no DOM, so a test can read it.
+ *
+ * Every figure is the run's own number, and a counter the run never touched
+ * reads its honest zero: nothing filed, nothing caught, no minutes lost and
+ * no noise named. A record
+ * nothing on it (no record at all, a nonsense value) reads the same zeros
+ * rather than a guess.
+ * @param {object|null} record the night's record (src/systems/NightRecord.js)
+ * @returns {Array<{id:string, label:string, figure:string}>} five rows
+ */
+export function recordRows(record) {
+  const src = record && typeof record === 'object' ? record : {};
+  /** A whole number, never negative, never NaN: anything else is a zero. */
+  const whole = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  };
+  const filed = whole(src.filed);
+  const total = whole(src.filedTotal);
+  const caught = whole(src.caught);
+  const lost = whole(src.minutesLost);
+  // The loudest thing: its cause if the record has one, end.record.loud.none
+  // (the honest zero) if it never heard a noise - and the same zero for a cause
+  // the string table cannot name.
+  const loudest = LOUD_CAUSES.includes(src.loudest) ? src.loudest : NO_LOUD_CAUSE;
+  const ending = ENDING_KEYS.includes(src.ending) ? src.ending : null;
+  return [
+    {
+      id: 'filed',
+      label: STRINGS['end.record.filed'],
+      figure: fill(STRINGS['end.record.filed.value'], { filed, total }),
+    },
+    {
+      id: 'caught',
+      label: STRINGS['end.record.caught'],
+      figure: caught === 1
+        ? STRINGS['end.record.caught.one']
+        : fill(STRINGS['end.record.caught.many'], { n: caught }),
+    },
+    {
+      id: 'minutes',
+      label: STRINGS['end.record.minutes'],
+      figure: fill(STRINGS['end.record.minutes.value'], { minutes: lost }),
+    },
+    {
+      id: 'loudest',
+      label: STRINGS['end.record.loudest'],
+      figure: STRINGS[`end.record.loud.${loudest}`],
+    },
+    {
+      id: 'ending',
+      label: STRINGS['end.record.ending'],
+      figure: ending === null
+        ? STRINGS['end.record.ending.none']
+        : STRINGS[`end.record.ending.${ending}`],
+    },
+  ];
 }
 
 /**
@@ -98,6 +161,9 @@ export class Hud {
     this.endingRunEl = document.getElementById('ending-run');
     this.endingNightTimeEl = document.getElementById('ending-night-time');
     this.endingBestEl = document.getElementById('ending-best');
+    // Q20: the night's record - the one small list of what the run did.
+    this.endingRecordLabelEl = document.getElementById('ending-record-label');
+    this.endingRecordEl = document.getElementById('ending-record');
     this.restartEl = document.getElementById('ending-restart');
 
     // The note card: one card, five uses (docs/story/twists.md §2)
@@ -633,13 +699,26 @@ export class Hud {
    *        ENDING_KEYS: filed = Ending A, left = Ending B, disputed = Ending C,
    *        appointed = Ending D; an unknown kind falls back to 'filed'
    * @param {{filedTasks?: string[], timeMinutes?: number, runSeconds?: number|null,
-   *          bestSeconds?: number|null}} [view] the task keys that were filed, the
-   *        game minutes the night took, and (Q5) the night's real duration and the
-   *        best time on this device, in seconds
+   *          bestSeconds?: number|null, record?: object|null}} [view] the task keys
+   *        that were filed, the game minutes the night took, (Q5) the night's real
+   *        duration and the best time on this device in seconds, and (Q20) the
+   *        night's record from src/systems/NightRecord.js
    */
-  showEnding(kind, { filedTasks = [], timeMinutes = 0, runSeconds = null, bestSeconds = null, night = this.night } = {}) {
+  showEnding(kind, { filedTasks = [], timeMinutes = 0, runSeconds = null, bestSeconds = null, night = this.night, record = null } = {}) {
     const ending = ENDING_KEYS.includes(kind) ? kind : 'filed';
     const filed = new Set(filedTasks);
+    // Q20: the record's own five rows. A caller that hands over no record (a
+    // HUD driven on its own, in a test) still gets the two figures the HUD can
+    // know for itself - what was filed and the ending - and honest zeros for
+    // the rest, never an invented number.
+    const nightRecord = {
+      ...(record && typeof record === 'object' ? record : {}),
+      filed: record && Number.isFinite(Number(record.filed)) ? Number(record.filed) : filed.size,
+      filedTotal: record && Number.isFinite(Number(record.filedTotal)) && Number(record.filedTotal) > 0
+        ? Number(record.filedTotal)
+        : taskKeysFor(Number(night) === 2 ? 2 : 1).length,
+    };
+    if (!ENDING_KEYS.includes(nightRecord.ending)) nightRecord.ending = ending;
     // Q9: the ending says which night it was. The view's own night wins; a HUD
     // that was never told about one ends on night 1's list.
     const played = Number(night) === 2 ? 2 : 1;
@@ -664,6 +743,8 @@ export class Hud {
     // and the best on this device. A night with no run time (the timer was
     // never started) shows neither line rather than a made-up 0:00.
     this.showRunTime(runSeconds, bestSeconds);
+    // Q20: the night's record, one list under the card.
+    this.showRecord(nightRecord);
     if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
     // A-10: the ending has exactly one action. The keyboard focus goes to it,
     // so a new night can be started without a pointer.
@@ -705,6 +786,36 @@ export class Hud {
     if (this.endingRunEl && this.endingRunEl.classList) {
       this.endingRunEl.classList.toggle('hidden', run === null && best === null);
     }
+  }
+
+  /**
+   * Q20: fill the night's record - one small list of what the run did. Five
+   * rows, each a label and a figure, built from the record Game handed over
+   * (src/systems/NightRecord.js). Every figure is the run's own number; an
+   * untouched counter reads its honest zero: 0 filed, 0 times, 0 minutes, and
+   * the loudest line's own zero, which is end.record.loud.none.
+   * @param {object|null} record the night's record, as recordView() returns it
+   * @returns {Array<{id:string, label:string, figure:string}>} what was written
+   */
+  showRecord(record) {
+    const rows = recordRows(record);
+    if (this.endingRecordLabelEl) this.endingRecordLabelEl.textContent = STRINGS['end.record.label'];
+    if (!this.endingRecordEl) return rows;
+    this.endingRecordEl.textContent = '';
+    for (const row of rows) {
+      const item = document.createElement('li');
+      item.className = 'ending-record-row';
+      const label = document.createElement('span');
+      label.className = 'ending-record-label';
+      label.textContent = row.label;
+      const figure = document.createElement('span');
+      figure.className = 'ending-record-figure';
+      figure.textContent = row.figure;
+      item.appendChild(label);
+      item.appendChild(figure);
+      this.endingRecordEl.appendChild(item);
+    }
+    return rows;
   }
 
   /** Hide the ending screens. */

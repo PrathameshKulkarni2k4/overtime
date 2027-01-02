@@ -23,6 +23,7 @@ import { Lift, LIFT_STATE } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER, TASK_ORDER_NIGHT_2 } from '../systems/TaskSystem.js';
 import { createNoteSystem, doneFloors } from '../systems/Notes.js';
 import { pickEnding, inCornerOffice } from '../systems/Endings.js';
+import { NightRecord, recordView } from '../systems/NightRecord.js';
 import { readRemember, writeRemember, defaultStorage } from '../systems/Remember.js';
 import { readSave, writeSave, clearSave } from '../systems/NightSave.js';
 import { objectiveFloor } from '../systems/ObjectiveFloor.js';
@@ -34,7 +35,7 @@ import { nextLatch, holdingFor } from '../systems/InteractMode.js';
 import { createBench, formatBench } from '../render/bench.js';
 import { Hud } from '../ui/Hud.js';
 import { EmailPanel } from '../ui/EmailPanel.js';
-import { STRINGS } from '../ui/strings.js';
+import { STRINGS, taskKeysFor } from '../ui/strings.js';
 import { createSound, duckAmount, distanceBetween, panFor, directionFor, RECIPES } from '../audio/index.js';
 import { createMaterialLibrary, applyMaterials } from '../art/index.js';
 import { Effects } from '../vfx/index.js';
@@ -240,8 +241,9 @@ export class Game {
     // lives in the options store, which exists a few lines below.
     this.difficulty = difficultyMultipliers(CONFIG.difficulty.fallback);
     // Every noise the interact system makes (the work pulses and the task
-    // object's own radius) carries the same multiplier as the player's.
-    this.scaledNoise = { emit: (radius, x, z) => this.noise.emit(radius * this.difficulty.noise, x, z) };
+    // object's own radius) carries the same multiplier as the player's, and
+    // (Q20) is written on the night's record with its cause.
+    this.scaledNoise = this.makeScaledNoise();
     this.props = new Props(this.scene);
     this.interact = new Interact(this.scene, [], this.scaledNoise);
     this.manager = new Manager(this.scene, [new THREE.Vector3()], this.floors()[CONFIG.building.firstFloor].map);
@@ -324,6 +326,11 @@ export class Game {
     this.pageDropped = false;
     this.caughtTimer = 0;
     this.caughtLine = 0;
+    // Q20: the night's record - what the run actually did (the fields filed
+    // are the task system's, read at the ending). Written to as the night runs:
+    // caught() counts the catches and the minutes the clock lost, and every
+    // noise the player's own action makes is noted with its cause.
+    this.nightRecord = new NightRecord();
     this.filedTasks = [];
     this.ended = false;
     // Twist 1: the floor the Manager's route was last built on, so his loop is
@@ -622,6 +629,9 @@ export class Game {
     this.keycardLevel = save.keycard;
     this.clock.minutes = save.minutes;
     this.ended = false;
+    // Q20: the Q19 save holds twelve fields and no record, so a night picked up
+    // again starts its record at zero: the counters show what this sitting did,
+    // not a guess at what the last one did.
     // The run timer carries on from the seconds it had when the night was left.
     if (this.nightTimer) this.nightTimer.resume(save.runSeconds);
     if (this.manager && typeof this.manager.resetLiftWait === 'function') this.manager.resetLiftWait();
@@ -657,6 +667,9 @@ export class Game {
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: value });
     // A night starts with nothing filed and no keycard, as a fresh boot does.
     this.filedTasks = [];
+    // Q20: and with an untouched record - the catches, the minutes the clock
+    // lost and the loudest noise belong to the night that was just replaced.
+    if (this.nightRecord && typeof this.nightRecord.reset === 'function') this.nightRecord.reset();
     this.keycardLevel = CONFIG.keycard.startLevel;
     this.pageDropped = false;
     this.ended = false;
@@ -1255,6 +1268,7 @@ export class Game {
     this.clock.advance(CONFIG.clock.replyPenalty);
     const at = { x: CONFIG.props.terminal.x, z: CONFIG.props.terminal.z };
     this.noise.emit(CONFIG.task.replyNoiseRadius, at.x, at.z);
+    this.noteNoise(CONFIG.task.replyNoiseRadius, 'reply');
     this.showSignedSender();
     this.events.emit('replied', { x: at.x, z: at.z });
     // Q19: the reply is one of the two flags an ending reads, so it is saved.
@@ -1573,6 +1587,7 @@ export class Game {
     // One cycle of the loop, then silence until the next scripted ring.
     this.phoneRingTimer = RECIPES.phone_ring.length;
     this.noise.emit(PHONE_NOISE_RADIUS, at.x, at.z);
+    this.noteNoise(PHONE_NOISE_RADIUS, 'phone');
     this.events.emit('phone', { x: at.x, z: at.z });
     return at;
   }
@@ -1911,7 +1926,10 @@ export class Game {
    */
   pressLift() {
     const result = this.lift.press(this.floorNumber, this.keycardLevel);
-    if (result.noise) this.noise.emit(result.noise.radius, result.noise.x, result.noise.z);
+    if (result.noise) {
+      this.noise.emit(result.noise.radius, result.noise.x, result.noise.z);
+      this.noteNoise(result.noise.radius, 'lift');
+    }
     if (result.light) this.flashLiftPanel(result.light.color, result.light.seconds);
     // Twist 2: the call dings at the shaft on every floor at once.
     if (result.accepted) this.emitShaftNoise(result.shaft);
@@ -1955,6 +1973,7 @@ export class Game {
     let count = 0;
     for (const event of events) {
       this.noise.emit(event.radius, event.x, event.z, event.floor);
+      this.noteNoise(event.radius, 'lift');
       count += 1;
       if (event.floor === this.manager.floor) this.managerHearShaft(event);
     }
@@ -2066,6 +2085,7 @@ export class Game {
     const liftStep = this.lift.update(dt);
     if (liftStep.noise && liftStep.noise.radius > 0) {
       this.noise.emit(liftStep.noise.radius, liftStep.noise.x, liftStep.noise.z);
+      this.noteNoise(liftStep.noise.radius, 'lift');
     }
     // Q16: the car has just passed a floor - the counter ticks and the car's
     // light flickers once, on the same frame.
@@ -2093,7 +2113,11 @@ export class Game {
     this.updateLiftCounter(dt);
 
     if (this.player.noiseRadius > 0) {
+      const radius = this.player.noiseRadius * this.difficulty.noise;
       this.noise.emit(this.player.noiseRadius * this.difficulty.noise, this.player.position.x, this.player.position.z);
+      // Q20: the player's own step, and what kind of step it was - the sprint is
+      // the loud one, the crouch the quiet one.
+      this.noteNoise(radius, this.player.crouching ? 'crouch' : (this.input && this.input.sprinting ? 'sprint' : 'walk'));
     }
     this.noise.decay(dt);
 
@@ -2303,6 +2327,7 @@ export class Game {
     if (!swap) return null;
     if (swap.noiseRadius > 0) {
       this.noise.emit(swap.noiseRadius, this.player.position.x, this.player.position.z);
+      this.noteNoise(swap.noiseRadius, 'battery');
     }
     this.events.emit('torch', { event: 'swap', spares: this.torch.spares });
     return swap;
@@ -2454,6 +2479,63 @@ export class Game {
     return this.vfx.trigger(name, opts) !== false;
   }
 
+  /**
+   * Q20: the noise object the interact system emits into. The difficulty
+   * multiplier is applied here, and every noise it makes is written on the
+   * night's record with its cause, so the record and the field agree on how
+   * loud the work was.
+   * @returns {{emit: (radius: number, x: number, z: number) => void}}
+   */
+  makeScaledNoise() {
+    return {
+      emit: (radius, x, z) => {
+        const scaled = radius * this.difficulty.noise;
+        this.noise.emit(scaled, x, z);
+        this.noteNoise(scaled, this.workNoiseCause(radius));
+      },
+    };
+  }
+
+  /**
+   * Q20: write a noise the player's own action made on the night's record. The
+   * loudest one stands and keeps its cause; a quieter one does not replace it.
+   * The radius is the one the noise field was handed, difficulty included, so
+   * the record and the field agree on how loud it was.
+   * @param {number} radius how far it carried, in metres
+   * @param {string} cause one of LOUD_CAUSES (src/systems/NightRecord.js)
+   * @returns {number} the peak so far
+   */
+  noteNoise(radius, cause) {
+    if (!this.nightRecord || typeof this.nightRecord.noteNoise !== 'function') return 0;
+    return this.nightRecord.noteNoise(radius, cause);
+  }
+
+  /**
+   * Q20: the Manager caught the player, and the clock lost `minutes` to it.
+   * @param {number} minutes the minutes the clock actually moved
+   * @returns {number} the catches so far
+   */
+  noteCaught(minutes) {
+    if (!this.nightRecord || typeof this.nightRecord.noteCaught !== 'function') return 0;
+    return this.nightRecord.noteCaught(minutes);
+  }
+
+  /**
+   * Q20: what the interact system's noise was, by the radius it asked for. The
+   * hold pulses are the work (CONFIG.interact.workNoise); the task object's own
+   * radius is the work too, except the printer - the loud one the night-1 chain
+   * has - which the record names.
+   * @param {number} radius the radius before the difficulty multiplier
+   * @returns {string} one of LOUD_CAUSES
+   */
+  workNoiseCause(radius) {
+    const base = Number(radius);
+    const tasks = this.tasks;
+    if (!Number.isFinite(base) || !tasks) return 'work';
+    if (base === Number(tasks.noiseRadius) && tasks.taskId === 'printer') return 'printer';
+    return 'work';
+  }
+
   endNight() {
     this.ended = true;
     this.guideMarker.setVisible(false);   // the night is over: the marker goes
@@ -2464,6 +2546,15 @@ export class Game {
       flags: this.flags,
       floorNumber: this.floorNumber,
       corner: inCornerOffice(this.player.position),
+    });
+    // Q20: the night's record - what the run actually did. The fields filed are
+    // the task system's own count (filedTasks, which fileTask() keeps from
+    // tasks.taskId), the catches and the minutes the clock lost are the record's
+    // own, and the ending is the kind just picked. Nothing is filled in here.
+    const record = recordView(this.nightRecord, {
+      filed: this.filedTasks.length,
+      filedTotal: taskKeysFor(this.night === CONFIG.night.annexe ? 2 : 1).length,
+      ending: kind,
     });
     const timeMinutes = Math.round(this.clock.minutes - CONFIG.clock.startMinutes);
     // Q5: the night's real duration, and the best on this device. A night that
@@ -2489,6 +2580,8 @@ export class Game {
       bestSeconds: best.best,
       // Q9: the ending says which night it was.
       night: this.night,
+      // Q20: and what the run actually did, one small list under the card.
+      record,
     });
     this.events.emit('ended', { kind, night: this.night });
   }
@@ -2498,7 +2591,12 @@ export class Game {
     this.sound.play('caught_sting');
     this.triggerVfx('caughtCut');   // Q5: skipped under reduce motion
     this.caughtTimer = CONFIG.caught.screenSeconds;
+    // Q20: the minutes the clock actually loses - the caught penalty, clamped
+    // by the end of the night, so the record never claims a minute the clock
+    // did not take.
+    const before = this.clock.minutes;
     this.clock.advance(CONFIG.clock.caughtPenalty);
+    this.noteCaught(this.clock.minutes - before);
     const index = (this.caughtLine % CONFIG.caught.lineCount) + 1;
     this.caughtLineEl.textContent = STRINGS[`caught.${index}`];
     this.caughtEl.classList.remove('hidden');
