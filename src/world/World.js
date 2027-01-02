@@ -19,6 +19,7 @@ import {
   partitionScreenGeometry,
   noticeboardGeometry,
   badgeReaderGeometry,
+  badgeReaderLedGeometry,
   triangleCount,
 } from './Kit.js';
 import {
@@ -27,7 +28,14 @@ import {
   panelUOffset,
   noticeboardTexture,
 } from '../vfx/paperwork.js';
-import { createBadgeReaderState, stepBadgeReader } from './BadgeReader.js';
+import {
+  BADGE_LED_DEFAULTS,
+  badgeLedIntensity,
+  createBadgeLedState,
+  createBadgeReaderState,
+  stepBadgeLed,
+  stepBadgeReader,
+} from './BadgeReader.js';
 import {
   STRINGS,
   MONITOR_STRING_KEYS,
@@ -1690,10 +1698,30 @@ export class World {
     mesh.rotation.y = at.rotation;
     this.group.add(mesh);
 
+    // R3: the pilot light. One more tiny box, one more material, one more draw
+    // call — its own mesh so the beep can light it on its own (a box merged
+    // into the plate could not be lit without lighting the plate). It hangs off
+    // the plate's mesh at the origin: the geometry is already at its place on
+    // the plate, so it inherits the plate's position and turn.
+    const ledMaterial = new THREE.MeshStandardMaterial({
+      color: cfg.badge.ledColor,
+      emissive: new THREE.Color(cfg.badge.ledColor),
+      emissiveIntensity: BADGE_LED_DEFAULTS.dimIntensity,
+      roughness: 0.5,
+      metalness: 0,
+    });
+    const led = new THREE.Mesh(badgeReaderLedGeometry(cfg.badge), ledMaterial);
+    led.userData.shell = true;
+    led.name = 'badge-reader-led';
+    mesh.add(led);
+
     this.badgeReader = {
       ...at,
       face,
       mesh,
+      led,
+      ledMaterial,
+      ledState: createBadgeLedState(),
       radius: cfg.badge.radius,
       cooldownSeconds: cfg.badge.cooldownSeconds,
       state: createBadgeReaderState(),
@@ -1762,9 +1790,16 @@ export class World {
    * The position handed back is the reader's own, so the sound is positional:
    * it pans and rolls off from where the reader hangs on the wall.
    *
+   * R3: the same frame drives the pilot light (src/world/BadgeReader.js,
+   * stepBadgeLed). The beep is the only thing that lights it: full for 0.12 s,
+   * then a fade back to dim over 0.22 s, then dark again until the next beep.
+   * It is a material's emissiveIntensity and nothing else — no light, no
+   * change to the beep rule or the cooldown.
+   *
    * @param {{x:number,z:number}|null} managerPosition the Manager's feet, or null off this floor
    * @param {number} [dt] seconds since the last frame
-   * @returns {{beeped:boolean, position:{x:number,z:number}, distance:number}|null}
+   * @returns {{beeped:boolean, position:{x:number,z:number}, distance:number,
+   *            ledGlow:number}|null}
    */
   updateBadgeReader(managerPosition, dt = 0) {
     const reader = this.badgeReader;
@@ -1773,7 +1808,16 @@ export class World {
       ? Math.hypot(managerPosition.x - reader.x, managerPosition.z - reader.z)
       : Infinity;
     const beeped = stepBadgeReader(reader.state, distance, dt, reader);
-    return { beeped, position: { x: reader.x, z: reader.z }, distance };
+
+    // R3: the pilot light blinks on the beep. The material write is guarded so
+    // a frame that does not change the light writes nothing.
+    const ledGlow = stepBadgeLed(reader.ledState, beeped, dt);
+    const intensity = badgeLedIntensity(ledGlow);
+    if (reader.ledMaterial && reader.ledMaterial.emissiveIntensity !== intensity) {
+      reader.ledMaterial.emissiveIntensity = intensity;
+    }
+
+    return { beeped, position: { x: reader.x, z: reader.z }, distance, ledGlow };
   }
 
   /**

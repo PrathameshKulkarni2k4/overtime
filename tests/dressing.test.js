@@ -337,7 +337,14 @@ describe('M6 floor budget', () => {
       // canvas textures, so they only exist where there is a DOM to draw them
       // on: in the browser a floor is 73 draw calls, in node it is 71. 73 is
       // still well inside the 120 budget.
-      expect(drawCalls, `floor ${n} draw calls`).toBeLessThan(74);
+      //
+      // R3 moved it to < 75, by the one draw call the badge reader's pilot light
+      // costs and no more: the LED is now its own tiny mesh with its own
+      // emissive material (it used to be a box merged into the plate, and a
+      // merged box cannot blink on its own). Built in node like the plate, so
+      // it is 71 -> 72 in node and 73 -> 74 with a canvas. 74 is still well
+      // inside the 120 budget.
+      expect(drawCalls, `floor ${n} draw calls`).toBeLessThan(75);
       world.dispose();
     }
   });

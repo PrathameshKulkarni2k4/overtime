@@ -1190,11 +1190,17 @@ export function noticeboardGeometry(cfg) {
 
 /**
  * Q17: the badge reader beside the lift door — a small plate on the wall with a
- * read face, an LED and the conduit that drops out of the bottom of it.
+ * read face, a pilot light and the conduit that drops out of the bottom of it.
  *
- * Four boxes, 48 triangles, vertex-coloured, so the whole thing is one material
- * and one draw call. Local space: the origin is the centre of the reader on the
+ * Three boxes, 36 triangles, vertex-coloured, so the plate is one material and
+ * one draw call. Local space: the origin is the centre of the reader on the
  * wall plane, +Z looks into the room, and the back face sits against the wall.
+ *
+ * R3: the pilot light is NOT in here. It was a fourth painted box, merged into
+ * the one geometry, and a merged box cannot be lit on its own — so it is
+ * `badgeReaderLedGeometry` below, a mesh and a material of its own that
+ * World.buildBadgeReader parents to this plate and World.updateBadgeReader
+ * lights on the beep.
  *
  * @param {object} cfg the CONFIG.paperwork.badge block
  * @returns {THREE.BufferGeometry} a THREE.BufferGeometry with a `color` attribute
@@ -1207,11 +1213,6 @@ export function badgeReaderGeometry(cfg) {
       box(cfg.width * 0.68, cfg.height * 0.4, 0.012, 0, cfg.height * 0.2, cfg.depth / 2 + 0.006),
       cfg.faceColor,
     ),
-    // The LED, low on the plate: the one thing that reads at arm's length.
-    painted(
-      box(cfg.width * 0.18, cfg.width * 0.18, 0.01, 0, -cfg.height * 0.28, cfg.depth / 2 + 0.005),
-      cfg.ledColor,
-    ),
     // The conduit dropping out of the bottom into the wall.
     painted(
       box(cfg.width * 0.22, cfg.height * 0.34, cfg.depth * 0.7, 0, -cfg.height * 0.66, -cfg.depth * 0.08),
@@ -1223,6 +1224,25 @@ export function badgeReaderGeometry(cfg) {
   merged.computeBoundingSphere();
   merged.computeBoundingBox();
   return merged;
+}
+
+/**
+ * R3: the badge reader's pilot light — the one box on the plate that has to be
+ * able to light on its own, so it is a mesh and a material of its own rather
+ * than a fourth painted box merged into `badgeReaderGeometry`.
+ *
+ * One box, 12 triangles, and its own emissive material in
+ * World.buildBadgeReader. The geometry is already at its place on the plate
+ * (low on it, proud of the face), so the mesh hangs off the plate's own mesh at
+ * the origin and inherits its position and turn: no second transform to keep in
+ * step. Local space is the plate's: +Z looks into the room.
+ *
+ * @param {object} cfg the CONFIG.paperwork.badge block
+ * @returns {THREE.BufferGeometry} a THREE.BufferGeometry (a plain box, 12 triangles)
+ */
+export function badgeReaderLedGeometry(cfg) {
+  const size = cfg.width * 0.18;
+  return box(size, size, 0.01, 0, -cfg.height * 0.28, cfg.depth / 2 + 0.005);
 }
 
 /**

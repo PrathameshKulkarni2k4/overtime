@@ -624,12 +624,12 @@ describe('Q17 the noticeboard', () => {
     }
   });
 
-  it('is a small prop: the badge reader is four boxes and 48 triangles', () => {
+  it('is a small prop: the badge reader is three boxes and 36 triangles', () => {
     const geometry = badgeReaderGeometry(CONFIG.paperwork.badge);
     const tris = geometry.index
       ? geometry.index.count / 3
       : geometry.getAttribute('position').count / 3;
-    expect(tris).toBe(48);
+    expect(tris).toBe(36);
     expect(geometry.getAttribute('color')).toBeTruthy();
     geometry.computeBoundingBox();
     const size = new THREE.Vector3();
@@ -647,7 +647,7 @@ describe('Q17 the draw-call budget still holds', () => {
     for (const { label, n, entry } of FLOORS_ALL) {
       const world = build(entry);
       const { drawCalls, meshes, triangles } = world.stats();
-      expect(drawCalls, `${label} floor ${n} draw calls (node)`).toBeLessThan(74);
+      expect(drawCalls, `${label} floor ${n} draw calls (node)`).toBeLessThan(75);
       expect(meshes, `${label} floor ${n} meshes`).toBeLessThan(300);
       expect(triangles, `${label} floor ${n} triangles`).toBeLessThan(20000);
       world.dispose();
@@ -655,8 +655,9 @@ describe('Q17 the draw-call budget still holds', () => {
   });
 
   it('costs three draw calls a floor and no more: one reader, one screen mesh, one board', () => {
-    // what a floor costs where there is no DOM: the reader is built, the two
-    // canvas textures are not
+    // what a floor costs where there is no DOM: the reader (its plate AND its
+    // pilot light, R3 — two meshes, both built in node) is, the two canvas
+    // textures are not
     const nodeDraws = new Map();
     for (const { label, n, entry } of FLOORS_ALL) {
       const bare = build(entry);
@@ -673,7 +674,7 @@ describe('Q17 the draw-call budget still holds', () => {
         const { drawCalls } = dressed.stats();
         // + the monitor screens (ONE InstancedMesh) and the noticeboard (one box)
         expect(drawCalls, `${label} floor ${n} draw calls (canvas)`).toBe(nodeDraws.get(`${label} ${n}`) + 2);
-        expect(drawCalls, `${label} floor ${n} draw calls (canvas)`).toBeLessThan(74);
+        expect(drawCalls, `${label} floor ${n} draw calls (canvas)`).toBeLessThan(75);
         dressed.dispose();
       }
     } finally {
