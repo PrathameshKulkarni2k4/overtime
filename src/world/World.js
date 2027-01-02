@@ -19,6 +19,7 @@ import { FLOOR_2, FLOOR_2_PATROL, FLOOR_2_META } from './layouts/floor2.js';
 import { FLOOR_3, FLOOR_3_PATROL, FLOOR_3_META } from './layouts/floor3.js';
 import { FLOOR_4, FLOOR_4_PATROL, FLOOR_4_META } from './layouts/floor4.js';
 import { FLOOR_5, FLOOR_5_PATROL, FLOOR_5_META } from './layouts/floor5.js';
+import { NIGHT_2 } from './layouts/night2/index.js';
 
 /**
  * A floor or ceiling plane whose texture repeats every `module` metres rather
@@ -61,18 +62,36 @@ export const FLOORS = {
 };
 
 /**
+ * Night 2's floors (Q8): the second building, the Annexe, keyed by its own
+ * floor numbers 1-5 and carrying the same fields FLOORS holds.
+ *
+ * They are kept out of FLOORS on purpose. FLOORS is night 1's building, keyed
+ * 1-5, and the game reads it as "the floors of this building" — the lift's
+ * shaft noise (Lift.shaftNoise) walks every key of it, and tests/lift-shaft
+ * asserts that a floor number with no layout answers null. So the second night
+ * gets its own table, and entryFor() below looks in both.
+ */
+export const FLOORS_NIGHT_2 = NIGHT_2.floors;
+
+/**
  * The floor whose layout this is. The game hands World the floor's map and its
  * lift, task and hide cells but not its name or its lamp cells, so World finds
- * the rest of the floor's meta by matching the map it was given.
+ * the rest of the floor's meta by matching the map it was given — in either
+ * building, night 1's FLOORS or night 2's FLOORS_NIGHT_2.
  * @param {string[]} layout
  */
 function entryFor(layout) {
-  for (const key of Object.keys(FLOORS)) {
-    if (FLOORS[key].map === layout) return FLOORS[key];
+  const tables = [FLOORS, FLOORS_NIGHT_2];
+  for (const table of tables) {
+    for (const key of Object.keys(table)) {
+      if (table[key].map === layout) return table[key];
+    }
   }
-  for (const key of Object.keys(FLOORS)) {
-    const map = FLOORS[key].map;
-    if (map.length === layout.length && map.every((row, i) => row === layout[i])) return FLOORS[key];
+  for (const table of tables) {
+    for (const key of Object.keys(table)) {
+      const map = table[key].map;
+      if (map.length === layout.length && map.every((row, i) => row === layout[i])) return table[key];
+    }
   }
   return null;
 }
@@ -1179,7 +1198,10 @@ export class World {
   placeProps() {
     const { cell } = this;
     const look = CONFIG.world;
-    const plan = this.features.dressing ?? DRESSING[this.entry?.name] ?? [];
+    // Night 2 (Q8): the first night's plans are keyed by name in DRESSING; a
+    // second-night floor carries its own plan in its layout meta instead, so
+    // the DRESSING table — the first night's look — stays as it is.
+    const plan = this.features.dressing ?? DRESSING[this.entry?.name] ?? this.entry?.dressing ?? [];
     const cells = floorCells(this.grid);
     const faces = this.faces();
     const doors = this.doors();

@@ -76,9 +76,12 @@ game (a screenshot or a measured number — never "it looks fine").
       #touch-torch by 4 × 49 px at 740 × 360). A new landscape rule anchors the card left and
       caps its width to clear the 172 px button cluster; measured clear at 740 × 360,
       667 × 375, 844 × 390 and 568 × 320, portrait unchanged. 10 tests + a mobile.mjs check.
-- [ ] **Q8 A second night — the five layouts** — a second building (a lab, a hotel
-      back-of-house, a hospital wing), one theme, five floors; every map validates (16 × 24,
-      reachable, no lamp on a wall). `src/world/layouts/`.
+- [x] **Q8 A second night — the five layouts** — DONE: a hospital wing, "The Annexe" —
+      Triage, Ward, Theatre, Pharmacy, Records. Five 16 × 24 maps in
+      `src/world/layouts/night2/` with their own dressing, a NIGHT_2 export, and 28 validator
+      tests (reachability with prop collision, lamps off walls, patrol corridor clear,
+      6–8 waypoints, 3–5 hides, 62–66 draw calls a floor). `World.js` now resolves a night-2
+      map through FLOORS_NIGHT_2; night 1's FLOORS stays keys 1–5.
 - [ ] **Q9 A second night — the task chain and the email script** — `TASK_ORDER` per night,
       eight new emails in the same dry voice, a night picker at the title, the Manager
       variant (he waits at a lift once a night), its own guide card.
