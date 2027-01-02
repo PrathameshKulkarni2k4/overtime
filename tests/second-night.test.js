@@ -164,7 +164,9 @@ describe('the second night — what it alters', () => {
     const gameSrc = readFileSync(new URL('../src/core/Game.js', import.meta.url).pathname, 'utf8');
     expect(gameSrc).toContain('this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });');
     expect(gameSrc).toContain('this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });');
-    expect(gameSrc).toContain('this.notes = createNoteSystem({ night: this.remember.nights, flags: this.flags });');
+    // R2: the note system takes the night being played too, so the Annexe
+    // reads its own five notes (tests/night2-notes.test.js).
+    expect(gameSrc).toContain('this.notes = createNoteSystem({ night: this.remember.nights, nightId: this.night, flags: this.flags });');
   });
 });
 

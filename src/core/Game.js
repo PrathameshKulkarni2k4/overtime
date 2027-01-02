@@ -274,7 +274,7 @@ export class Game {
     // The story's three flags. seenNotice and readRecord are set by the notes
     // (floor 1's notice, floor 2's back page); replied by the terminal only.
     this.flags = { seenNotice: false, readRecord: false, replied: false };
-    this.notes = createNoteSystem({ night: this.remember.nights, flags: this.flags });
+    this.notes = createNoteSystem({ night: this.remember.nights, nightId: this.night, flags: this.flags });
     this.hud = new Hud();
     this.paused = false;
     this.hud.onPause = () => {
@@ -624,7 +624,7 @@ export class Game {
     // systems built from it and from the night being played.
     this.remember = { ...this.remember, nights: save.remember };
     this.flags = { seenNotice: false, readRecord: false, replied: false, ...save.flags };
-    this.notes = createNoteSystem({ night: this.remember.nights, flags: this.flags });
+    this.notes = createNoteSystem({ night: this.remember.nights, nightId: this.night, flags: this.flags });
     this.notes.restore(save.notes);
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });
     this.tasks.restore({ taskId: save.taskId, filed: save.filed, replied: this.flags.replied });
@@ -669,6 +669,9 @@ export class Game {
     if (value === this.night) return false;
     this.night = value;
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: value });
+    // R2: the notes follow the building. The Annexe reads its own five, and a
+    // night starts with none of them read, as it starts with nothing filed.
+    this.notes = createNoteSystem({ night: this.remember.nights, nightId: value, flags: this.flags });
     // A night starts with nothing filed and no keycard, as a fresh boot does.
     this.filedTasks = [];
     // Q20: and with an untouched record - the catches, the minutes the clock
@@ -1165,10 +1168,13 @@ export class Game {
   noteInteractable(entry) {
     if (!this.notes || !this.notes.available(this.floorNumber, this.doneFloors())) return null;
     let at = null;
-    if (this.floorNumber === 1) {
+    if (this.floorNumber === 1 && normaliseNight(this.night) !== CONFIG.night.annexe) {
       const cell = CONFIG.notes.receptionCell;
       at = { x: (cell.cx + 0.5) * CONFIG.cell, z: (cell.cz + 0.5) * CONFIG.cell };
     } else if (entry && entry.task && this.world) {
+      // R2: the Annexe's floor 1 is the triage floor, and the office's glass
+      // doors are a wall there - its notice is the one on the triage desk, so
+      // the note stands on the task object, as floors 2 to 5 do.
       at = this.world.center(entry.task);
     }
     if (!at) return null;

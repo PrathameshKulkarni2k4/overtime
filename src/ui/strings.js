@@ -793,6 +793,32 @@ export const STRINGS = {
 
   // The Manager's night-2 state word: he is standing at a lift, waiting.
   'hud.state.wait': 'waiting at the lift',
+
+  // ------------------------------------------------------------------ R2: the Annexe's own notes
+  // Night 2's five floors were showing night 1's text - the HR record, the
+  // expense sheet, the copy job - on the hospital's own furniture. These are
+  // the Annexe's five notes, one per floor, in the same voice and the same
+  // order of reveals (docs/story/twists.md 2): the building is closed and
+  // what is left in it is seen on Monday; the card in the ward is you; the
+  // theatre list has been run 41 times before; the reprint is job 4417 and its
+  // owner is walking; and the file on the top shelf was signed before you
+  // arrived. Every key is new and starts with note.night2., so no night-1
+  // string is touched: NOTE_KEYS in src/systems/Notes.js is still the office's
+  // five. The same 40 characters a line and 5 lines as every other note card.
+  'note.night2.triage':
+    'THE ANNEXE\nClosed to admissions\nAnyone still in the waiting\nroom is seen on Monday.',
+  'note.night2.trolley':
+    'ADMISSION CARD\nWard: the Annexe\nAdmitted: Friday 20:14\nBeds filled: 1 of 5\nSigned for by: (blank)',
+  'note.night2.trolley.back':
+    'ADMISSION CARD (continued)\nWard: the Annexe\nBed: held\nOccupant: whoever signs\nBed 5 is a signature.',
+  'note.night2.trolley.again':
+    'ADMISSION CARD\nWard: the Annexe\nSigned for by: you\nFiled: last night',
+  'note.night2.theatre':
+    'THEATRE LIST (the Annexe)\nOperations booked: 42\nPrevious lists: 41\nRunning to time.\nSurgeon: (blank)',
+  'note.night2.dispensary':
+    'REPRINT 4417 (the Annexe)\nFrom: pending  To: Monday\nLabels on file: 41\nOwner: Manager\nStatus: walking',
+  'note.night2.records':
+    'THE ANNEXE FILE\nSigned before you arrived.\nPlease sign below.\nBy signing, you confirm\nthe file is complete.',
 };
 
 /**

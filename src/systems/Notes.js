@@ -24,6 +24,27 @@ export const NOTE_RECORD_AGAIN = 'note.record.again';
 /** The pad's completion line, shown when the signature completes. */
 export const NOTE_PAD_SIGNED = 'note.pad.signed';
 
+/**
+ * R2: the Annexe's own five notes, in floor order. Night 2 is the hospital
+ * wing, and its five floors carry the Annexe's text, not the office's: the
+ * notice at the triage desk, the admission card on the ward's drug trolley,
+ * the theatre list, the dispensary label and the file on the records shelf.
+ * The same five beats and the same five reveals as NOTE_KEYS, told from the
+ * hospital's side. NOTE_KEYS stays night 1's five, untouched.
+ */
+export const NOTE_KEYS_NIGHT_2 = {
+  1: 'note.night2.triage',
+  2: 'note.night2.trolley',
+  3: 'note.night2.theatre',
+  4: 'note.night2.dispensary',
+  5: 'note.night2.records',
+};
+
+/** The Annexe's floor-2 card turned over: the second hold, and Ending D's knowledge. */
+export const NOTE_RECORD_BACK_NIGHT_2 = 'note.night2.trolley.back';
+/** The Annexe's card on a night the building remembers: 'Signed for by: you'. */
+export const NOTE_RECORD_AGAIN_NIGHT_2 = 'note.night2.trolley.again';
+
 /** The prompt shown while the player stands at the note, per floor. */
 export const NOTE_PROMPTS = {
   1: 'hud.note.read',
@@ -42,8 +63,22 @@ const NOTE_STAGES = {
   5: [NOTE_KEYS[5]],
 };
 
+/** The Annexe's holds per floor: the ward's card is read, then turned over. */
+const NOTE_STAGES_NIGHT_2 = {
+  1: [NOTE_KEYS_NIGHT_2[1]],
+  2: [NOTE_KEYS_NIGHT_2[2], NOTE_RECORD_BACK_NIGHT_2],
+  3: [NOTE_KEYS_NIGHT_2[3]],
+  4: [NOTE_KEYS_NIGHT_2[4]],
+  5: [NOTE_KEYS_NIGHT_2[5]],
+};
+
 /** The floors that carry a note, in the order they may be read. */
 export const NOTE_FLOORS = [1, 2, 3, 4, 5];
+
+/** The two keys that set flags.seenNotice: the office's notice and the Annexe's. */
+const NOTICE_KEYS = new Set([NOTE_KEYS[1], NOTE_KEYS_NIGHT_2[1]]);
+/** The two back pages that set flags.readRecord: the office's and the Annexe's. */
+const RECORD_BACK_KEYS = new Set([NOTE_RECORD_BACK, NOTE_RECORD_BACK_NIGHT_2]);
 
 /**
  * The floors whose task is done: every floor whose job has been filed, plus the
@@ -63,20 +98,28 @@ export function doneFloors(index, state) {
  * The note system: five notes, each opened once, in floor order, and only once
  * that floor's task is done - except floor 5, whose note is the pad itself and
  * is read on approach, before the signature.
- * @param {{strings?: object, night?: number, flags?: object}} [options]
+ * @param {{strings?: object, night?: number, nightId?: number, flags?: object}} [options]
  *        strings: the string table (STRINGS); night: the remembered night count,
- *        which swaps the record for note.record.again; flags: the object the
- *        seenNotice and readRecord flags are set on
+ *        which swaps the record for note.record.again; nightId: the night being
+ *        played - 2 is the Annexe, which reads its own five notes (R2); flags:
+ *        the object the seenNotice and readRecord flags are set on
  */
-export function createNoteSystem({ strings = STRINGS, night = 0, flags = {} } = {}) {
+export function createNoteSystem({ strings = STRINGS, night = 0, nightId = 0, flags = {} } = {}) {
   // floor -> how many holds have been spent on it
   const stages = new Map();
   let padSigned = false;
+  // R2: which building's notes this is. 2 is the Annexe; anything else is the
+  // office, and the office's five notes are unchanged.
+  const annexe = Number(nightId) === CONFIG.night.annexe;
 
   const spent = (floor) => stages.get(floor) ?? 0;
 
   /** The keys this floor's note opens with, in order, for this night. */
   function keysFor(floor) {
+    if (annexe) {
+      return (NOTE_STAGES_NIGHT_2[floor] ?? []).map((key) =>
+        (key === NOTE_KEYS_NIGHT_2[2] && night >= 1 ? NOTE_RECORD_AGAIN_NIGHT_2 : key));
+    }
     return (NOTE_STAGES[floor] ?? []).map((key) =>
       (key === NOTE_KEYS[2] && night >= 1 ? NOTE_RECORD_AGAIN : key));
   }
@@ -112,9 +155,11 @@ export function createNoteSystem({ strings = STRINGS, night = 0, flags = {} } = 
     const stage = spent(floor);
     const key = keys[stage];
     stages.set(floor, stage + 1);
-    // The two flags, each set by the one note that earns it.
-    if (key === NOTE_KEYS[1]) flags.seenNotice = true;
-    if (key === NOTE_RECORD_BACK) flags.readRecord = true;
+    // The two flags, each set by the one note that earns it - on either
+    // building: the office's notice and the Annexe's, the office's back page
+    // and the Annexe's card turned over.
+    if (NOTICE_KEYS.has(key)) flags.seenNotice = true;
+    if (RECORD_BACK_KEYS.has(key)) flags.readRecord = true;
     return { floor, stage, key, text: strings[key] ?? '', last: stage + 1 >= keys.length };
   }
 
