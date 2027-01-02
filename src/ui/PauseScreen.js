@@ -13,10 +13,33 @@
  */
 import { STRINGS, CONTROL_KEYS, TOUCH_CONTROL_KEYS, fill } from './strings.js';
 import { OptionsPanel } from './OptionsPanel.js';
+import { ControlsPanel } from './ControlsPanel.js';
+import { bindings as defaultBindings, keyLabel } from './Bindings.js';
 import { settings as defaultSettings } from './Settings.js';
 
 /** The overlays that must be down before Esc may pause the night. */
 const BLOCKING_OVERLAYS = ['overlay', 'caught', 'ending'];
+
+/**
+ * The control map's keyboard rows and the actions whose keys each row shows.
+ * Each row's text in the table is the line as the default keys render it; the
+ * keys before the dash are replaced by whatever the binding table holds now, so
+ * the map on the card follows a rebind. 'controls.look' has no key to swap:
+ * the mouse is not bindable.
+ */
+const CONTROL_ACTIONS = {
+  // W A S D: in the order the line reads them, forward, left, back, right.
+  'controls.move': ['forward', 'left', 'back', 'right'],
+  'controls.run': ['sprint'],
+  'controls.crouch': ['crouch'],
+  'controls.interact': ['interact'],
+  'controls.torch': ['torch'],
+  'controls.email': ['email'],
+  'controls.pause': ['pause'],
+};
+
+/** The separator every control-map line puts between its keys and its words. */
+const KEY_SEPARATOR = ' — ';
 
 /** The word for each preset name, from the string table. */
 const QUALITY_WORDS = {
@@ -28,13 +51,17 @@ const QUALITY_WORDS = {
 export class PauseScreen {
   /**
    * @param {{settings?: object, onPause?: Function, onResume?: Function,
-   *          onRestart?: Function, onGuide?: Function, frameStats?: Function}} [hooks]
+   *          onRestart?: Function, onGuide?: Function, frameStats?: Function,
+   *          bindings?: object}} [hooks]
    *        frameStats: returns Game's frameStats() reading for the pause card's
    *        readout; absent or empty, the readout line stays hidden.
    *        onGuide: opens the how-to-play card over the pause screen.
+   *        bindings: the key-binding store the control map and the Controls
+   *        panel read; the game's own by default.
    */
-  constructor({ settings = defaultSettings, onPause, onResume, onRestart, onGuide, frameStats } = {}) {
+  constructor({ settings = defaultSettings, onPause, onResume, onRestart, onGuide, frameStats, bindings = defaultBindings } = {}) {
     this.settings = settings;
+    this.bindings = bindings;
     this.onPause = onPause;
     this.onResume = onResume;
     this.onRestart = onRestart;
@@ -56,6 +83,7 @@ export class PauseScreen {
     this.statsEl = document.getElementById('pause-stats');
     this.restartEl = document.getElementById('pause-restart');
     this.guideEl = document.getElementById('pause-guide');
+    this.controlsOpenEl = document.getElementById('pause-controls-open');
     this.confirmEl = document.getElementById('pause-confirm');
     this.confirmTextEl = document.getElementById('pause-confirm-text');
     this.confirmYesEl = document.getElementById('pause-restart-yes');
@@ -67,6 +95,13 @@ export class PauseScreen {
     this.resetEl = document.getElementById('options-reset');
 
     this.options = new OptionsPanel(this.settings);
+    // The rebinding screen (Q2): a second dialog over the pause card, opened by
+    // the Controls button. It redraws the control map here whenever a binding
+    // or a reset changes the table.
+    this.controlsPanel = new ControlsPanel({
+      bindings: this.bindings,
+      onChange: () => this.fillControls(),
+    });
     this.fillStaticText();
     this.bind();
 
@@ -83,10 +118,15 @@ export class PauseScreen {
   /** Fill every static label and the control map from the string table. */
   fillStaticText() {
     if (this.headingEl) this.headingEl.textContent = STRINGS['pause.heading'];
-    if (this.hintEl) this.hintEl.textContent = this.isTouchUi() ? STRINGS['pause.hint.touch'] : STRINGS['pause.hint'];
+    if (this.hintEl) {
+      this.hintEl.textContent = this.isTouchUi()
+        ? STRINGS['pause.hint.touch']
+        : this.withKeys(STRINGS['pause.hint'], ['pause']);
+    }
     if (this.resumeEl) this.resumeEl.textContent = STRINGS['pause.resume'];
     if (this.restartEl) this.restartEl.textContent = STRINGS['pause.restart'];
     if (this.guideEl) this.guideEl.textContent = STRINGS['pause.guide'];
+    if (this.controlsOpenEl) this.controlsOpenEl.textContent = STRINGS['bind.open'];
     if (this.confirmTextEl) this.confirmTextEl.textContent = STRINGS['pause.restart.question'];
     if (this.confirmYesEl) this.confirmYesEl.textContent = STRINGS['pause.restart.yes'];
     if (this.confirmNoEl) this.confirmNoEl.textContent = STRINGS['pause.restart.no'];
@@ -101,10 +141,31 @@ export class PauseScreen {
   }
 
   /**
+   * A control-map line with the keys it was written with swapped for the keys
+   * bound now: the pause hint's leading key reads as the key the player bound
+   * to pause instead of the one the table was written with, and the line is
+   * exactly the string in the table while the binding is the default one.
+   * @param {string} text a line from the string table
+   * @param {string[]} actions the actions whose bound keys the line names
+   * @returns {string}
+   */
+  withKeys(text, actions) {
+    const at = text.indexOf(KEY_SEPARATOR);
+    if (at < 0) return text;
+    const keys = actions.map((action) => keyLabel(this.bindings.get(action))).join(' ');
+    if (!keys) return text;
+    return `${keys}${text.slice(at)}`;
+  }
+
+  /**
    * The control map, rebuilt from the string table. Called when the card is
    * built and again every time it opens: the touch layer may have been built
    * after this screen was constructed, and body[data-touch] is what decides
    * which map a player should read.
+   *
+   * The keyboard map reads the bound keys, so a rebind shows up here at once
+   * (the Controls panel calls fillControls() through onChange). The touch map
+   * is unchanged: the touch layer's buttons are not bindable.
    */
   fillControls() {
     if (!this.controlsEl) return;
@@ -112,7 +173,8 @@ export class PauseScreen {
     for (const key of this.controlKeys()) {
       const row = document.createElement('li');
       row.className = 'pause-control';
-      row.textContent = STRINGS[key];
+      const actions = CONTROL_ACTIONS[key];
+      row.textContent = actions ? this.withKeys(STRINGS[key], actions) : STRINGS[key];
       this.controlsEl.appendChild(row);
     }
   }
@@ -207,6 +269,9 @@ export class PauseScreen {
     on(this.guideEl, 'click', () => {
       if (typeof this.onGuide === 'function') this.onGuide();
     });
+    // The Controls button opens the rebinding panel over this card (Q2). It is
+    // a button, not an eleventh option: the option table stays at ten.
+    on(this.controlsOpenEl, 'click', () => this.openControls());
     on(this.confirmNoEl, 'click', () => this.cancelRestart());
     on(this.confirmYesEl, 'click', () => {
       this.cancelRestart();
@@ -224,6 +289,25 @@ export class PauseScreen {
     // the night, so an Enter meant for the danger button cannot throw the
     // night away by accident.
     this.focusOn(this.confirmNoEl || this.confirmYesEl);
+  }
+
+  /**
+   * Open the controls panel over this card (Q2).
+   * @returns {boolean} true when it opened
+   */
+  openControls() {
+    if (!this.controlsPanel) return false;
+    return this.controlsPanel.show();
+  }
+
+  /** Close the controls panel, if it is up. */
+  closeControls() {
+    return this.controlsPanel ? this.controlsPanel.hide() : false;
+  }
+
+  /** True while the rebinding panel is on screen. */
+  get controlsOpen() {
+    return Boolean(this.controlsPanel && this.controlsPanel.visible);
   }
 
   /** Put the restart question away again. */
@@ -246,7 +330,10 @@ export class PauseScreen {
   /** Esc opens the pause screen and closes it again; Tab cycles inside it. */
   onKeyDown(event) {
     if (!event) return;
-    if (event.key === 'Escape' || event.key === 'Esc') {
+    // While the rebinding panel is up it owns the keyboard: it cancels itself
+    // on Esc and traps Tab in its own card, so this screen must not also toggle.
+    if (this.controlsOpen) return;
+    if (this.isPauseKey(event)) {
       if (!this.visible && !this.canPause()) return;
       if (typeof event.preventDefault === 'function') event.preventDefault();
       this.toggle();
@@ -255,6 +342,23 @@ export class PauseScreen {
     // A-08/A-17: with Tab no longer swallowed by the game input, the dialog
     // keeps the focus inside its own card.
     if (this.visible && event.key === 'Tab') this.trapTab(event);
+  }
+
+  /**
+   * True when the event is the pause key. The key comes from the binding table
+   * (Escape until the player binds another); the event's own name is matched
+   * too, because a synthetic key event may carry only one of code or key.
+   * @param {object} event
+   * @returns {boolean}
+   */
+  isPauseKey(event) {
+    const bound = this.bindings.get('pause');
+    if (!bound) return false;
+    if (event.code && event.code === bound) return true;
+    if (!event.key) return false;
+    // Older engines report the escape key as 'Esc' rather than 'Escape'.
+    if (event.key === 'Esc' && bound === 'Escape') return true;
+    return event.key === bound;
   }
 
   /**
@@ -326,6 +430,8 @@ export class PauseScreen {
     if (!this.visible) return false;
     this.visible = false;
     this.cancelRestart();
+    // The rebinding panel never outlives the card it was opened from.
+    this.closeControls();
     if (this.el) this.el.classList.add('hidden');
     // A-18: the focus goes back where it was, before the pointer lock is asked
     // for again (onResume), so a keyboard player is not dropped on the body.

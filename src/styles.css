@@ -116,6 +116,38 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #guide .guide-close:hover { background: #f0b955; border-color: #f0b955; }
 #guide .guide-close:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
 
+/* The controls panel (Q2): the rebinding screen the pause card's Controls
+   button opens. The same card, the same backdrop and the same z-index as the
+   guide it never shares the screen with - it is the later element, so it paints
+   above it - and below #caught (20), which no card may cover.
+   Colours, measured over the card's own background (#090d13 over the brightest
+   frame): the action name #d8dee9 holds 14.4:1, the bound key #e0a33c 8.8:1 and
+   the note and status #9aa5b1 7.8:1; the waiting row's amber #f0b955 holds
+   10.9:1 on the card and 9.2:1 on its own amber wash, and the Done button's
+   ink (#05070a) holds 9.1:1 on its fill. tests/ui-controls.test.js does the
+   arithmetic. */
+#controls-panel { position: fixed; inset: 0; display: flex; justify-content: center; align-items: center; padding: 24px; background: rgba(3, 6, 10, 0.86); z-index: 19; }
+#controls-panel.hidden { display: none; }
+#controls-panel .controls-card { position: relative; width: min(460px, 92vw); padding: 22px 24px; background: rgba(8, 12, 18, 0.97); border: 1px solid #24303c; }
+#controls-panel .controls-heading { margin: 0 0 10px; font-size: 16px; font-weight: 400; letter-spacing: 0.18em; text-transform: uppercase; color: #d8dee9; }
+#controls-panel .controls-note { margin: 0 0 12px; font-size: 11px; line-height: 1.5; letter-spacing: 0.06em; color: #9aa5b1; }
+#controls-panel .controls-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+#controls-panel .binding-row { display: block; }
+#controls-panel .binding-btn { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 10px; font: inherit; font-size: 12px; letter-spacing: 0.04em; text-align: left; color: #d8dee9; background: transparent; border: 1px solid #16202a; border-radius: 0; cursor: pointer; }
+#controls-panel .binding-btn:hover { border-color: #4a5a6a; }
+#controls-panel .binding-action { color: #d8dee9; }
+#controls-panel .binding-key { color: #e0a33c; font-variant-numeric: tabular-nums; }
+/* The waiting row: a colour AND the word 'Press a key' inside it, never colour alone. */
+#controls-panel .binding-btn.listening { border-color: #e0a33c; background: rgba(224, 163, 60, 0.12); }
+#controls-panel .binding-btn.listening .binding-key { color: #f0b955; }
+#controls-panel .controls-status { min-height: 16px; margin: 12px 0 0; font-size: 11px; line-height: 1.5; color: #9aa5b1; }
+#controls-panel .controls-foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+#controls-panel .controls-secondary { min-height: 48px; padding: 8px 14px; font: inherit; font-size: 12px; letter-spacing: 0.06em; color: #d8dee9; background: transparent; border: 1px solid #24303c; border-radius: 0; cursor: pointer; }
+#controls-panel .controls-secondary:hover { border-color: #4a5a6a; }
+#controls-panel .controls-close { flex: 1 1 auto; min-height: 48px; padding: 10px 18px; font: inherit; font-size: 13px; letter-spacing: 0.08em; color: #05070a; background: #e0a33c; border: 1px solid #e0a33c; border-radius: 0; cursor: pointer; }
+#controls-panel .controls-close:hover { background: #f0b955; border-color: #f0b955; }
+#controls-panel button:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
+
 /* Title overlay */
 #overlay { position: fixed; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; background: rgba(3, 6, 10, 0.82); cursor: pointer; z-index: 12; }
 #overlay.hidden { display: none; }
@@ -313,4 +345,10 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
   #guide .guide-heading { font-size: 14px; margin-bottom: 10px; }
   #guide .guide-step { font-size: 12px; line-height: 1.5; margin-bottom: 6px; }
   #guide .guide-note { font-size: 11px; }
+  /* The controls panel on a phone: the same one-tap targets as the touch
+     buttons, and the card takes nearly the full width so a row never wraps. */
+  #controls-panel { padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  #controls-panel .controls-card { width: min(460px, 94vw); padding: 16px 14px; }
+  #controls-panel .controls-heading { font-size: 14px; margin-bottom: 8px; }
+  #controls-panel .binding-btn { min-height: 48px; }
 }

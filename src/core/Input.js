@@ -1,4 +1,5 @@
 import { TouchControls } from '../ui/TouchControls.js';
+import { bindings as defaultBindings, ALSO_CODES } from '../ui/Bindings.js';
 
 /**
  * The overlays that own the keyboard while they are on screen. Tab is the
@@ -61,13 +62,21 @@ function clamp(value, lo, hi) {
  * (src/ui/TouchControls.js) writes through `this.touch`, and every reader -
  * down(), moveAxis, sprinting, crouching, consumeMouse() - merges both. Nothing
  * outside this class has to know which device the player is using.
+ *
+ * The keyboard reads the codes in the binding table (src/ui/Bindings.js), never
+ * a literal: moveAxis, sprinting and crouching ask the table which code runs
+ * them, so a rebind made in the pause screen takes effect on the next frame.
+ * The touch layer is untouched - it still latches the codes it always did, and
+ * down() answers for those too (see aliasesFor() in Bindings.js).
  */
 export class Input {
   /**
    * @param {Window} [target] the window the key and mouse listeners go on
-   * @param {{touch?: object|null}} [options] touch: a TouchControls instance to
-   *        merge in. Left undefined, one is built on a touch device and none on
-   *        a desktop; pass null to force the keyboard-only path.
+   * @param {{touch?: object|null, bindings?: object}} [options] touch: a
+   *        TouchControls instance to merge in. Left undefined, one is built on a
+   *        touch device and none on a desktop; pass null to force the
+   *        keyboard-only path. bindings: the key-binding store; the game's own
+   *        by default.
    */
   constructor(target = window, options = {}) {
     this.keys = new Set();
@@ -75,15 +84,19 @@ export class Input {
     this.pitchDelta = 0;
     this.locked = false;
     this.target = target;
+    /** The binding table this input reads its key codes from. */
+    this.bindings = options.bindings || defaultBindings;
 
     /** True on a phone or tablet. No pointer lock is asked for when it is. */
     this.isTouch = detectTouch(target);
 
     this.onKeyDown = (e) => {
-      // Tab: the email log during play, the browser's focus traversal inside a
-      // dialog. Swallowing it while the pause screen is open left every one of
-      // the nine options and the Restart button unreachable (audit A-08).
-      if (e.code === 'Tab') {
+      // The email log's key: held during play, the browser's focus traversal
+      // inside a dialog. Swallowing it while the pause screen is open left
+      // every one of the nine options and the Restart button unreachable
+      // (audit A-08). Which key that is comes from the binding table - Tab
+      // until the player binds another.
+      if (e.code === this.bindings.get('email')) {
         if (dialogOpen()) return;
         e.preventDefault();
       }
@@ -170,17 +183,33 @@ export class Input {
 
   /** True while the key is down, from the keyboard or from the touch layer. */
   down(code) {
-    if (this.keys.has(code)) return true;
-    return Boolean(this.touch && this.touch.down(code));
+    // The binding table turns a code into the codes that count for it on the
+    // keyboard - the bound code itself, or the code an action is bound to when
+    // another module still names the old literal (Input.down('Tab') in
+    // Game.js) - and separately into the codes the touch layer may be holding
+    // for the same action, since the touch layer is not bindable.
+    for (const alias of this.bindings.aliasesFor(code)) {
+      if (this.keys.has(alias)) return true;
+    }
+    if (!this.touch) return false;
+    for (const alias of this.bindings.touchAliasesFor(code)) {
+      if (this.touch.down(alias)) return true;
+    }
+    return false;
   }
 
   /**
-   * The movement axis, -1..1 on both: W/S and A/D plus the stick, clamped so a
-   * key and a finger on the same axis cannot add up past full deflection.
+   * The movement axis, -1..1 on both: the bound forward/back and left/right
+   * keys plus the stick, clamped so a key and a finger on the same axis cannot
+   * add up past full deflection.
    */
   get moveAxis() {
-    const keyForward = (this.down('KeyW') ? 1 : 0) - (this.down('KeyS') ? 1 : 0);
-    const keyStrafe = (this.down('KeyD') ? 1 : 0) - (this.down('KeyA') ? 1 : 0);
+    const forward = this.bindings.get('forward');
+    const back = this.bindings.get('back');
+    const left = this.bindings.get('left');
+    const right = this.bindings.get('right');
+    const keyForward = (this.down(forward) ? 1 : 0) - (this.down(back) ? 1 : 0);
+    const keyStrafe = (this.down(right) ? 1 : 0) - (this.down(left) ? 1 : 0);
     const stick = this.touch ? this.touch.moveAxis : { forward: 0, strafe: 0 };
     return {
       forward: clamp(keyForward + stick.forward, -1, 1),
@@ -189,13 +218,24 @@ export class Input {
   }
 
   get sprinting() {
-    if (this.down('ShiftLeft') || this.down('ShiftRight')) return true;
+    if (this.down(this.bindings.get('sprint'))) return true;
+    // Both shifts are the same key, and the right one has always run too: it
+    // counts while sprint is still on the default code the keyboard shipped
+    // with (ALSO_CODES in Bindings.js).
+    if (this.bindings.isDefault('sprint') && this.alsoDown('sprint')) return true;
     return Boolean(this.touch && this.touch.sprinting);
   }
 
   get crouching() {
     // The touch crouch button latches KeyC, so down() already covers it.
-    return this.down('KeyC') || this.down('ControlLeft');
+    if (this.down(this.bindings.get('crouch'))) return true;
+    return this.bindings.isDefault('crouch') && this.alsoDown('crouch');
+  }
+
+  /** True while one of the codes the browser reports for the same key is down. */
+  alsoDown(action) {
+    const extras = ALSO_CODES[action] ?? [];
+    return extras.some((code) => this.down(code));
   }
 
   /** Drop every key and every finger. Called when the game pauses. */

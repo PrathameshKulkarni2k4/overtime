@@ -194,6 +194,10 @@
         </section>
 
         <div class="pause-foot">
+          <!-- Q2: the rebinding screen opens from here. It is a button on the
+               card, not an eleventh row in the option table - that table is
+               pinned to ten options by tests/ui-options.test.js. -->
+          <button class="pause-secondary" id="pause-controls-open" type="button" aria-haspopup="dialog"></button>
           <button class="pause-secondary" id="pause-guide" type="button"></button>
           <button class="pause-danger" id="pause-restart" type="button"></button>
         </div>
@@ -217,6 +221,25 @@
         <ol class="guide-steps" id="guide-steps"></ol>
         <p class="guide-note" id="guide-note"></p>
         <button class="guide-close" id="guide-close" type="button"></button>
+      </div>
+    </div>
+
+    <!-- The rebinding screen (Q2): opened by the pause card's Controls button.
+         Ten rows, one per bindable action, built by src/ui/ControlsPanel.js
+         from the binding table in src/ui/Bindings.js. It ships hidden and
+         empty: every word comes from src/ui/strings.js. It sits above the pause
+         card it is opened from and, like the guide, never over the caught
+         sheet. -->
+    <div id="controls-panel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="controls-heading">
+      <div class="controls-card">
+        <h2 class="controls-heading" id="controls-heading"></h2>
+        <p class="controls-note" id="controls-note"></p>
+        <ul class="controls-list" id="controls-list"></ul>
+        <p class="controls-status" id="controls-status" role="status" aria-live="polite"></p>
+        <div class="controls-foot">
+          <button class="controls-secondary" id="controls-reset" type="button"></button>
+          <button class="controls-close" id="controls-close" type="button"></button>
+        </div>
       </div>
     </div>
 

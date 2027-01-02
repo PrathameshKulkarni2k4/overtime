@@ -50,9 +50,10 @@ game (a screenshot or a measured number — never "it looks fine").
       fixed, and the checks had been written the wrong way up (they asserted the bug was
       still present). All six rewritten to assert the rule, each mutation-proved.
       `scripts/qa/regressions.mjs`, `tests/qa-regressions.test.js`.
-- [ ] **Q2 Key rebinding** — every action bindable to another key, the map saved to
-      localStorage, a reset button. `src/core/Input.js`, `src/ui/Settings.js` (the option
-      table is pinned at ten by a test — this item decides how a binding screen fits).
+- [x] **Q2 Key rebinding** — DONE: `src/ui/Bindings.js` (the table, defaults from CONFIG,
+      storage, swap on conflict), `src/ui/ControlsPanel.js` (the screen, off the pause card
+      — the ten-option table is untouched), `Input.js` reads the bound codes, `Tab` and the
+      interact/hide pair follow the rebind. 110 new tests.
 - [ ] **Q3 Gamepad support** — left stick moves, right stick looks, A interacts, B crouches,
       X torches, Start pauses; one browser test with a fake gamepad.
 - [ ] **Q4 Subtitles to 13 of 13** — every recipe in `src/audio/recipes.js` has a subtitle
