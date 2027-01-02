@@ -136,11 +136,13 @@ at this hour.
       tests; `#deadline` beside the clock reads the real night clock (endMinutes − minutes,
       clamped at 0, "to 9:00 am · N min") so it stops when the night is paused. 21 new
       tests (`tests/ui-inbox.test.js`); 1505 tests. The sound count pins moved 18 → 19.
-- [ ] **Q16 The lift as a set piece** — a floor counter that ticks during the ride (1 … 2 …
-      3), the doors holding for a moment before they close, the car's light flickering once
-      per floor, and the shaft ding heard from the floor you left. `src/systems/Lift.js`,
-      `src/vfx/**`. Acceptance: a ride shows the counter tick and the doors hold; the 4 s
-      per floor is unchanged (it is a rule the tests pin).
+- [x] **Q16 The lift as a set piece** — DONE: the counter is derived from the ride clock
+      (`Lift.counterFloor` / `floorsPassed`, a `floorTick` per boundary) and shown in the HUD
+      (`#lift-counter`, `hud.lift.counter`) and on the door panel; `CONFIG.lift.doorHoldSeconds`
+      = 0.8 adds a `DOORS_SHUT` state after the doors open (the car stays parked via
+      `isParkedAt`); `src/vfx/liftLight.js` flickers the car's light once per floor, seeded;
+      the ding plays at the departure floor's shaft (`shaftPosition` now takes the night's own
+      floor table). `secondsPerFloor` is still 4. 34 new tests (`tests/lift-setpiece.test.js`).
 - [ ] **Q17 The building's own paperwork** — monitors on desks showing "session expired",
       "sign in to continue" in the game's own voice; a badge reader at the lift that beeps
       when the Manager walks past it; a noticeboard of the building's rules. Small, quiet,
