@@ -4,6 +4,10 @@ The work queue that drives the day-to-day loop is `docs/plan-queue.md` — one i
 time, chained on completion, with a two-hour watchdog. This file is the shape of the
 roadmap; the queue is the order it is being done in.
 
+Queue 1 (Q1–Q21) closed on 2027-01-02. Queue 2 (R1–R17) is in the same file: the seams
+Queue 1 left, the second building's look, the next act, then performance and access.
+Everything in v1.1 and v1.2 below is ticked; v2.0 still waits on the owner's Supabase.
+
 State today: v1.0.0 shipped (M0–M5), the M6 detail and mobile pass, and v1.0.1 items 1, 2, 4,
 6, 7 and 8 landed — 786 tests, live at
 https://prathameshkulkarni2k4.github.io/overtime/ . Two v1.0.1 items are still open and both

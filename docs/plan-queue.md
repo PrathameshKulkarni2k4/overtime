@@ -169,6 +169,75 @@ at this hour.
       ending screen shows five rows under the card. Untouched counters read their honest zeros.
       48 new tests.
 
+## Queue 2 — the seams, the look, the next act
+
+Queue 1 (Q1–Q21) closed on 2027-01-02: 20 items ticked, 1697 tests, live. This is the next
+round. It runs the same way — chained on completion, first unchecked item first, the two-hour
+watchdog as a safety net.
+
+The order is deliberate: **first the seams Queue 1 left behind** (each one is a known gap a
+worker named in a report, not a guess), **then the look of the second building**, **then the
+next act** (a third night and the rearrangement made felt), **then performance and access**.
+New content only after the seams are closed.
+
+### Part 1 — the seams Queue 1 left (small, each one a test)
+
+- [ ] **R1 The shaft ding on the second night** — `Lift.shaftPosition` still reads night 1's
+      floors, so on the Annexe the shaft ding carries night-1 coordinates. Give `Lift` the
+      night's floors. Acceptance: a press on night 2 dings the Annexe's own lift cell.
+- [ ] **R2 The Annexe's own notes** — the five story notes still show the office text (the HR
+      record, the expense sheet) on the hospital's floors. Write five night-2 notes in the
+      same voice from the Annexe's side, or gate the notes off on night 2 — pick one, say
+      why. Acceptance: night-2 note text names the Annexe; night 1 unchanged.
+- [ ] **R3 A badge beep of its own** — the badge reader borrows `server_beep`, so its caption
+      reads "a server beeps". Add a `badge_beep` recipe and voice, `sub.badge_beep` = "a badge
+      reader beeps", and make the reader's pilot light blink on the beep.
+- [ ] **R4 The arrow out of the opening move** — the guide marker shows during the 1.8 s
+      camera drop. Hide it until the move ends (the two pinned lines in `Game.update`).
+- [ ] **R5 The record across a resume** — Q19's save holds no record fields, so a continued
+      night starts its record at zero. Put the record in the save and say what the pinned
+      save shape becomes.
+- [ ] **R6 Silence on pause** — the ambient bed, the HVAC and the rain keep sounding under the
+      pause screen. Duck or stop the building's loops on pause and bring them back on resume.
+- [ ] **R7 The Manager round a cluster** — the greedy side-step gets him past one furniture
+      cell but not the floor-1 reception desk cluster. A bounded BFS (a few dozen cells, a
+      cost cap) when the straight step is blocked, so he walks round a desk cluster but not
+      across the building.
+- [ ] **R8 Walls occlude his sight** — today only the partitions block his line of sight; a
+      wall does not. Make the map's `#` cells block it too (the same grid DDA). The biggest
+      stealth change of the round — re-check the chase tests and the difficulty.
+
+### Part 2 — the second building's look
+
+- [ ] **R9 The Annexe's prop kit** — beds, a drug trolley, a gurney, an IV stand, a ward
+      curtain: five or six cheap props in `Kit.js` (one instanced mesh each), used by the
+      night-2 dressing. Today the ward is dressed with office furniture.
+- [ ] **R10 The office's small things** — a water cooler, a vending machine, a wall clock that
+      shows the game clock, a plant, a copier. Props that make floors 1–5 read as lived-in.
+- [ ] **R11 The ceiling at both ends of the night** — the grid and the light panels are the
+      strongest read in the game. Look at a frame at 8:14 pm and one at 8:50 am (dead panels,
+      the stepped ambient) and tune the step if the room goes flat.
+
+### Part 3 — the next act
+
+- [ ] **R12 The third night** — pick the third building (a lab? a warehouse?), five floors,
+      its own task chain and eight emails, its own Manager variant, its own guide card.
+- [ ] **R13 The building rearranges, for real** — the hook the game is named for: rooms move
+      while you are away (`RearrangeGuard` exists). Make it felt: a wall that is not where it
+      was, a door that is now a wall, a corridor that loops. Say what changed in the HUD.
+- [ ] **R14 The run card** — a shareable summary of the night (the record + the ending) as
+      text to the clipboard, with a button on the ending screen.
+
+### Part 4 — performance and access
+
+- [ ] **R15 Cut the draw calls again** — floors sit at 45–47 draw calls and 16–17k triangles.
+      Merge the shell meshes further toward a 30-call target; measure with `world.stats()`.
+- [ ] **R16 The 360 px audit of the new HUD** — the deadline, the inbox badge, the night line
+      and the record rows at 360 × 640 and 740 × 360, measured with the DOM harness, with the
+      numbers written down.
+- [ ] **R17 The reduce-motion sweep** — every new motion obeys the switch: the opening move,
+      the lift flicker, the panel flicker, the CCTV turn.
+
 ## Blocked on the owner
 
 - [ ] **B1 Measure 60 fps on a real GPU** — open the live link with `?bench=10`, press Enter,
