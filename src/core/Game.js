@@ -261,6 +261,10 @@ export class Game {
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });
     // The car starts on the floor the last night left it on.
     this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });
+    // R1: the shaft sits on the lift cells of the night the player picked, so
+    // on the Annexe the ding is at the Annexe's own lift and not the office's.
+    // loadFloor() hands the table in again whenever the night changes.
+    this.lift.setFloorTable(this.floors());
     // Q16: the car's light, flickering once as it passes each floor. The
     // counter is the lift's own state; this is only the lamp.
     this.liftLight = buildLiftLight(CONFIG);

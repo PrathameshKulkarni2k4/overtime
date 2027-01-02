@@ -182,9 +182,11 @@ New content only after the seams are closed.
 
 ### Part 1 — the seams Queue 1 left (small, each one a test)
 
-- [ ] **R1 The shaft ding on the second night** — `Lift.shaftPosition` still reads night 1's
-      floors, so on the Annexe the shaft ding carries night-1 coordinates. Give `Lift` the
-      night's floors. Acceptance: a press on night 2 dings the Annexe's own lift cell.
+- [x] **R1 The shaft ding on the second night** — DONE: the bug was narrower than the row
+      said — Lift already took a floor table and `loadFloor` passed it; only the boot
+      construction (`new Lift(...)` in Game) had no table, so a night-2 boot dinged night 1's
+      lift cell (23, 15) instead of the Annexe's (7, 5). One line after the construction hands
+      it `this.floors()`. 19 new tests (`tests/lift-night2.test.js`).
 - [ ] **R2 The Annexe's own notes** — the five story notes still show the office text (the HR
       record, the expense sheet) on the hospital's floors. Write five night-2 notes in the
       same voice from the Annexe's side, or gate the notes off on night 2 — pick one, say
