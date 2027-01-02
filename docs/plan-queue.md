@@ -199,9 +199,10 @@ are closed.
       Annexe's floor-1 notice also had to move to the triage desk (the office's
       `receptionCell` is a wall on that map, so the note was unreachable). 15 new tests
       (`tests/night2-notes.test.js`).
-- [ ] **R3 A badge beep of its own** — the badge reader borrows `server_beep`, so its caption
-      reads "a server beeps". Add a `badge_beep` recipe and voice, `sub.badge_beep` = "a badge
-      reader beeps", and make the reader's pilot light blink on the beep.
+- [x] **R3 A badge beep of its own** — DONE: `badge_beep` recipe (two 1.9 kHz square blips,
+      90 ms apart) with its own voice, `sub.badge_beep` = "a badge reader beeps", and a pilot
+      light that blinks on the beep (`src/world/BadgeReader.js`, 17 tests). Ticked after the
+      chain stalled mid-item — the work was pushed, the box was not.
 - [ ] **R4 The arrow out of the opening move** — the guide marker shows during the 1.8 s
       camera drop. Hide it until the move ends (the two pinned lines in `Game.update`).
 - [ ] **R5 The record across a resume** — Q19's save holds no record fields, so a continued
