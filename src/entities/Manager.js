@@ -68,25 +68,47 @@ function originFor(noise, floor) {
 }
 
 /**
+ * Is a cell of the floor's map a wall? Off the map counts as one, the way
+ * World.gridAt and Collision.solidAt read a grid.
+ * @param {string[]} grid
+ * @param {number} cx
+ * @param {number} cz
+ * @returns {boolean}
+ */
+function wallAt(grid, cx, cz) {
+  return (grid[cz]?.[cx] ?? '#') === '#';
+}
+
+/**
  * Q14: does a solid cell stand between two points?
  *
  * The Manager has no eyes and no renderer — his sight has always been a cone
  * and a range (canSee). This is the third term: a walk of the straight line
  * between his eye and the player's, cell by cell (a grid DDA, not a sample, so
- * a thin corner is never stepped over), against the set of cells a cubicle
- * partition stands in (Manager.sightBlockers).
+ * a thin corner is never stepped over), against the two things that stop it:
+ * the cells a cubicle partition stands in (Manager.sightBlockers), and — R8 —
+ * the `#` cells of the floor's own map.
+ *
+ * The wall is read off the grid and needs no blocked set: a wall is a wall
+ * whether or not the World handed him its furniture. The partition still needs
+ * both halves (a listed cell that is actually standing), so `blocked` stays the
+ * set that decides that. Furniture in `blocked` that is not a partition is
+ * still see-through (Q14's rule, kept).
  *
  * The cell each end stands in is never tested: the player cannot be in a
- * blocked cell (collision) and the Manager's own cell is where he is standing.
+ * blocked or walled cell (collision) and the Manager's own cell is where he is
+ * standing.
  *
  * @param {Set<string>|null} blocked "cx,cz" keys of the cells that block sight
  * @param {number} cell the cell size in metres
  * @param {{x:number,z:number}} from
  * @param {{x:number,z:number}} to
+ * @param {string[]|null} [grid] the floor's map; its `#` cells block too
  * @returns {boolean} true when the line of sight is broken
  */
-export function sightBlocked(blocked, cell, from, to) {
-  if (!blocked || blocked.size === 0) return false;
+export function sightBlocked(blocked, cell, from, to, grid = null) {
+  const solids = blocked && blocked.size > 0 ? blocked : null;
+  if (!solids && !grid) return false;
   // In grid units: cell (cx,cz) covers [cx, cx+1) x [cz, cz+1).
   const x0 = from.x / cell;
   const z0 = from.z / cell;
@@ -124,7 +146,9 @@ export function sightBlocked(blocked, cell, from, to) {
       tZ += stepCellZ;
     }
     if (cx === endX && cz === endZ) return false; // the player's own cell
-    if (blocked.has(`${cx},${cz}`)) return true;
+    // R8: the wall of the map, before the furniture set.
+    if (grid && wallAt(grid, cx, cz)) return true;
+    if (solids && solids.has(`${cx},${cz}`)) return true;
   }
   return false;
 }
@@ -231,8 +255,9 @@ export class Manager {
   }
 
   /**
-   * Q14: the cells that break his line of sight — the cubicle partitions
-   * standing on the floor he is on, and nothing else.
+   * Q14: the cubicle partitions standing on the floor he is on — the half of
+   * the sight rule that comes from the furniture. (R8's walls are read off
+   * the grid itself, in sightBlocked, and are not in this set.)
    *
    * Two lists meet here. The layout names the cells a screen may stand on
    * (`partitions` in the floor meta), read back from the map he was given
@@ -265,10 +290,11 @@ export class Manager {
   /**
    * Can he see the player: inside the sight cone, not hiding, no further than
    * the sight range the torch gives him, and — since Q14 — with no cubicle
-   * partition standing between them.
+   * partition standing between them, and — since R8 — no wall.
    *
-   * A Manager with no blocked set (the unit tests build one bare) is unchanged:
-   * cone and range only.
+   * A Manager with no blocked set (the unit tests build one bare) has no
+   * partitions and no furniture; the walls of the map he was given still stop
+   * his sight.
    * @param {{position: {x:number,z:number}, hidden?: boolean}} player
    * @param {boolean} torchOn
    * @returns {boolean}
@@ -285,8 +311,10 @@ export class Manager {
     const cos = (dx * Math.sin(this.facingYaw) + dz * Math.cos(this.facingYaw)) / dist;
     if (cos < Math.cos(half)) return false;
     // Q14: the cone and the range are not enough — a cubicle screen in the way
-    // is the end of his sight.
-    if (sightBlocked(this.sightBlockers(), CONFIG.cell, this.position, player.position)) return false;
+    // is the end of his sight. R8: nor is a wall of the map (this.grid).
+    if (sightBlocked(this.sightBlockers(), CONFIG.cell, this.position, player.position, this.grid)) {
+      return false;
+    }
     return true;
   }
 

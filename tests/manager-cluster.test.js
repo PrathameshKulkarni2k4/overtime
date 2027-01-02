@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { CONFIG } from '../src/config.js';
-import { Manager } from '../src/entities/Manager.js';
+import { Manager, sightBlocked } from '../src/entities/Manager.js';
 import {
   boundedPath,
   clearPath,
@@ -78,18 +78,46 @@ function run(manager, player, noise, seconds) {
   return caught;
 }
 
-/** Chase from a start cell at a player standing still in `to`; the catch time. */
-function chaseTime(from, to, maxSeconds) {
+/**
+ * R8: a chase from a start cell at a player standing still in `to`, run until
+ * he catches or until the chase is dropped (his state leaves 'chase').
+ * `lostAt` is where he stood on the frame it was dropped, or null when the
+ * chase ran the whole time. (Before R8 this was `chaseTime`, a catch-time pin:
+ * with walls see-through the four cases below always ended in a catch.)
+ */
+function chaseUntilLost(from, to, maxSeconds) {
   const manager = makeManager(from);
   const player = seenPlayer(manager, to);
   const noise = new NoiseField(CONFIG.noise.decayPerSecond);
   const frames = Math.round(maxSeconds * 60);
+  let started = false;
   for (let i = 0; i < frames; i++) {
-    if (manager.update(1 / 60, player, noise)) {
-      return { caught: true, seconds: (i + 1) / 60, manager };
-    }
+    const caught = manager.update(1 / 60, player, noise);
+    if (caught) return { caught: true, started, lostAt: null, manager, player };
+    if (manager.state === 'chase') started = true;
+    else if (started) return { caught: false, started, lostAt: manager.position.clone(), manager, player };
   }
-  return { caught: false, seconds: maxSeconds, manager };
+  return { caught: false, started, lostAt: null, manager, player };
+}
+
+/**
+ * R8: the chase round the reception cluster runs, closes in, and ends only
+ * when a wall of the map stands on the line between him and the player.
+ */
+function expectChaseLostAtThePillar(from, to, maxSeconds) {
+  const { caught, started, lostAt, manager, player } = chaseUntilLost(from, to, maxSeconds);
+  expect(started, 'he chases at the start: the first line is clear').toBe(true);
+  expect(caught, 'no catch: the wall pillar is in the way').toBe(false);
+  expect(lostAt, 'the chase was dropped, not left running').not.toBeNull();
+  // R7 still holds: he left the cell he started in and closed the distance.
+  const start = at(...from);
+  expect(dist(lostAt, player.position)).toBeLessThan(dist(start, player.position));
+  // And what dropped it is the sight rule, not the path rule: a wall of the
+  // map stands on the line from where he stood.
+  expect(sightBlocked(null, CELL, lostAt, player.position, FLOOR_1)).toBe(true);
+  // He was not stuck: the bounded path was planned and used on the way.
+  expect(manager.pathStep.runs).toBeGreaterThan(0);
+  return manager;
 }
 
 describe('R7 — the three config keys', () => {
@@ -196,27 +224,56 @@ describe('R7 — the path memory', () => {
 describe('R7 — the chase round the reception cluster', () => {
   // The repro's six floor-1 cases. Before R7 none of them was caught: the
   // greedy step boxed him in at about (10.8, 5.15) and he waited there.
-  // The catch times below are the measured ones plus a margin; the shortest
-  // walk round the cluster is ~24 m of cell centres and he chases at 2.8 m/s,
-  // so the 8 s the brief asked for is not reachable on this grid (see the
-  // report) - 8.8 s is.
-  it('(8,6) -> (12,6): the case the repro measured, caught inside 10 s', () => {
-    const { caught, seconds, manager } = chaseTime([8, 6], [12, 6], 10);
-    expect(manager.state).toBe('chase');
-    expect(caught).toBe(true);
-    expect(seconds).toBeLessThan(10);
+  //
+  // R8 — WHAT CHANGED HERE. These four were "caught inside 10 s" pins, with
+  // the catch times R7 measured (the shortest walk round the cluster is ~24 m
+  // of cell centres at 2.8 m/s, so 8.8 s was the best it got). R8 makes the
+  // map's `#` cells block his sight, and floor 1's row 4 is
+  // `#..##..#...##...#..##..#`: the wall cells (11,4) and (12,4) stand north of
+  // the desk cluster, and the walk round it has to pass them (the south side
+  // is the wall row 8). He walks round exactly as R7 taught him and the chase
+  // now ends the frame the pillar comes between him and the player, at (10,4)
+  // — before R8 he saw straight through the pillar and caught.
+  //
+  // R7's own guarantee is still asserted in each case: the chase starts, he
+  // leaves the cell that boxed him in and closes in, and the only thing that
+  // ends the chase is a wall on the sight line. The catch itself is still
+  // pinned by the open-room case at the end of this file ("Q6's single
+  // furniture cell on the line is still walked round"), where no wall is in
+  // the way — the wall is the change, not the chase.
+  it('(8,6) -> (12,6): the case the repro measured — R7 walks him round, R8 ends it at the pillar', () => {
+    expectChaseLostAtThePillar([8, 6], [12, 6], 10);
   });
 
-  it('(8,7) -> (12,6): caught inside 10 s', () => {
-    expect(chaseTime([8, 7], [12, 6], 10).caught).toBe(true);
+  it('(8,7) -> (12,6): R7 walks him round, R8 ends it at the pillar', () => {
+    expectChaseLostAtThePillar([8, 7], [12, 6], 10);
   });
 
-  it('(8,6) -> (12,5): caught inside 10 s', () => {
-    expect(chaseTime([8, 6], [12, 5], 10).caught).toBe(true);
+  it('(8,6) -> (12,5): R7 walks him round, R8 ends it at the pillar', () => {
+    expectChaseLostAtThePillar([8, 6], [12, 5], 10);
   });
 
-  it('(8,5) -> (12,6): caught inside 15 s', () => {
-    expect(chaseTime([8, 5], [12, 6], 15).caught).toBe(true);
+  it('(8,5) -> (12,6): R7 walks him round, R8 ends it at the pillar', () => {
+    expectChaseLostAtThePillar([8, 5], [12, 6], 15);
+  });
+
+  it('R8: the pillar that ends it is a wall of the map, not the furniture', () => {
+    // The cell he is standing in when the chase ends, and the wall cell the
+    // line from it to the player crosses.
+    const { lostAt, player } = chaseUntilLost([8, 6], [12, 6], 10);
+    expect(cellOf(lostAt)).toEqual({ cx: 10, cz: 4 });
+    expect(FLOOR_1[4][11], 'floor 1 row 4, cell 11 is a wall').toBe('#');
+    expect(sightBlocked(null, CELL, lostAt, player.position, FLOOR_1)).toBe(true);
+    // Take the walls away and the same chase still catches: the loss is the
+    // wall rule and nothing else.
+    const openGrid = FLOOR_1.map((row) => row.replace(/#/g, '.'));
+    const manager = new Manager(new THREE.Scene(), [at(2, 9), at(20, 9)], openGrid);
+    manager.blocked = FLOOR_1_BLOCKED;
+    manager.position.copy(at(8, 6));
+    manager.target.copy(at(8, 6));
+    const seen = seenPlayer(manager, [12, 6]);
+    const noise = new NoiseField(CONFIG.noise.decayPerSecond);
+    expect(run(manager, seen, noise, 12), 'caught once the walls are gone').toBe(true);
   });
 
   it('(8,7) -> (11,5): the goal is a desk cell, so he closes to the nearest he can stand', () => {

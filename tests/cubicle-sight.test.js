@@ -11,6 +11,10 @@
  * the Q6 chase tests (manager-path) put a furniture cell on his line and
  * require him to keep the chase and walk round it.
  *
+ * R8: the map's own `#` cells block him too, read off the grid in the same
+ * DDA (tests/manager-wall-sight.test.js). The 13 tests below are Q14's pins
+ * and they all still hold unchanged: none of their sight lines crosses a wall.
+ *
  * The first block of tests is the rule itself, on a grid with nothing else in
  * it. The second is the same rule on floor 1, with the screens the level
  * designer placed.
@@ -121,8 +125,10 @@ describe('Q14 the Manager cannot see through a partition', () => {
   });
 
   it('is unchanged for a Manager with no blocked set at all', () => {
-    // The unit tests (hiding, torch) build a bare Manager: cone and range only,
-    // exactly as before Q14.
+    // The unit tests (hiding, torch) build a bare Manager: no blocked set, so
+    // no partitions and no furniture. (Since R8 the walls of the map he was
+    // given still block him, but this line — corridor cz 11 to the south room
+    // cz 14 down column 10 — crosses no wall cell, so the answer is the same.)
     const manager = managerLookingFrom({ cx: 10, cz: 11 }, { cx: 10, cz: 14 });
     expect(manager.blocked).toBeNull();
     expect(manager.canSee(playerAt(10, 14), false)).toBe(true);

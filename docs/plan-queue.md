@@ -222,9 +222,11 @@ are closed.
       never caught (stuck 4.31 m away in a corner), now caught in 8.83 s after 36 expansions.
       A wall still stops him (the search only plans around furniture). `CONFIG.manager`
       gained `sideStepSeconds`, `pathBudgetCells`, `pathReplanSeconds`. 25 tests.
-- [ ] **R8 Walls occlude his sight** — today only the partitions block his line of sight; a
-      wall does not. Make the map's `#` cells block it too (the same grid DDA). The biggest
-      stealth change of the round — re-check the chase tests and the difficulty.
+- [x] **R8 Walls occlude his sight** — DONE: the same grid DDA that handles the partitions now
+      stops at a `#` cell (proved first: (5,4)→(9,4) on floor 1 saw through the wall at (7,4)).
+      Walls take 14.3 % of his cone on night 1 and 19.3 % on night 2; the chase ends the frame a
+      wall comes between (he still finds you by ear inside 6 m). The R7 desk chase now breaks at
+      the wall pillar — its four catch pins rewritten with the reason. 14 new tests.
 
 ## Queue 3 — the hooks (why anyone plays a second night)
 
