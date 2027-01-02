@@ -4,7 +4,7 @@ import { moveWithCollision } from '../world/Collision.js';
 import { createManagerModel } from './ManagerModel.js';
 import { newSideMemory, stepAround, tickSideMemory } from './ManagerStep.js';
 
-const STATE = { PATROL: 'patrol', INVESTIGATE: 'investigate', CHASE: 'chase' };
+const STATE = { PATROL: 'patrol', INVESTIGATE: 'investigate', CHASE: 'chase', WAIT: 'wait' };
 
 /**
  * How many waypoints a floor's patrol loop keeps once `filedTasks` tasks are
@@ -94,6 +94,12 @@ export class Manager {
     // Q6: which side of an obstacle he is hugging in chase and investigate,
     // and for how long. ManagerStep.js owns the rule.
     this.sideStep = newSideMemory();
+    // Q9, night 2: the lift wait. He stands at a lift once a night for
+    // CONFIG.manager.liftWaitSeconds; `liftWaitUsed` is what makes it once,
+    // and `liftWaitAt` is the spot he was sent to. Night 1 never sets either.
+    this.liftWaitUsed = false;
+    this.liftWaitTimer = 0;
+    this.liftWaitAt = null;
     // The body: a low-poly man in a suit (ManagerModel.js). The Group is the
     // root the scene holds; its origin is the floor between his feet, so the
     // mesh sits at y = 0 and his shoes touch the ground.
@@ -185,6 +191,52 @@ export class Manager {
     this.checking = true;
     this.target.set(at.x, 0, at.z);
     return true;
+  }
+
+  /**
+   * Q9, the night-2 variant: he waits at a lift. Once a night - the second call
+   * returns false and he does nothing - he walks to `at` (a lift on the floor he
+   * stands on) and stands there for CONFIG.manager.liftWaitSeconds. He is not
+   * checking the hiding spot and not looking inside it: he is waiting, the way a
+   * person waits for a lift. Seeing or hearing the player breaks it off into a
+   * chase, and the night does not get a second wait.
+   * @param {{x:number, z:number}} at the lift, in world metres
+   * @returns {boolean} true when he took the wait
+   */
+  waitAtLift(at) {
+    if (this.liftWaitUsed) return false;
+    if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return false;
+    this.liftWaitUsed = true;
+    this.state = STATE.WAIT;
+    this.checking = false;
+    this.lookTimer = 0;
+    this.liftWaitTimer = CONFIG.manager.liftWaitSeconds;
+    this.liftWaitAt = { x: at.x, z: at.z };
+    this.target.set(at.x, 0, at.z);
+    return true;
+  }
+
+  /**
+   * The wait is over: back to the patrol loop he was on, from its own waypoint.
+   * @returns {boolean} true when he was waiting
+   */
+  endLiftWait() {
+    if (this.state !== STATE.WAIT) return false;
+    this.state = STATE.PATROL;
+    this.liftWaitAt = null;
+    this.liftWaitTimer = 0;
+    if (this.waypoints[this.index]) this.target.copy(this.waypoints[this.index]);
+    return true;
+  }
+
+  /** A new night: the lift wait is his again. Game calls this when the player
+   * picks a night at the title. */
+  resetLiftWait() {
+    this.liftWaitUsed = false;
+    this.liftWaitTimer = 0;
+    this.liftWaitAt = null;
+    if (this.state === STATE.WAIT) this.endLiftWait();
+    return this.liftWaitUsed;
   }
 
   /**
@@ -282,6 +334,13 @@ export class Manager {
     if (this.state === STATE.PATROL && dist < 0.4) {
       this.index = (this.index + 1) % this.waypoints.length;
       this.target.copy(this.waypoints[this.index]);
+    } else if (this.state === STATE.WAIT) {
+      // Q9: at the lift he stands and waits; the countdown is only spent once
+      // he is there, and the patrol takes him back when it runs out.
+      if (dist <= CONFIG.manager.liftWaitRadius) {
+        this.liftWaitTimer -= dt;
+        if (this.liftWaitTimer <= 0) this.endLiftWait();
+      }
     } else if (this.state === STATE.INVESTIGATE && dist < 0.4) {
       // At the spot: look inside for a moment before the patrol resumes.
       if (this.checking) this.lookTimer = CONFIG.manager.lookInsideSeconds;

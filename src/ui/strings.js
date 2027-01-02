@@ -12,6 +12,18 @@
 /** The five task keys, in the order the night hands them out. */
 export const TASK_KEYS = ['printer', 'file', 'stamp', 'server', 'signature'];
 
+/**
+ * Q9: the five task keys of the second night (the Annexe), in its own order:
+ * the triage desk, the drug trolley, the theatre table, the dispensary counter
+ * and the records shelf. TASK_KEYS stays night 1's five, untouched.
+ */
+export const TASK_KEYS_NIGHT_2 = ['triage', 'trolley', 'theatre', 'dispensary', 'records'];
+
+/** The five task keys of a night: 2 is the Annexe, anything else is night 1. */
+export function taskKeysFor(night = 1) {
+  return night === 2 ? TASK_KEYS_NIGHT_2 : TASK_KEYS;
+}
+
 /** The longest an objective line may be, in characters. */
 export const OBJECTIVE_MAX_LENGTH = 60;
 
@@ -33,17 +45,48 @@ export const OBJECTIVE_FLOORS = {
 };
 
 /**
+ * Q9: the floor each of night 2's five objective lines is worked on - the same
+ * floors night 1 works its five on, because the Annexe's chain climbs the same
+ * shaft. `filed` is the shared line: both nights file at the terminal on floor 1.
+ */
+export const OBJECTIVE_FLOORS_NIGHT_2 = {
+  triage: 1,
+  trolley: 2,
+  theatre: 3,
+  dispensary: 4,
+  records: 5,
+  filed: 1,
+};
+
+/**
  * The floor an objective line is worked on, or 0 when it names none.
  * The match is on the exact string the task system hands the HUD, so the HUD
  * needs no second channel to know where the job is.
  * @param {string} text an objective line from this table
+ * @param {number} [night] 2 = the Annexe's five lines, anything else = night 1
  * @returns {number} 1..5, or 0 for a line with no floor (objective.done, objective.night)
  */
-export function floorOfObjective(text) {
-  for (const [task, floor] of Object.entries(OBJECTIVE_FLOORS)) {
-    if (STRINGS[`objective.${task}`] === text) return floor;
+export function floorOfObjective(text, night = 1) {
+  const table = night === 2 ? OBJECTIVE_FLOORS_NIGHT_2 : OBJECTIVE_FLOORS;
+  for (const [task, floor] of Object.entries(table)) {
+    if (STRINGS[objectiveKey(task, night)] === text) return floor;
   }
   return 0;
+}
+
+/**
+ * The string key of an objective line: `objective.<task>` on night 1 and
+ * `night2.objective.<task>` on night 2. The filing line and the two task-end
+ * lines have no night-2 key of their own - the words hold for both nights.
+ * @param {string} task a task id, or 'filed', 'done' or 'night'
+ * @param {number} [night]
+ * @returns {string} a key in STRINGS
+ */
+export function objectiveKey(task, night = 1) {
+  if (night === 2 && task !== 'filed' && task !== 'done' && task !== 'night') {
+    return `night2.objective.${task}`;
+  }
+  return `objective.${task}`;
 }
 
 /**
@@ -59,6 +102,30 @@ export const GUIDE_STEPS = [
   'guide.step.file',
   'guide.step.quiet',
 ];
+
+/**
+ * Q9: the second night's how-to-play card, its own five lines in the same
+ * order: what the email is, how to change floor, how to work the object (the
+ * Annexe's first job, named), where the page is filed, and how to stay quiet.
+ */
+export const GUIDE_STEPS_NIGHT_2 = [
+  'guide.night2.step.email',
+  'guide.night2.step.lift',
+  'guide.night2.step.work',
+  'guide.night2.step.file',
+  'guide.night2.step.quiet',
+];
+
+/**
+ * The five how-to-play lines of a night: night 2 is the Annexe's card,
+ * anything else is the office's. The card reads this list, so a line added to
+ * one of the two is a line on that night's card.
+ * @param {number} [night]
+ * @returns {string[]} five keys in STRINGS
+ */
+export function guideStepsFor(night = 1) {
+  return night === 2 ? GUIDE_STEPS_NIGHT_2 : GUIDE_STEPS;
+}
 
 /** The number of lines the caught screen cycles through (caught.1 .. caught.4). */
 export const CAUGHT_LINE_COUNT = 4;
@@ -511,6 +578,93 @@ export const STRINGS = {
     'Night {n} - the building remembers',
   'note.record.again':
     'RECORD\nSigned by: you\nDated: Monday\nFiled: last night',
+
+  // ------------------------------------------------------------------ Q9: night 2
+  // The second building (the Annexe, the disused hospital wing the office
+  // shares a lift shaft with). Every key below is new and starts with a
+  // night-2 prefix, so no night-1 string is touched: the five task emails and
+  // the three reminders live under `email.night2.*` / `reminder.night2.*`,
+  // the five objective lines under `night2.objective.*`, and the how-to-play
+  // card's own five lines under `guide.night2.step.*`.
+  //
+  // The voice is the first night's, unchanged (docs/story/twists.md): flat,
+  // polite, no exclamation marks, one wrong detail per piece of text and
+  // never explained, nobody says ghost, dead, loop or it is you.
+
+  // The night picker on the title, and the ending's line saying which night it
+  // was. The names are the two buildings, as the picker labels them.
+  'title.pick.label': 'Choose a night',
+  'title.pick.1': 'Night 1 - the office',
+  'title.pick.2': 'Night 2 - The Annexe',
+  'night.name.1': 'the office',
+  'night.name.2': 'The Annexe',
+  'end.night.line': 'Night {n} - {building}',
+
+  // Night 2's five objective lines. One line each, 49 characters or fewer so
+  // the 'Objective: ' prefix (11) keeps the rendered line inside the 60 the
+  // night-1 lines are held to. The filing line and the two task-end lines are
+  // night 1's own: the terminal is still on floor 1 and the wording still holds.
+  'night2.objective.triage': 'Floor 1 · Hold E at the triage desk',
+  'night2.objective.trolley': 'Floor 2 · Hold E at the drug trolley',
+  'night2.objective.theatre': 'Floor 3 · Hold E at the theatre table',
+  'night2.objective.dispensary': 'Floor 4 · Hold E at the dispensary counter',
+  'night2.objective.records': 'Floor 5 · Hold E at the records shelf',
+
+  // The five night-2 task emails, in the order the night hands them out. The
+  // one wrong detail, in order: a full waiting room, a ward in use, a list
+  // running to time, the only printer left, and a file signed before you
+  // arrived. None of them is explained.
+  'email.night2.triage.from': 'Triage',
+  'email.night2.triage.subject': 'Waiting list - please confirm',
+  'email.night2.triage.body':
+    'Your name has been added to the waiting list for this evening.\nPlease confirm at the triage desk on floor 1.\n\nThe waiting room is at capacity.',
+
+  'email.night2.trolley.from': 'Ward Clerical',
+  'email.night2.trolley.subject': 'Drug trolley - round not recorded',
+  'email.night2.trolley.body':
+    'The drug trolley on floor 2 has not been signed out.\nPlease complete the round and return the trolley to the far end of the ward.\n\nBoth bays are in use tonight.',
+
+  'email.night2.theatre.from': 'Theatre Scheduling',
+  'email.night2.theatre.subject': 'Theatre list - one name on it',
+  'email.night2.theatre.body':
+    'The theatre on floor 3 has been held open for you.\nPlease prepare the table and keep hold of it until the light is off.\n\nThe list is running to time.',
+
+  'email.night2.dispensary.from': 'Pharmacy Stock',
+  'email.night2.dispensary.subject': 'Dispensary label - reprint required',
+  'email.night2.dispensary.body':
+    'The label on the dispensary counter has printed incorrectly.\nPlease reprint it at the dispensary on floor 4. It is the only printer left.\nPlease do not use the stairs.',
+
+  'email.night2.records.from': 'Records Office',
+  'email.night2.records.subject': 'The file is due.',
+  'email.night2.records.body':
+    'The archive on floor 5 is open.\nThe file is on the top shelf, in your name.\n\nIt was signed before you arrived.',
+
+  // The three night-2 reminders, in the shape of night 1's three.
+  'reminder.night2.triage':
+    'From: Triage\nSubject: Waiting list\n\nYour name is still on the waiting list.',
+  'reminder.night2.trolley':
+    'From: Ward Clerical\nSubject: Drug trolley\n\nThe round is still open.',
+  'reminder.night2.dispensary':
+    'From: Pharmacy Stock\nSubject: Dispensary label\n\nThe label is still waiting to be reprinted.',
+
+  // The five night-2 task names the ending screen lists, one per task.
+  'end.task.triage': 'Triage desk',
+  'end.task.trolley': 'Drug trolley',
+  'end.task.theatre': 'Theatre table',
+  'end.task.dispensary': 'Dispensary label',
+  'end.task.records': 'Records file',
+
+  // The how-to-play card's five lines on night 2. The same five things as
+  // night 1's card, in the Annexe's own words: the third line names the first
+  // job the night-2 email asks for.
+  'guide.night2.step.email': 'Read the email: Tab, or the Email button',
+  'guide.night2.step.lift': 'Take the lift: hold E, or the Interact button',
+  'guide.night2.step.work': 'Hold E at the triage desk until the ring fills',
+  'guide.night2.step.file': 'Ride back to floor 1 and file it at the terminal',
+  'guide.night2.step.quiet': 'Stay quiet: running is loud, crouch is quiet',
+
+  // The Manager's night-2 state word: he is standing at a lift, waiting.
+  'hud.state.wait': 'waiting at the lift',
 };
 
 /**

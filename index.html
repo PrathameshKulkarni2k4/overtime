@@ -97,6 +97,9 @@
     <div id="ending" class="hidden" data-ending="filed" role="dialog" aria-modal="true" aria-labelledby="ending-title">
       <div class="ending-card">
         <p class="ending-title" id="ending-title"></p>
+        <!-- Q9: which night this was. Filled from STRINGS['end.night.line']
+             by Hud.showEnding(). -->
+        <p class="ending-night" id="ending-night"></p>
         <p class="ending-line" id="ending-line"></p>
         <!-- The closing paragraph: one line per fact, filled from
              STRINGS['end.para.' + kind] by Hud.showEnding(). Same treatment as the
@@ -263,6 +266,16 @@
       <h1>OVERTIME</h1>
       <p id="overlay-hint"></p>
       <p class="keys"></p>
+    </div>
+    <!-- Q9: the night picker. Its own layer over the title overlay, so a press on
+         a night never starts the night: the player picks, then clicks the title.
+         Both labels and the group's name come from the string table
+         (Hud.applyStaticText), and Hud.setNight keeps aria-checked on the night in
+         force. It goes down with the title, in Game.startNight(). -->
+    <div id="night-picker" class="night-picker" role="radiogroup" aria-labelledby="night-picker-label">
+      <span class="night-picker-label" id="night-picker-label"></span>
+      <button class="night-choice" id="night-choice-1" type="button" role="radio" aria-checked="true" data-night="1"></button>
+      <button class="night-choice" id="night-choice-2" type="button" role="radio" aria-checked="false" data-night="2"></button>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

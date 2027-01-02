@@ -157,6 +157,20 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #overlay p { margin: 0; font-size: 13px; color: #8b98a5; }
 #overlay .keys { color: #8b98a5; font-size: 12px; }
 
+/* Q9: the night picker at the title. Its own layer over the title overlay
+   (z-index 13, one above the overlay's 12), so a press on a night never reaches
+   the overlay's click and never starts the night. The row is pointer-transparent
+   so the rest of the screen still starts the night; the two buttons are not. */
+#night-picker { position: fixed; left: 0; right: 0; bottom: 13vh; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 0 16px; pointer-events: none; z-index: 13; }
+#night-picker.hidden { display: none; }
+#night-picker > * { pointer-events: auto; }
+#night-picker .night-picker-label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
+#night-picker .night-choice { padding: 8px 14px; background: rgba(8, 12, 18, 0.94); border: 1px solid #24303c; border-radius: 2px; font: inherit; font-size: 13px; color: #8b98a5; cursor: pointer; }
+/* The night in force: the accent the HUD already uses for what is filed. */
+#night-picker .night-choice[aria-checked="true"] { border-color: #e0a33c; color: #d8dee9; }
+#night-picker .night-choice:hover { color: #d8dee9; }
+#night-picker .night-choice:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
+
 /* Email panel (hold Tab) */
 #email-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 82vw); padding: 20px 24px; background: rgba(8, 12, 18, 0.94); border: 1px solid #24303c; pointer-events: none; z-index: 5; }
 #email-panel.hidden { display: none; }
@@ -196,7 +210,9 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #ending { position: fixed; inset: 0; display: grid; place-content: center; background: rgba(3, 6, 10, 0.92); z-index: 16; pointer-events: all; }
 #ending.hidden { display: none; }
 #ending .ending-card { width: min(520px, 84vw); padding: 28px 32px; background: rgba(8, 12, 18, 0.96); border: 1px solid #24303c; }
-#ending .ending-title { margin: 0 0 14px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
+#ending .ending-title { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #8b98a5; }
+/* Q9: the night this ending belongs to, under the title. */
+#ending .ending-night { margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; color: #8b98a5; }
 #ending .ending-line { margin: 0 0 12px; font-size: 19px; line-height: 1.5; color: #d8dee9; }
 /* The closing paragraph: the same treatment as the email body and the note card -
    13 px, line-height 1.6, white-space: pre-wrap - so the line breaks the narrative

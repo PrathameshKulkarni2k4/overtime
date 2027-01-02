@@ -36,6 +36,10 @@ const TEMPLATE_VALUES = {
   task: TASK_KEYS,
   key: TASK_KEYS,
   'this.key': TASK_KEYS,
+  // Q9: the night picker's two labels (title.pick.1, title.pick.2) and the
+  // ending's night line (night.name.1, night.name.2).
+  night: [1, 2],
+  played: [1, 2],
 };
 
 /** Every key built by a STRINGS[`...${x}...`] template in the UI. */

@@ -82,9 +82,12 @@ game (a screenshot or a measured number — never "it looks fine").
       tests (reachability with prop collision, lamps off walls, patrol corridor clear,
       6–8 waypoints, 3–5 hides, 62–66 draw calls a floor). `World.js` now resolves a night-2
       map through FLOORS_NIGHT_2; night 1's FLOORS stays keys 1–5.
-- [ ] **Q9 A second night — the task chain and the email script** — `TASK_ORDER` per night,
-      eight new emails in the same dry voice, a night picker at the title, the Manager
-      variant (he waits at a lift once a night), its own guide card.
+- [x] **Q9 A second night — the task chain and the email script** — DONE: the Annexe's five
+      tasks (triage desk, drug trolley, theatre table, dispensary counter, records shelf) in
+      a new order reusing the same five interaction types; eight new emails in the same dry
+      voice; a night picker at the title (own localStorage key, default night 1); the
+      Manager waits at a lift once per night on night 2; the guide card is per night.
+      99 new tests. `Lift.shaftPosition` is still night-1's floors — a small follow-up.
 - [ ] **Q21 The browser smoke script is stale** — `scripts/qa/smoke.mjs` is red (12 ok,
       6 FAIL) against v1.0.0: it still expects the v0.5.1 build stamp, KEYCARD 1 at the
       start and a title click that headless SwiftShader cannot do. Bring the expectations up

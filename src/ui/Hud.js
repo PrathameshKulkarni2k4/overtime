@@ -1,11 +1,11 @@
 import {
   STRINGS,
-  TASK_KEYS,
   ENDING_KEYS,
   CAUGHT_LINE_COUNT,
   SUBTITLE_SECONDS,
   fill,
   floorOfObjective,
+  taskKeysFor,
 } from './strings.js';
 import { settings as defaultSettings } from './Settings.js';
 import { formatRunTime } from '../systems/Clock.js';
@@ -52,6 +52,8 @@ export class Hud {
     this.endingParaEl = document.getElementById('ending-para');
     this.endingTasksLabelEl = document.getElementById('ending-tasks-label');
     this.endingTasksEl = document.getElementById('ending-tasks');
+    // Q9: which night this ending belongs to, filled from end.night.line.
+    this.endingNightEl = document.getElementById('ending-night');
     this.endingTimeEl = document.getElementById('ending-time');
     // Q5: the night's real duration and the best time on this device.
     this.endingRunEl = document.getElementById('ending-run');
@@ -61,6 +63,18 @@ export class Hud {
 
     // The note card: one card, five uses (docs/story/twists.md §2)
     this.noteEl = document.getElementById('note');
+
+    // Q9: the night picker at the title. Two buttons, one per night; the one in
+    // force carries aria-checked="true". Its labels are filled from the string
+    // table by applyStaticText(), and Game.setNight() is what a press calls.
+    this.nightPickerEl = document.getElementById('night-picker');
+    this.nightPickerLabelEl = document.getElementById('night-picker-label');
+    this.nightChoiceEls = {
+      1: document.getElementById('night-choice-1'),
+      2: document.getElementById('night-choice-2'),
+    };
+    /** Which night is on screen: 1 the office, 2 the Annexe. Set by Game.setNight(). */
+    this.night = 1;
 
     // The subtitle line
     this.subtitleEl = document.getElementById('subtitle');
@@ -158,6 +172,58 @@ export class Hud {
   /** True while the how-to-play card is on screen. */
   get guideVisible() {
     return Boolean(this.guide && this.guide.visible);
+  }
+
+  /**
+   * Q9: tell the HUD which night is being played. Game calls this at boot and
+   * again whenever the player picks the other night at the title, so the
+   * how-to-play card, the lift hint under the objective and the ending all read
+   * the right night. A HUD that is never told stays on night 1.
+   * @param {number} night 1 the office, 2 the Annexe
+   * @returns {number} the night now in force
+   */
+  setNight(night) {
+    this.night = Number(night) === 2 ? 2 : 1;
+    if (this.guide && typeof this.guide.setNight === 'function') this.guide.setNight(this.night);
+    this.fillNightPicker();
+    // The lift hint reads the night: the objective line is already on screen.
+    this.renderLiftHint();
+    return this.night;
+  }
+
+  /**
+   * Q9: write the night picker's two labels and its group name from the string
+   * table. Every word comes from strings.js; the markup ships empty.
+   * @returns {number} how many of the three were filled
+   */
+  fillNightPicker() {
+    let filled = 0;
+    if (this.nightPickerLabelEl) {
+      this.nightPickerLabelEl.textContent = STRINGS['title.pick.label'];
+      filled += 1;
+    }
+    for (const night of [1, 2]) {
+      const el = this.nightChoiceEls[night];
+      if (!el) continue;
+      el.textContent = STRINGS[`title.pick.${night}`];
+      if (typeof el.setAttribute === 'function') {
+        el.setAttribute('aria-checked', night === this.night ? 'true' : 'false');
+      }
+      filled += 1;
+    }
+    return filled;
+  }
+
+  /**
+   * Q9: take the night picker down. It belongs to the title, so Game calls this
+   * in startNight(), the moment the title overlay goes.
+   * @returns {boolean} false - the picker is never on screen after this call
+   */
+  hideNightPicker() {
+    if (this.nightPickerEl && this.nightPickerEl.classList) {
+      this.nightPickerEl.classList.add('hidden');
+    }
+    return false;
   }
 
   /** Show the how-to-play card (the pause screen's own button opens it). */
@@ -353,7 +419,7 @@ export class Hud {
       this.objectiveHintEl.textContent = this.actionHint;
       return this.actionHint;
     }
-    const target = floorOfObjective(this.objectiveText);
+    const target = floorOfObjective(this.objectiveText, this.night);
     const away = target > 0 && this.floorNumber > 0 && target !== this.floorNumber;
     const hint = away ? fill(STRINGS['hud.lift.hint'], { floor: target }) : '';
     this.objectiveHintEl.textContent = hint;
@@ -411,14 +477,23 @@ export class Hud {
    *        game minutes the night took, and (Q5) the night's real duration and the
    *        best time on this device, in seconds
    */
-  showEnding(kind, { filedTasks = [], timeMinutes = 0, runSeconds = null, bestSeconds = null } = {}) {
+  showEnding(kind, { filedTasks = [], timeMinutes = 0, runSeconds = null, bestSeconds = null, night = this.night } = {}) {
     const ending = ENDING_KEYS.includes(kind) ? kind : 'filed';
     const filed = new Set(filedTasks);
+    // Q9: the ending says which night it was. The view's own night wins; a HUD
+    // that was never told about one ends on night 1's list.
+    const played = Number(night) === 2 ? 2 : 1;
     if (this.endingEl) {
       this.endingEl.dataset.ending = ending;
       this.endingEl.classList.remove('hidden');
     }
     if (this.endingTitleEl) this.endingTitleEl.textContent = STRINGS[`end.title.${ending}`];
+    if (this.endingNightEl) {
+      this.endingNightEl.textContent = fill(STRINGS['end.night.line'], {
+        n: played,
+        building: STRINGS[`night.name.${played}`],
+      });
+    }
     if (this.endingLineEl) this.endingLineEl.textContent = STRINGS[`end.${ending}`];
     if (this.endingParaEl) this.endingParaEl.textContent = STRINGS[`end.para.${ending}`];
     if (this.endingTasksLabelEl) this.endingTasksLabelEl.textContent = STRINGS['end.tasks.label'];
@@ -435,7 +510,8 @@ export class Hud {
     if (this.restartEl && typeof this.restartEl.focus === 'function') this.restartEl.focus();
     if (this.endingTasksEl) {
       this.endingTasksEl.textContent = '';
-      for (const task of TASK_KEYS) {
+      // Q9: the five tasks the ending lists are the night's own five.
+      for (const task of taskKeysFor(played)) {
         const done = filed.has(task);
         const item = document.createElement('li');
         item.className = `ending-task ${done ? 'is-filed' : 'is-missed'}`;
@@ -526,6 +602,7 @@ export class Hud {
     if (title) title.textContent = STRINGS['title.heading'];
     if (hint) hint.textContent = STRINGS[touch ? 'title.hint.touch' : 'title.hint'];
     if (keys) keys.textContent = STRINGS[touch ? 'title.keys.touch' : 'title.keys'];
+    this.fillNightPicker();
     if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
     if (this.endingTasksLabelEl) this.endingTasksLabelEl.textContent = STRINGS['end.tasks.label'];
   }

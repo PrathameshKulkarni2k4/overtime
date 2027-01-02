@@ -3,7 +3,7 @@ import { CONFIG, difficultyMultipliers } from '../config.js';
 import { Loop } from './Loop.js';
 import { Input } from './Input.js';
 import { EventBus } from './EventBus.js';
-import { World, FLOORS } from '../world/World.js';
+import { World, FLOORS, FLOORS_NIGHT_2 } from '../world/World.js';
 import { Props } from '../world/Props.js';
 import { createRearrangeState } from '../world/Rearrange.js';
 import {
@@ -20,7 +20,7 @@ import { Manager, escalatedRoute, advanceStepTimer } from '../entities/Manager.j
 import { Lighting } from '../systems/Lighting.js';
 import { Clock, NightTimer, recordBestTime } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
-import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
+import { createTaskSystem, TASK_ORDER, TASK_ORDER_NIGHT_2 } from '../systems/TaskSystem.js';
 import { createNoteSystem, doneFloors } from '../systems/Notes.js';
 import { pickEnding, inCornerOffice } from '../systems/Endings.js';
 import { readRemember, writeRemember, defaultStorage } from '../systems/Remember.js';
@@ -70,6 +70,83 @@ const QUIET_CUES = new Set(['footstep_carpet']);
 const TASK_CUES = { file: 'keyboard', stamp: 'stamp', signature: 'stamp' };
 
 /**
+ * Q9: the same table for the Annexe's five. The theatre table is the server's
+ * type and beeps through its hold (the 'beep' event, below), and the dispensary
+ * counter is the printer's type: its cue plays when the hold starts, in
+ * onInteract(). The three left make a cue when their hold completes.
+ */
+const TASK_CUES_NIGHT_2 = { triage: 'stamp', trolley: 'keyboard', records: 'stamp' };
+
+/**
+ * Q9: which building each night is. Night 1 is the office (FLOORS, the five
+ * floors World.js keys 1-5); night 2 is the Annexe, the hospital wing Q8 laid
+ * out in src/world/layouts/night2/ and World.js exports as FLOORS_NIGHT_2. Both
+ * tables are keyed 1-5 and hold the same entry shape, so loadFloor() reads a
+ * night's floors through floorsFor() and nothing else changes.
+ */
+export const NIGHT_FLOORS = { 1: FLOORS, 2: FLOORS_NIGHT_2 };
+
+/**
+ * The five floors of a night: night 2 is the Annexe, anything else is the office.
+ * @param {number} [night] the night the player picked at the title
+ * @returns {object} a { map, patrol, ...meta } table keyed 1-5
+ */
+export function floorsFor(night = 1) {
+  return NIGHT_FLOORS[normaliseNight(night)];
+}
+
+/** The localStorage key the picked night is kept under (CONFIG.night.storageKey). */
+export const NIGHT_STORAGE_KEY = CONFIG.night.storageKey;
+
+/**
+ * A night number as the game uses it: 2 is the Annexe, anything else is night 1.
+ * @param {unknown} value what was in storage, or what a button carried
+ * @returns {number} 1 or 2
+ */
+export function normaliseNight(value) {
+  return Number(value) === CONFIG.night.annexe ? CONFIG.night.annexe : CONFIG.night.default;
+}
+
+/**
+ * The night the player last picked, read once at boot. With no key, a corrupt
+ * value, a night this build does not have, or a storage that throws, the night
+ * is the default - night 1, the office.
+ * @param {{getItem: Function}|null} [storage] localStorage, or a test double
+ * @returns {number} 1 or 2
+ */
+export function readNight(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return CONFIG.night.default;
+  try {
+    const raw = storage.getItem(NIGHT_STORAGE_KEY);
+    if (raw === null || raw === undefined) return CONFIG.night.default;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return CONFIG.night.default;
+    if (value < CONFIG.night.min || value > CONFIG.night.max) return CONFIG.night.default;
+    return normaliseNight(value);
+  } catch {
+    return CONFIG.night.default;
+  }
+}
+
+/**
+ * Write the picked night down. A blocked or full storage must never break the
+ * title screen, so a throw is swallowed and the night in force is returned.
+ * @param {{setItem: Function}|null} [storage]
+ * @param {number} night 1 or 2
+ * @returns {number} the night now in force
+ */
+export function writeNight(storage, night) {
+  const value = normaliseNight(night);
+  if (!storage || typeof storage.setItem !== 'function') return value;
+  try {
+    storage.setItem(NIGHT_STORAGE_KEY, String(value));
+  } catch {
+    // the choice still holds for this session; it just is not remembered
+  }
+  return value;
+}
+
+/**
  * Q5: the vfx triggers that are motion. With the reduceMotion option on, these
  * are never raised - the caught cut and the respawn fade are the two the
  * effects layer has (src/vfx/effects.js). This build has no camera shake to
@@ -88,6 +165,12 @@ const LAMP_BUZZ_RANGE = 4.5;
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
+    // Q9: where the settings, the remember line and the picked night are kept.
+    // Read first, before anything is built, because the night decides which
+    // building loadFloor() loads, which task chain the night runs and which
+    // emails it hands out. With no key the night is 1, the office.
+    this.storage = defaultStorage();
+    this.night = readNight(this.storage);
     // The renderer, the fog and the background come from the render module
     // and its numbers from CONFIG.render (src/render/renderer.js).
     this.renderer = createRenderer(canvas, CONFIG.render, window.devicePixelRatio);
@@ -105,7 +188,7 @@ export class Game {
     this.scaledNoise = { emit: (radius, x, z) => this.noise.emit(radius * this.difficulty.noise, x, z) };
     this.props = new Props(this.scene);
     this.interact = new Interact(this.scene, [], this.scaledNoise);
-    this.manager = new Manager(this.scene, [new THREE.Vector3()], FLOORS[CONFIG.building.firstFloor].map);
+    this.manager = new Manager(this.scene, [new THREE.Vector3()], this.floors()[CONFIG.building.firstFloor].map);
     this.lighting = new Lighting(this.scene);
     this.clock = new Clock();
     // Q5: the night's real duration - wall-clock seconds, not the building's
@@ -116,9 +199,8 @@ export class Game {
     this.reduceMotion = false;
     // The second night (twists.md 5): one line of state, read once, here, at
     // boot. With no key the night is exactly night 1.
-    this.storage = defaultStorage();
     this.remember = readRemember(this.storage);
-    this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights });
+    this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });
     // The car starts on the floor the last night left it on.
     this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });
     // The story's three flags. seenNotice and readRecord are set by the notes
@@ -169,7 +251,7 @@ export class Game {
     this.world = null;
     this.floorNumber = 0;
     this.floorName = '';
-    this.map = FLOORS[CONFIG.building.firstFloor].map;
+    this.map = this.floors()[CONFIG.building.firstFloor].map;
     this.liftFlash = 0;
     this.pageDropped = false;
     this.caughtTimer = 0;
@@ -255,8 +337,11 @@ export class Game {
     this.applySetting('reduceFlicker', this.settings.get('reduceFlicker'));
     this.applySetting('reduceMotion', this.settings.get('reduceMotion'));
     this.applySetting('headBob', this.settings.get('headBob'));
-    this.email.receive(CONFIG.task.printer.id);
+    this.email.receive(this.tasks.emailKey);
     this.hud.applyStaticText();
+    // Q9: the how-to-play card, the objective lines and the ending all read the
+    // night that is about to be played, so the HUD is told before the title is up.
+    if (typeof this.hud.setNight === 'function') this.hud.setNight(this.night);
     if (this.remember.nights > 1 && typeof this.hud.setNightLine === 'function') {
       this.hud.setNightLine(this.remember.nights);
     }
@@ -282,8 +367,65 @@ export class Game {
       });
       if (typeof this.overlay.focus === 'function') this.overlay.focus();
     }
+    this.bindNightPicker();
     window.addEventListener('resize', () => this.resize());
     this.resize();
+  }
+
+  /** The five floors of the night being played: the office, or the Annexe. */
+  floors() {
+    return floorsFor(this.night);
+  }
+
+  /**
+   * Q9: the night picker at the title. Two buttons, one per night. The picker is
+   * its own layer over the title overlay, so a press on a night never reaches the
+   * overlay's own click: the player picks a night, then clicks the title to start.
+   * @returns {number} how many of the two buttons were wired
+   */
+  bindNightPicker() {
+    if (typeof document === 'undefined') return 0;
+    let wired = 0;
+    for (const night of [1, 2]) {
+      const el = document.getElementById(`night-choice-${night}`);
+      if (!el || typeof el.addEventListener !== 'function') continue;
+      el.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+        this.setNight(night);
+      });
+      wired += 1;
+    }
+    return wired;
+  }
+
+  /**
+   * Q9: pick a night at the title. The choice is written down (so the next boot
+   * opens on it), and the building behind the title is rebuilt for it: the task
+   * chain, the floor the player stands on, the first email, the objective, the
+   * how-to-play card. Safe to call with the night already in force.
+   * @param {number} night 1 the office, 2 the Annexe
+   * @returns {boolean} true when the night changed
+   */
+  setNight(night) {
+    const value = writeNight(this.storage, night);
+    if (value === this.night) return false;
+    this.night = value;
+    this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: value });
+    // A night starts with nothing filed and no keycard, as a fresh boot does.
+    this.filedTasks = [];
+    this.keycardLevel = CONFIG.keycard.startLevel;
+    this.pageDropped = false;
+    this.ended = false;
+    if (this.manager && typeof this.manager.resetLiftWait === 'function') this.manager.resetLiftWait();
+    if (this.email) this.email.receive(this.tasks.emailKey);
+    this.loadFloor(CONFIG.building.firstFloor, { atLift: false });
+    if (this.hud) {
+      if (typeof this.hud.setNight === 'function') this.hud.setNight(value);
+      this.hud.setObjective(this.tasks.objectiveText);
+      this.hud.setKeycard(this.keycardLevel);
+    }
+    this.events.emit('night', value);
+    return true;
   }
 
   /**
@@ -397,6 +539,8 @@ export class Game {
     const benchSeconds = this.benchSecondsFromUrl();
     if (benchSeconds) this.bench = createBench({ seconds: benchSeconds });
     this.overlay.classList.add('hidden');
+    // Q9: the night picker belongs to the title and goes down with it.
+    if (this.hud && typeof this.hud.hideNightPicker === 'function') this.hud.hideNightPicker();
     this.started = true;
     // Q5: the run starts here - the moment the title goes down.
     if (this.nightTimer) this.nightTimer.start();
@@ -437,7 +581,7 @@ export class Game {
    * @param {{atLift?: boolean}} [options] atLift: arrive by lift, not at the floor's spawn
    */
   loadFloor(floorNumber, { atLift = true } = {}) {
-    const entry = FLOORS[floorNumber];
+    const entry = this.floors()[floorNumber];
     if (!entry) throw new Error(`No layout for floor ${floorNumber}`);
 
     if (this.world) {
@@ -454,8 +598,10 @@ export class Game {
       hides: entry.hides,
     });
 
-    // Floor 1's printer, terminal and page belong to floor 1 only.
-    this.showFloorOneProps(floorNumber === 1);
+    // Floor 1's printer, terminal and page belong to floor 1 only - and on the
+    // Annexe's floor 1 only the terminal does: it is where a job is filed on
+    // either night, while the printer is the office's own first job.
+    this.showFloorOneProps(floorNumber === 1, floorNumber === 1 && this.night !== CONFIG.night.annexe);
 
     // Where the player stands on arrival: the lift cell, or the floor's spawn
     // cell. World.spawnCell() resolves that cell the same way the dressing does
@@ -513,7 +659,7 @@ export class Game {
 
   /** Rebuild the Manager's loop after a task was filed, and say how long it is. */
   rebuildPatrol() {
-    const entry = FLOORS[this.floorNumber];
+    const entry = this.floors()[this.floorNumber];
     if (!entry) return;
     // Only the floor he stands on: a route on a floor he is not on is no route.
     if (this.manager.floor === this.floorNumber) {
@@ -552,7 +698,7 @@ export class Game {
     manager.blocked = this.world.blocked;
     if (arrived || this.managerBoundFloor !== this.floorNumber) {
       manager.graceTimer = 0;
-      manager.setRoute(this.patrolRoute(FLOORS[this.floorNumber]));
+      manager.setRoute(this.patrolRoute(this.floors()[this.floorNumber]));
       this.managerBoundFloor = this.floorNumber;
     }
     manager.absent = false;
@@ -623,7 +769,7 @@ export class Game {
     }
   }
 
-  refreshNoteItem(entry = FLOORS[this.floorNumber]) {
+  refreshNoteItem(entry = this.floors()[this.floorNumber]) {
     const items = this.interact && this.interact.items;
     if (!Array.isArray(items)) return false;
     const index = items.findIndex((item) => item && item.id === CONFIG.notes.id);
@@ -702,11 +848,17 @@ export class Game {
   /**
    * Props.js is another worker's file this milestone, so floor 1's three props
    * are shown and hidden by hand instead of through a Props method.
+   * @param {boolean} visible the terminal and the page: the filing desk, on both nights
+   * @param {boolean} [printer] the printer: night 1's own first job. The Annexe's
+   *        floor 1 has no printer, so Game hides it there and leaves the terminal
+   * @returns {void}
    */
-  showFloorOneProps(visible) {
+  showFloorOneProps(visible, printer = visible) {
     // Every mesh of the floor-1 props, not just the body: the terminal screen
     // and the printer top were left floating on the other floors.
-    for (const mesh of this.props.floorOneMeshes) mesh.visible = visible;
+    const printerParts = this.props.printerParts || this.props.floorOneMeshes || [];
+    for (const mesh of printerParts) mesh.visible = printer;
+    for (const mesh of this.props.terminalParts || []) mesh.visible = visible;
     this.props.page.visible = visible && this.pageDropped;
   }
 
@@ -721,8 +873,12 @@ export class Game {
       // TASK_ORDER is printer (floor 1), file (2), stamp (3), server (4),
       // signature (5): the object on floor N is the Nth task, so the id is
       // TASK_ORDER[N - 1]. It was [N - 2], which labelled floor 2's cabinet
-      // 'printer' and left the file task unworkable.
-      const taskId = TASK_ORDER[this.floorNumber - 1] || task.id;
+      // 'printer' and left the file task unworkable. Q9: the Annexe's floor N
+      // carries the Nth of its own chain (TASK_ORDER_NIGHT_2), which is what
+      // the night-2 task system looks for by id.
+      const taskId = this.night === CONFIG.night.annexe
+        ? TASK_ORDER_NIGHT_2[this.floorNumber - 1] || task.id
+        : TASK_ORDER[this.floorNumber - 1] || task.id;
       items.push({
         id: taskId,
         x: at.x,
@@ -795,7 +951,7 @@ export class Game {
     this.rearrangeScan = CONFIG.rearrange.scanIntervalSeconds;
 
     const cell = CONFIG.cell;
-    const entry = FLOORS[this.floorNumber];
+    const entry = this.floors()[this.floorNumber];
     const result = rearrangeStep(
       this.map,
       this.floorNumber,
@@ -885,6 +1041,11 @@ export class Game {
       this.props.dropPage();
       this.vfx.trigger('paperPickup', { x: this.world.liftButton.x, z: this.world.liftButton.z });
       this.pageDropped = true;
+    } else if (this.night === CONFIG.night.annexe && item.id === TASK_ORDER_NIGHT_2[3]) {
+      // Q9: the dispensary counter is the printer's interaction type - a 4 s,
+      // 14 m hold - so it makes the printer's cue when the hold starts. The
+      // page it drops is the office's own prop, so nothing is dropped here.
+      this.sound.play('printer', { position: { x: item.x, z: item.z } });
     } else if (item.id === CONFIG.lift.buttonId) {
       this.pressLift();
     } else if (item.id === CONFIG.notes.id) {
@@ -932,7 +1093,8 @@ export class Game {
    * @returns {object|null} the sound handle
    */
   playTaskCue() {
-    const cue = TASK_CUES[this.tasks.taskId];
+    const cues = this.night === CONFIG.night.annexe ? TASK_CUES_NIGHT_2 : TASK_CUES;
+    const cue = cues[this.tasks.taskId];
     if (!cue) return null;
     return this.sound.play(cue, { position: this.tasks.task.origin });
   }
@@ -1060,8 +1222,32 @@ export class Game {
     if (result.light) this.flashLiftPanel(result.light.color, result.light.seconds);
     // Twist 2: the call dings at the shaft on every floor at once.
     if (result.accepted) this.emitShaftNoise(result.shaft);
+    // Q9: on night 2 the ding is also his cue to go and wait at the lift - once
+    // a night, and after the shaft noise, so the wait wins over the look inside.
+    if (result.accepted && this.night === CONFIG.night.annexe) this.managerWaitAtLift();
     this.events.emit('lift', result);
     return result;
+  }
+
+  /**
+   * Q9, the night-2 variant: the lift call has dinged, and he goes to wait at the
+   * lift on the floor he is standing on. Once a night (Manager.waitAtLift owns
+   * that rule). Only when he is on the player's floor: a wait on a floor nobody
+   * is on would be thrown away the moment the player stepped onto it, because
+   * Game rebuilds his route on arrival.
+   * @returns {boolean} true when he took the wait
+   */
+  managerWaitAtLift() {
+    const manager = this.manager;
+    if (!manager || this.night !== CONFIG.night.annexe) return false;
+    if (manager.floor !== this.floorNumber) return false;
+    const entry = this.floors()[this.floorNumber];
+    if (!entry || !entry.lift) return false;
+    // The lift cell in world metres: the same rule as World.center().
+    const at = { x: (entry.lift.cx + 0.5) * CONFIG.cell, z: (entry.lift.cz + 0.5) * CONFIG.cell };
+    const waited = manager.waitAtLift(at);
+    if (waited) this.events.emit('managerWait', at);
+    return waited;
   }
 
   /**
@@ -1205,7 +1391,7 @@ export class Game {
     this.refreshNoteItem();
     this.updateLiftPrompt();
     if (result.event === 'filed') this.fileTask();
-    if (result.event === 'unlocked') this.email.receive(this.tasks.taskId);
+    if (result.event === 'unlocked') this.email.receive(this.tasks.emailKey);
     // The server's beeps and the cue a completed hold makes (audit A-12).
     if (result.event === 'beep') this.sound.play('server_beep', { position: this.tasks.task.origin });
     if (result.event === 'complete') this.playTaskCue();
@@ -1490,8 +1676,10 @@ export class Game {
       timeMinutes,
       runSeconds,
       bestSeconds: best.best,
+      // Q9: the ending says which night it was.
+      night: this.night,
     });
-    this.events.emit('ended', { kind });
+    this.events.emit('ended', { kind, night: this.night });
   }
 
   /** The Manager has the player: black screen, a line, 20 minutes gone. */

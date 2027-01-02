@@ -14,7 +14,7 @@
  *
  * Every word comes from strings.js; the markup in index.html ships empty.
  */
-import { STRINGS, GUIDE_STEPS } from './strings.js';
+import { STRINGS, GUIDE_STEPS, guideStepsFor } from './strings.js';
 
 /** The localStorage key the "already seen" flag is saved under. */
 export const GUIDE_STORAGE_KEY = 'overtime.guide.v1';
@@ -46,6 +46,13 @@ export class GuideCard {
 
     /** True while the card is on screen. */
     this.visible = false;
+    /**
+     * Q9: which night's five lines the card shows. 1 is the office (GUIDE_STEPS),
+     * 2 is the Annexe (GUIDE_STEPS_NIGHT_2, whose third line names its own first
+     * job). Game tells the HUD, and the HUD tells the card, at boot and again when
+     * the player picks the other night at the title.
+     */
+    this.night = 1;
     /** Where the keyboard focus was before the card opened. */
     this.previousFocus = null;
 
@@ -81,12 +88,30 @@ export class GuideCard {
     if (this.closeEl) this.closeEl.textContent = STRINGS['guide.close'];
     if (!this.stepsEl) return;
     this.stepsEl.textContent = '';
-    for (const key of GUIDE_STEPS) {
+    for (const key of guideStepsFor(this.night)) {
       const item = document.createElement('li');
       item.className = 'guide-step';
       item.textContent = STRINGS[key];
       this.stepsEl.appendChild(item);
     }
+  }
+
+  /**
+   * Q9: show another night's five lines. The card is filled again in place, so a
+   * card that is already up (the first-run card goes up over the title) reads the
+   * night the player has just picked.
+   * @param {number} night 1 the office, 2 the Annexe
+   * @returns {string[]} the five string keys now on the card
+   */
+  setNight(night) {
+    this.night = Number(night) === 2 ? 2 : 1;
+    this.fillStaticText();
+    return guideStepsFor(this.night);
+  }
+
+  /** The five string keys this card is showing, in order. */
+  get steps() {
+    return guideStepsFor(this.night);
   }
 
   /** True once the card has been dismissed on this device. */

@@ -162,7 +162,7 @@ describe('the second night — what it alters', () => {
 
   it('is passed from the game into the tasks and the lift at boot', () => {
     const gameSrc = readFileSync(new URL('../src/core/Game.js', import.meta.url).pathname, 'utf8');
-    expect(gameSrc).toContain('this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights });');
+    expect(gameSrc).toContain('this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });');
     expect(gameSrc).toContain('this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });');
     expect(gameSrc).toContain('this.notes = createNoteSystem({ night: this.remember.nights, flags: this.flags });');
   });

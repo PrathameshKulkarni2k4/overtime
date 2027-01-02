@@ -43,6 +43,12 @@ export const CONFIG = {
     // Twist 1 (docs/story/twists.md 3): he walks the floor the record is on,
     // not the floor the player is on. false puts him back on the player's floor.
     followObjective: true,
+    // Q9: the night-2 variant. Once a night, when the lift call dings on the
+    // floor he stands on, he walks to that floor's lift and waits there for
+    // this long before the patrol takes him back. liftWaitRadius is how close
+    // to the lift counts as arrived (metres). Night 1 never asks.
+    liftWaitSeconds: 6,
+    liftWaitRadius: 0.5,
   },
   // Difficulty (M5): the three levels the options panel offers (Settings.js,
   // SETTINGS_SPEC.difficulty) and the numbers the design book gives each: the
@@ -115,6 +121,18 @@ export const CONFIG = {
   building: {
     firstFloor: 1,
     lastFloor: 5,
+  },
+  // Q9: the two nights the title lets the player pick. `storageKey` is where
+  // the choice is kept (localStorage, the same store the settings use, and a
+  // key of its own - the remember key has four fixed fields and is night 1's).
+  // The default is night 1: a player who has never picked gets the office.
+  night: {
+    storageKey: 'overtime.night.v1',
+    default: 1,
+    min: 1,
+    max: 2,
+    // Night 1 is the office, night 2 is the Annexe (src/world/layouts/night2/).
+    annexe: 2,
   },
   // The building rearranges: when nobody is looking, a wall moves. Floor 1 is
   // the safe hub and never rearranges; the keys from cooldownSeconds down to
@@ -301,6 +319,10 @@ export const CONFIG = {
     replyNoiseRadius: 18,
     // The second night: field 5 is already signed, so the hold is 1 s, not 3.
     signatureHoldNight2: 1,
+    // Q9: the reply to the blank sender is night 1's story beat (the fifth
+    // email has no sender). The Annexe's fifth email has one, so on night 2
+    // the terminal offers no second action: 0 seconds is "never offered".
+    replyNight2HoldSeconds: 0,
     printer: {
       id: 'printer',
       object: 'printer',
