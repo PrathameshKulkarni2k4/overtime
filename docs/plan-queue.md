@@ -88,10 +88,9 @@ game (a screenshot or a measured number — never "it looks fine").
       voice; a night picker at the title (own localStorage key, default night 1); the
       Manager waits at a lift once per night on night 2; the guide card is per night.
       99 new tests. `Lift.shaftPosition` is still night-1's floors — a small follow-up.
-- [ ] **Q21 The browser smoke script is stale** — `scripts/qa/smoke.mjs` is red (12 ok,
-      6 FAIL) against v1.0.0: it still expects the v0.5.1 build stamp, KEYCARD 1 at the
-      start and a title click that headless SwiftShader cannot do. Bring the expectations up
-      to the shipped game and get a green run with a screenshot.
+- [x] **Q21 The browser smoke script is stale** — DONE: green against v1.0.0 — 27 passed,
+      0 failed, 10 noted. It closes the how-to-play card, starts the night with Enter, waits
+      on the clock, and reads the build stamp from package.json. `scripts/qa/smoke.mjs`.
 - [ ] **Q10 The leaderboard and the daily seed** — BLOCKED ON THE OWNER: it needs the
       owner's Supabase project (a table, a submit on the ending screen, a top-20 list;
       offline play still works and submits nothing). The queue skips it and asks before
