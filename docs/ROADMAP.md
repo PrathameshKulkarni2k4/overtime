@@ -1,5 +1,9 @@
 # Overtime — the next roadmap
 
+The work queue that drives the day-to-day loop is `docs/plan-queue.md` — one item at a
+time, chained on completion, with a two-hour watchdog. This file is the shape of the
+roadmap; the queue is the order it is being done in.
+
 State today: v1.0.0 shipped (M0–M5), the M6 detail and mobile pass, and v1.0.1 items 1, 2, 4,
 6, 7 and 8 landed — 786 tests, live at
 https://prathameshkulkarni2k4.github.io/overtime/ . Two v1.0.1 items are still open and both
