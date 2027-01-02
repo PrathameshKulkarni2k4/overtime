@@ -52,8 +52,21 @@ import {
  * The cues that are captioned only when the subtitle line is free. The player's
  * own footsteps land every 1.4 m, so they must never caption over the Manager's
  * footsteps, a lift, a phone or a task (audit A-12).
+ *
+ * Q12: the building's night sounds join them - the air, the rain, a far printer,
+ * a door on another floor, a lift you are not standing at, and the desk phone -
+ * so a quiet cue never takes the line off the Manager.
  */
-const QUIET_CUES = new Set(['footstep_carpet']);
+const QUIET_CUES = new Set([
+  'footstep_carpet',
+  // Q12: the night sounds, and the desk phone that rings on its own timer.
+  'hvac_hum',
+  'rain_glass',
+  'printer_far',
+  'door_far',
+  'lift_ding_far',
+  'phone_ring',
+]);
 
 /**
  * The cue each task object makes when the hold on it completes (audit A-12),
@@ -158,6 +171,42 @@ const MOTION_VFX = new Set(['caughtCut', 'respawnFade']);
  *  this many game minutes, with an 18 m noise where it stands. */
 const PHONE_RING_MINUTES = 45;
 const PHONE_NOISE_RADIUS = 18;
+
+/**
+ * Q12: the building's night sounds, each on its own timer, in night seconds.
+ * They are positional, quiet and occasional, the way the desk phone is, and
+ * each one keeps off the two things it may never talk over (see
+ * updateNightSounds): the Manager's footsteps, and the lift you are standing at.
+ *
+ *   every    seconds of the night between two of them
+ *   first    the second of the night the first one is due
+ *   hold     for a looped cue (the rain): how long one spell sounds, in seconds
+ *   at       where on the floor the cue stands:
+ *              'printer' the far desk printer's own placement
+ *              'glass'   the glazed screens - the wall faces nearest the lift
+ *              'shaft'   the lift on this floor: a door closing and a ding from
+ *                        a floor you are not on, arriving down the shaft
+ *   nearLift true when the cue comes out of the shaft: it is never played while
+ *            the player is standing at the lift
+ */
+export const NIGHT_CUE_TIMERS = Object.freeze({
+  printer_far: Object.freeze({ sound: 'printer_far', every: 41, first: 9, at: 'printer' }),
+  rain_glass: Object.freeze({ sound: 'rain_glass', every: 47, first: 15, hold: 14, at: 'glass' }),
+  door_far: Object.freeze({ sound: 'door_far', every: 53, first: 23, at: 'shaft', nearLift: true }),
+  lift_ding_far: Object.freeze({ sound: 'lift_ding_far', every: 67, first: 34, at: 'shaft', nearLift: true }),
+});
+
+/** Q12: how long a night cue waits after one of his footsteps, in seconds. */
+export const NIGHT_STEP_GUARD = 0.4;
+
+/** Q12: how near the lift counts as standing at it, in metres. */
+export const NIGHT_LIFT_CLEAR = 5;
+
+/** Q12: how long the building's air stops when the power drops, in seconds. */
+export const POWER_DROP_SECONDS = 0.9;
+
+/** Q12: the HVAC's one stutter as it comes back, in seconds. */
+export const POWER_DROP_STUTTER_SECONDS = 0.16;
 
 /**
  * How near a lit lamp the player has to stand to hear its buzz, in metres.
@@ -281,6 +330,24 @@ export class Game {
     this.phoneHandle = null;
     // The lamp buzz loop, while the player stands under a lit lamp.
     this.lampBuzzHandle = null;
+    // Q12: the building's night sounds. The night's own clock in seconds, one
+    // { next } entry per timed cue, the guard that keeps them off the Manager's
+    // footsteps, the looped cue sounding now (the rain spell), and the two
+    // loops the building keeps running under the night (the ambient bed and
+    // the HVAC, which the power drop stops for a moment).
+    this.nightSeconds = 0;
+    this.nightCueState = {};
+    for (const key of Object.keys(NIGHT_CUE_TIMERS)) this.nightCueState[key] = { next: NIGHT_CUE_TIMERS[key].first };
+    this.nightStepGuard = 0;
+    this.nightHold = null;
+    this.nightHoldTimer = 0;
+    this.ambientHandle = null;
+    this.hvacHandle = null;
+    // Q12: how many panels were dead last frame (null on a floor's first frame,
+    // which is a baseline and not a power cut), and where the power drop is.
+    this.deadPanelsSeen = null;
+    this.powerDropPhase = 'idle';
+    this.powerDropTimer = 0;
     // Q11: which panel and which distance band the running loop was started
     // for, so it is restarted only when that changes.
     this.lampBuzzKey = null;
@@ -556,7 +623,10 @@ export class Game {
     if (this.nightTimer) this.nightTimer.start();
     this.input.requestLock(this.canvas);
     this.sound.unlock();
-    this.sound.play('ambient_bed');
+    // Q12: the two loops the building keeps running under the night. The
+    // handles are kept so the power drop can stop them for a moment.
+    this.ambientHandle = this.sound.play('ambient_bed');
+    this.hvacHandle = this.sound.play('hvac_hum');
     this.sound.play('hum');
     return true;
   }
@@ -642,6 +712,9 @@ export class Game {
     this.rearrangeScan = 0;
     this.rearrangeStill = 0;
     this.rearrangeStopShown = false;
+    // Q12: the panel count is read again from scratch on the new floor: the
+    // first frame there is a baseline, never a power drop.
+    this.deadPanelsSeen = null;
 
     applyMaterials(this.world.group, this.materials);
     this.tileShell(entry.map);
@@ -1080,6 +1153,9 @@ export class Game {
     this.managerStepTimer = next.timer;
     if (!next.stepped) return false;
     this.sound.play('footstep_manager', { position: this.manager.position });
+    // Q12: the building's night sounds keep off the step - a cue that is due
+    // waits this guard out rather than landing on top of him (updateNightSounds).
+    this.nightStepGuard = NIGHT_STEP_GUARD;
     return true;
   }
 
@@ -1167,6 +1243,218 @@ export class Game {
     if (index <= this.phoneRingIndex) return;
     this.phoneRingIndex = index;
     this.ringPhone();
+  }
+
+  /* ------------------------------------------- Q12: the building's night */
+
+  /**
+   * Q12: where a night sound stands on this floor, in world metres.
+   * @param {'printer'|'glass'|'shaft'} kind
+   * @returns {{x: number, z: number}|null} null when this floor has nothing to
+   *          sound from - the cue is then skipped, not played at the origin
+   */
+  nightSoundPosition(kind) {
+    const world = this.world;
+    if (!world) return null;
+    if (kind === 'shaft') {
+      // A door closing and a ding, from a floor you are not on: down the shaft,
+      // which is the lift opening on this floor.
+      const at = world.liftButton;
+      return at ? { x: at.x, z: at.z } : null;
+    }
+    if (kind === 'printer') {
+      const placements = Array.isArray(world.propPlacements) ? world.propPlacements : [];
+      const printers = placements.filter((p) => p && p.type === 'printer');
+      if (printers.length === 0) return null;
+      // The far one: the printer you are not standing at.
+      let far = printers[0];
+      for (const p of printers) {
+        if (distanceBetween(this.player.position, p) > distanceBetween(this.player.position, far)) far = p;
+      }
+      return { x: far.x, z: far.z };
+    }
+    if (kind === 'glass') {
+      const panes = this.glassPositions();
+      if (panes.length === 0) return null;
+      // The pane nearest the camera: the rain you can hear on this floor.
+      let near = panes[0];
+      for (const p of panes) {
+        if (distanceBetween(this.player.position, p) < distanceBetween(this.player.position, near)) near = p;
+      }
+      return near;
+    }
+    return null;
+  }
+
+  /**
+   * Q12: the glazed screens of this floor, in world metres, read the way
+   * World.buildFixtures hangs them: on the wall faces nearest the lift, at the
+   * wall's own face offset, CONFIG.shell.glazing.count of them. Only the pan
+   * and the distance of the rain need this - the screens themselves are the
+   * World's.
+   * @returns {Array<{x: number, z: number}>}
+   */
+  glassPositions() {
+    const world = this.world;
+    const count = CONFIG.shell.glazing.count;
+    if (!world || typeof world.faces !== 'function' || !(count > 0)) return [];
+    const faces = world.faces();
+    if (!Array.isArray(faces) || faces.length === 0) return [];
+    const lift = world.features && world.features.lift;
+    const anchor = lift && typeof world.center === 'function' ? world.center(lift) : null;
+    const cell = Number.isFinite(world.cell) ? world.cell : CONFIG.cell;
+    const off = cell / 2 - 0.04;
+    const ordered = faces
+      .map((face, i) => ({
+        face,
+        i,
+        d: anchor && lift ? Math.hypot(face.cx - lift.cx, face.cz - lift.cz) : i,
+      }))
+      .sort((a, b) => a.d - b.d || a.i - b.i)
+      .slice(0, count);
+    return ordered.map(({ face }) => ({
+      x: (face.cx + 0.5) * cell + face.dx * off,
+      z: (face.cz + 0.5) * cell + face.dz * off,
+    }));
+  }
+
+  /**
+   * Q12: is the player standing at the lift? A cue out of the shaft waits until
+   * they are not - the lift you are at is never dinned over.
+   * @returns {boolean}
+   */
+  atLift() {
+    const at = this.world && this.world.liftButton;
+    if (!at) return false;
+    return distanceBetween(this.player.position, at) <= NIGHT_LIFT_CLEAR;
+  }
+
+  /**
+   * Q12: the building's night sounds, once a frame. Each one is a positional
+   * cue that comes round on its own timer the way the desk phone does, quiet
+   * and occasional, and each keeps off the two things it may never talk over:
+   * the Manager's footsteps (a cue that is due waits the guard out, so it
+   * never lands on a step) and the lift the player is standing at (a cue out of
+   * the shaft is dropped and comes round a full interval later).
+   *
+   * A floor with nothing to sound from - no printer, no glazed screen - skips
+   * that cue rather than playing it at the origin.
+   *
+   * @param {number} dt seconds
+   */
+  updateNightSounds(dt) {
+    this.nightSeconds += dt;
+    if (this.nightStepGuard > 0) this.nightStepGuard = Math.max(0, this.nightStepGuard - dt);
+    // The rain is a loop: it sounds for one spell and stops, like the phone ring.
+    if (this.nightHoldTimer > 0) {
+      this.nightHoldTimer -= dt;
+      if (this.nightHoldTimer <= 0) {
+        this.nightHoldTimer = 0;
+        if (this.nightHold && typeof this.nightHold.stop === 'function') this.nightHold.stop();
+        this.nightHold = null;
+      }
+    }
+    this.updatePowerDrop(dt);
+    if (!this.started) return;
+
+    for (const key of Object.keys(NIGHT_CUE_TIMERS)) {
+      const cue = NIGHT_CUE_TIMERS[key];
+      const state = this.nightCueState[key];
+      if (!state || state.next > this.nightSeconds) continue;
+      // Never on top of his footsteps: the cue waits the guard out.
+      if (this.nightStepGuard > 0) continue;
+      const at = this.nightSoundPosition(cue.at);
+      if (!at) {
+        state.next = this.nightSeconds + cue.every;
+        continue;
+      }
+      // ...and never over a lift you are standing at.
+      if (cue.nearLift && this.atLift()) {
+        state.next = this.nightSeconds + cue.every;
+        continue;
+      }
+      state.next = this.nightSeconds + cue.every;
+      this.playNightCue(key, cue, at);
+    }
+  }
+
+  /**
+   * Q12: play one night cue where it stands. A looped one (the rain) sounds for
+   * its spell and is stopped by updateNightSounds.
+   * @param {string} key the recipe key, and the row of NIGHT_CUE_TIMERS
+   * @param {{hold?: number}} cue the row: hold is the seconds a loop sounds for
+   * @param {{x: number, z: number}} at where it stands
+   * @returns {object|null} the sound handle
+   */
+  playNightCue(key, cue, at) {
+    const handle = this.sound.play(key, { position: { x: at.x, z: at.z } });
+    if (cue && cue.hold > 0) {
+      if (this.nightHold && typeof this.nightHold.stop === 'function') this.nightHold.stop();
+      this.nightHold = handle;
+      this.nightHoldTimer = cue.hold;
+    }
+    return handle;
+  }
+
+  /**
+   * Q12: the power drop. The moment the first panel of this floor dies (Q11's
+   * shutdown) the building's air stops: the ambient bed and the HVAC go quiet
+   * for a moment, the HVAC comes back, stutters once, and settles.
+   *
+   * The dead count is read from Lighting, so it is the frame after the panel
+   * died. A floor's first frame is a baseline and not a drop: a floor reached
+   * late in the night is not a power cut.
+   *
+   * @param {number} dt seconds
+   */
+  updatePowerDrop(dt) {
+    const dead = this.lighting ? this.lighting.deadCount : 0;
+    if (this.deadPanelsSeen === null) {
+      this.deadPanelsSeen = dead;
+    } else if (dead > this.deadPanelsSeen) {
+      if (this.deadPanelsSeen === 0 && this.powerDropPhase === 'idle') {
+        this.deadPanelsSeen = dead;
+        this.startPowerDrop();
+        return; // the moment starts here; the count below runs from the next frame
+      }
+      this.deadPanelsSeen = dead;
+    }
+    if (this.powerDropPhase === 'idle' || this.powerDropPhase === 'done') return;
+    this.powerDropTimer -= dt;
+    if (this.powerDropTimer > 0) return;
+    if (this.powerDropPhase === 'down') {
+      // The air comes back on, and the HVAC stutters once as it does.
+      this.startBuildingLoops();
+      this.powerDropPhase = 'stutter';
+      this.powerDropTimer = POWER_DROP_STUTTER_SECONDS;
+      return;
+    }
+    if (this.powerDropPhase === 'stutter') {
+      if (this.hvacHandle && typeof this.hvacHandle.stop === 'function') this.hvacHandle.stop();
+      this.hvacHandle = null;
+      this.powerDropPhase = 'settle';
+      this.powerDropTimer = POWER_DROP_STUTTER_SECONDS;
+      return;
+    }
+    // 'settle': the HVAC comes back for good.
+    this.hvacHandle = this.sound.play('hvac_hum');
+    this.powerDropPhase = 'done';
+  }
+
+  /** Q12: the power drop begins: the bed and the HVAC stop, and stay stopped for the moment. */
+  startPowerDrop() {
+    this.powerDropPhase = 'down';
+    this.powerDropTimer = POWER_DROP_SECONDS;
+    if (this.ambientHandle && typeof this.ambientHandle.stop === 'function') this.ambientHandle.stop();
+    this.ambientHandle = null;
+    if (this.hvacHandle && typeof this.hvacHandle.stop === 'function') this.hvacHandle.stop();
+    this.hvacHandle = null;
+  }
+
+  /** Q12: the two loops the building keeps running under the night, back on. */
+  startBuildingLoops() {
+    this.ambientHandle = this.sound.play('ambient_bed');
+    this.hvacHandle = this.sound.play('hvac_hum');
   }
 
   /**
@@ -1484,6 +1772,10 @@ export class Game {
     this.lighting.update(dt, this.clock.minutes);
     // Q11: the dead panels take their light shafts and a step of the hum with them.
     this.syncLampGlow();
+    // Q12: the building's night sounds, and the power drop the first dead panel
+    // is - it reads the count Lighting has just written, so it lands on the
+    // frame the panel goes out.
+    this.updateNightSounds(dt);
     this.vfx.update(dt, {
       camera: this.player.camera,
       torchOn: this.torch.on,

@@ -160,6 +160,12 @@ describe('the recipe table', () => {
       'hum',
       'lamp_buzz',
       'ambient_bed',
+      // Q12: the building's night sounds, in table order after the bed.
+      'hvac_hum',
+      'rain_glass',
+      'printer_far',
+      'door_far',
+      'lift_ding_far',
     ]);
   });
 
@@ -196,9 +202,9 @@ describe('the recipe table', () => {
     }
   });
 
-  it('marks the loops: hum, lamp buzz, phone ring and the ambient bed', () => {
+  it('marks the loops: hum, lamp buzz, phone ring, the ambient bed and Q12\'s air and rain', () => {
     const loops = SOUND_KEYS.filter((key) => RECIPES[key].looped).sort();
-    expect(loops).toEqual(['ambient_bed', 'hum', 'lamp_buzz', 'phone_ring']);
+    expect(loops).toEqual(['ambient_bed', 'hum', 'hvac_hum', 'lamp_buzz', 'phone_ring', 'rain_glass']);
   });
 
   it('has a synthesis voice for every row, and no voice without a row', () => {
@@ -702,6 +708,25 @@ describe('the sound module with an AudioContext', () => {
     expect(layers).toMatch(/interface: -12/);
     expect(layers).toMatch(/hum: -24/);
     expect(layers).toMatch(/ambient: -30/);
+  });
+
+  it('plays each of Q12\'s five night voices on the night bus without throwing', () => {
+    const ctx = fakeContext();
+    const sound = createSound({ context: ctx });
+    sound.unlock();
+    const night = ['hvac_hum', 'rain_glass', 'printer_far', 'door_far', 'lift_ding_far'];
+    for (const key of night) {
+      const handle = sound.play(key, { position: { x: 4, z: 0 } });
+      expect(handle, key).toBeTruthy();
+      expect(handle.playing, `${key} is sounding`).toBe(true);
+      // the voice's own gain node hangs off the night bus (or its panner)
+      expect(voiceGainOf(ctx, 'night'), `${key} voice gain`).toBeTruthy();
+    }
+    // the two loops run once each, the three one-shots are their own voices
+    expect(sound.voiceCount()).toBe(night.length);
+    sound.stopAll();
+    expect(sound.voiceCount()).toBe(0);
+    sound.dispose();
   });
 
   it('never lets a level be set per call site in Sound.js', () => {

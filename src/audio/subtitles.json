@@ -11,5 +11,10 @@
   "email_chime": "a new email",
   "hum": "fluorescent hum",
   "lamp_buzz": "a lamp buzzes",
-  "ambient_bed": "the building hums"
+  "ambient_bed": "the building hums",
+  "hvac_hum": "the air conditioning hums",
+  "rain_glass": "rain on the glass",
+  "printer_far": "a printer spools, far off",
+  "door_far": "a door closes, another floor",
+  "lift_ding_far": "a lift dings, far off"
 }

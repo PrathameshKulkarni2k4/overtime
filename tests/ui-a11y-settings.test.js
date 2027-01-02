@@ -245,7 +245,10 @@ describe('A-12: every sound that can be captioned has a call site', () => {
   });
 
   it('the player\'s footsteps are a quiet cue, so they never caption over a louder one', () => {
-    expect(gameSrc).toMatch(/QUIET_CUES = new Set\(\['footstep_carpet'\]\)/);
+    // Q12: QUIET_CUES is a multi-line set now - the player's own step, the
+    // building's five night sounds and the desk phone. The player's step is
+    // still on it, and it is still the set the caption sink reads.
+    expect(gameSrc).toMatch(/QUIET_CUES = new Set\(\[[\s\S]*?'footstep_carpet'[\s\S]*?\]\)/);
     expect(gameSrc).toContain('this.hud.subtitle(line, { quiet: Boolean(info && QUIET_CUES.has(info.name)) })');
   });
 });

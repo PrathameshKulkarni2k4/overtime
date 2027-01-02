@@ -21,6 +21,7 @@ export const MIX = Object.freeze({
     task: -8, // task objects: keyboard, printer, stamp, phone, server
     interface: -12, // lift ding, email chime, the caught sting
     hum: -24, // fluorescent hum, lamp buzz
+    night: -26, // Q12: the building's own night sounds - HVAC, rain, a far printer, a door, a far lift
     ambient: -30, // the room tone
   }),
 

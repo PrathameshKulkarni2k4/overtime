@@ -206,6 +206,80 @@ export const RECIPES = Object.freeze({
     subtitle: 'the building hums',
     subtitleKey: 'sub.ambient_bed',
   }),
+
+  /* ------------------------------------------------ Q12: the night sounds */
+
+  /*
+   * The five sounds of a building that has emptied out. They are the quietest
+   * things in the mix after the room tone (layer 'night', -26 dB, priority 6):
+   * they come round on their own timers, they are positional, and they are
+   * quiet cues, so they never caption or sound over the Manager's footsteps.
+   */
+
+  hvac_hum: Object.freeze({
+    key: 'hvac_hum',
+    name: 'HVAC hum',
+    recipe: '55 Hz sawtooth through a low-pass at 180 Hz + duct noise, 0.5 Hz swell',
+    length: 2,
+    looped: true,
+    layer: 'night',
+    gainDb: -26,
+    priority: 6,
+    subtitle: 'the air conditioning hums',
+    subtitleKey: 'sub.hvac_hum',
+  }),
+
+  rain_glass: Object.freeze({
+    key: 'rain_glass',
+    name: 'Rain on the glass',
+    recipe: 'noise through a band-pass at 3000 Hz + a 900 Hz pane band, 0.4 Hz swell',
+    length: 2.5,
+    looped: true,
+    layer: 'night',
+    gainDb: -26,
+    priority: 6,
+    subtitle: 'rain on the glass',
+    subtitleKey: 'sub.rain_glass',
+  }),
+
+  printer_far: Object.freeze({
+    key: 'printer_far',
+    name: 'Printer, far',
+    recipe: '90 Hz saw through a low-pass at 420 Hz with a 6 Hz pulse + thin paper noise',
+    length: 3.2,
+    looped: false,
+    layer: 'night',
+    gainDb: -26,
+    priority: 6,
+    subtitle: 'a printer spools, far off',
+    subtitleKey: 'sub.printer_far',
+  }),
+
+  door_far: Object.freeze({
+    key: 'door_far',
+    name: 'Door, another floor',
+    recipe: '95 to 48 Hz sine thud + low-passed body noise + a latch click 0.35 s in',
+    length: 1.1,
+    looped: false,
+    layer: 'night',
+    gainDb: -26,
+    priority: 6,
+    subtitle: 'a door closes, another floor',
+    subtitleKey: 'sub.door_far',
+  }),
+
+  lift_ding_far: Object.freeze({
+    key: 'lift_ding_far',
+    name: 'Lift ding, far',
+    recipe: 'two sine partials at 880 and 1320 Hz through a low-pass at 900 Hz, long decay',
+    length: 1.4,
+    looped: false,
+    layer: 'night',
+    gainDb: -26,
+    priority: 6,
+    subtitle: 'a lift dings, far off',
+    subtitleKey: 'sub.lift_ding_far',
+  }),
 });
 
 /** Every sound key, in table order. */

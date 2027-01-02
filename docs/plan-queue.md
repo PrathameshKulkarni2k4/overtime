@@ -112,14 +112,14 @@ at this hour.
       colour is black and its light shaft goes dark. The buzz is a positional loop keyed on the
       nearest lit panel in bands (2 / 2.8 / 4 m) and stops when it dies. 30 tests.
       `src/systems/Lighting.js`, `src/vfx/lightShaft.js`, `src/config.js` (`shutdown`, `buzz`).
-- [ ] **Q12 The building's night sounds** — the HVAC hum that is everywhere and stops for a
-      second when the power drops; a desk phone ringing on a timer somewhere on the floor
-      (18 m noise, as the phone rule already says); a distant printer spooling; a door
-      closing on another floor; rain on the glass partitions; the lift ding arriving from a
-      floor you are not on. All positional, all in `src/audio/recipes.js`, each with a
-      subtitle line and a place in the quiet-cue rules so they never talk over the Manager.
-      Acceptance: a quiet minute on floor 1 has at least two of these, and none of them
-      masks a footstep.
+- [x] **Q12 The building's night sounds** — DONE: five new synthesised recipes — `hvac_hum`,
+      `rain_glass`, `printer_far`, `door_far`, `lift_ding_far` — on their own `night` bus
+      (−26 dB, under the Manager's footstep at any distance). Timers in night seconds:
+      printer 41 s, rain 47 s for a 14 s spell, door 53 s, far ding 67 s; the HVAC loops from
+      the start. The power drop (first panel death) stops the bed and the HVAC for 0.9 s. All
+      positional, all captioned, and they wait rather than talk over a footstep or a lift you
+      are standing at. 33 new tests. `src/audio/voices.js`, `src/audio/recipes.js`,
+      `src/core/Game.js` (`NIGHT_CUE_TIMERS`).
 - [ ] **Q13 The camera that follows you** — a ceiling CCTV dome with a small red LED that
       turns to face the player as they walk under it; the LED goes amber when the Manager is
       on the same floor and red again when he is not. Purely a tell — it reads the state the

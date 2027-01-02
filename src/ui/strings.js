@@ -188,9 +188,9 @@ export const GAMEPAD_CONTROL_KEYS = [
 export const CUE_KEYS = ['cue.lift.ding', 'cue.footsteps.slow', 'cue.printer.start', 'cue.phone.ring'];
 
 /**
- * The 13 sound-recipe captions (Q4), in the order src/audio/recipes.js lists
- * them. These are the keys a recipe row's `subtitleKey` names; CUE_KEYS above
- * is the four fixed lines the game says by hand. Together with the three
+ * The sound-recipe captions (Q4: 13, Q12: 18), in the order src/audio/recipes.js
+ * lists them. These are the keys a recipe row's `subtitleKey` names; CUE_KEYS
+ * above is the four fixed lines the game says by hand. Together with the three
  * footstep variants (SUBTITLE_VARIANT_KEYS) they are every subtitle string.
  */
 export const SUBTITLE_KEYS = [
@@ -207,6 +207,12 @@ export const SUBTITLE_KEYS = [
   'sub.hum',
   'sub.lamp_buzz',
   'sub.ambient_bed',
+  // Q12: the building's night sounds, in recipe-table order after the bed.
+  'sub.hvac_hum',
+  'sub.rain_glass',
+  'sub.printer_far',
+  'sub.door_far',
+  'sub.lift_ding_far',
 ];
 
 /** The three footstep states the player's own cue is captioned by. */
@@ -427,12 +433,13 @@ export const STRINGS = {
   'cue.printer.start': '[far] a printer starts',
   'cue.phone.ring': '[far] a phone rings',
 
-  // The 13 sound recipes, captioned (Q4): one key per row of
+  // The sound recipes, captioned (Q4: 13, Q12: the building's five night
+  // sounds): one key per row of
   // src/audio/recipes.js, named by that row's `subtitleKey`. The wording is the
   // recipe's own subtitle column, word for word — the direction, when there is
   // one, is added by src/audio/subtitles.js from the real pan, so these lines
   // carry no bracket of their own. tests/audio-subtitles.test.js holds the two
-  // tables together: 13 recipes, 13 keys, none empty.
+  // tables together: one key per recipe, none empty.
   'sub.footstep_manager': 'footsteps, heavy',
   'sub.caught_sting': 'caught',
   'sub.footstep_carpet': 'footsteps, slow',
@@ -450,6 +457,15 @@ export const STRINGS = {
   'sub.hum': 'fluorescent hum',
   'sub.lamp_buzz': 'a lamp buzzes',
   'sub.ambient_bed': 'the building hums',
+
+  // Q12: the building's night sounds - the air, the rain, a printer and a door
+  // somewhere else, a lift on a floor you are not on. Same voice: a short
+  // lowercase phrase, no full stop, no direction of its own.
+  'sub.hvac_hum': 'the air conditioning hums',
+  'sub.rain_glass': 'rain on the glass',
+  'sub.printer_far': 'a printer spools, far off',
+  'sub.door_far': 'a door closes, another floor',
+  'sub.lift_ding_far': 'a lift dings, far off',
 
   // Email panel labels
   'email.label.from': 'From',

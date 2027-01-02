@@ -58,9 +58,18 @@ function taskCues() {
 
 /** QUIET_CUES as Game.js writes it: the cues captioned only on a free line. */
 function quietCues() {
-  const found = /const QUIET_CUES = new Set\(\[([^\]]*)\]\)/.exec(gameSrc);
+  const found = /const QUIET_CUES = new Set\(\[([\s\S]*?)\]\)/.exec(gameSrc);
   expect(found, 'Game.js has a QUIET_CUES set').toBeTruthy();
-  return found[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean);
+  return [...found[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+}
+
+/**
+ * Q12: the sound keys Game.js plays through its night-sound table
+ * (`sound: '<key>'` in NIGHT_CUE_TIMERS) - the same kind of call site a
+ * TASK_CUES row is, one table down.
+ */
+function nightCues() {
+  return [...gameSrc.matchAll(/sound:\s*'([a-z_]+)'/g)].map((m) => m[1]);
 }
 
 /** The sound key a task's completed hold plays, or null. */
@@ -70,19 +79,29 @@ function cueForTask(taskId) {
 
 /**
  * Does this key have a call site in game code? A literal `sound.play('<key>'`
- * anywhere outside src/audio, or a TASK_CUES row that plays it through
- * `sound.play(cue, ...)`.
+ * anywhere outside src/audio, a TASK_CUES row that plays it through
+ * `sound.play(cue, ...)`, or a Q12 NIGHT_CUE_TIMERS row that plays it the same
+ * way from updateNightSounds().
  */
 function hasCallSite(key) {
   if (Object.values(taskCues()).includes(key)) return true;
+  if (nightCues().includes(key)) return true;
   return new RegExp(`\\.play\\(\\s*'${key}'`).test(callSiteSrc);
 }
 
 /* ------------------------------------------------------ 13 of 13: the rule */
 
 describe('Q4: 13 of 13 — every recipe has a subtitle and a call site', () => {
-  it('is thirteen cues, the number the roadmap row names', () => {
-    expect(SOUND_KEYS.length).toBe(13);
+  it('is eighteen cues now: Q4\'s thirteen and Q12\'s five night sounds', () => {
+    // Q12: the building's night sounds are five new recipes (hvac_hum,
+    // rain_glass, printer_far, door_far, lift_ding_far), so the Q4 count of 13
+    // moves to 18. Nothing was removed: the first thirteen are unchanged.
+    expect(SOUND_KEYS.length).toBe(18);
+    expect(SOUND_KEYS.slice(0, 13)).toEqual([
+      'footstep_manager', 'caught_sting', 'footstep_carpet', 'keyboard', 'printer',
+      'stamp', 'phone_ring', 'server_beep', 'lift_ding', 'email_chime', 'hum',
+      'lamp_buzz', 'ambient_bed',
+    ]);
     expect(SOUND_KEYS.every((key) => recipeFor(key) === RECIPES[key])).toBe(true);
   });
 
@@ -101,7 +120,7 @@ describe('Q4: 13 of 13 — every recipe has a subtitle and a call site', () => {
     });
   }
 
-  it('the shipped subtitle table covers exactly the 13 recipes', () => {
+  it('the shipped subtitle table covers exactly the recipes', () => {
     const table = subtitleTable();
     expect(Object.keys(table).sort()).toEqual([...SOUND_KEYS].sort());
     for (const key of SOUND_KEYS) expect(table[key].trim().length, key).toBeGreaterThan(0);
@@ -110,8 +129,12 @@ describe('Q4: 13 of 13 — every recipe has a subtitle and a call site', () => {
   it('a key is only counted when the call site is a real sound.play', () => {
     // A key that is not in TASK_CUES has to be named in a play() call of its own.
     const cues = taskCues();
+    // Q12: a NIGHT_CUE_TIMERS row is the same kind of call site as a TASK_CUES
+    // row - updateNightSounds() plays it - so those keys are counted there.
+    const night = nightCues();
     for (const key of SOUND_KEYS) {
       if (Object.values(cues).includes(key)) continue;
+      if (night.includes(key)) continue;
       expect(callSiteSrc, key).toMatch(new RegExp(`\\.play\\(\\s*'${key}'`));
     }
     // ...and a TASK_CUES row is only a call site because playTaskCue() plays it.
@@ -119,8 +142,23 @@ describe('Q4: 13 of 13 — every recipe has a subtitle and a call site', () => {
     expect(gameSrc).toContain("if (result.event === 'complete') this.playTaskCue()");
   });
 
-  it('the player\'s own footsteps stay the only quiet cue (audit A-12)', () => {
-    expect(quietCues()).toEqual(['footstep_carpet']);
+  it('the player\'s own footsteps stay the only quiet cue of Q4 (audit A-12)', () => {
+    // Q12: the building's night sounds and the desk phone joined the quiet
+    // rule (Game.js QUIET_CUES), so the list is no longer the one entry Q4
+    // pinned. The player's own step is still on it, first, and the priority cue
+    // is still not.
+    const names = quietCues();
+    expect(names[0]).toBe('footstep_carpet');
+    expect(names).not.toContain('footstep_manager');
+    expect(names).toEqual([
+      'footstep_carpet',
+      'hvac_hum',
+      'rain_glass',
+      'printer_far',
+      'door_far',
+      'lift_ding_far',
+      'phone_ring',
+    ]);
     expect(gameSrc).toContain('this.hud.subtitle(line, { quiet: Boolean(info && QUIET_CUES.has(info.name)) })');
   });
 });
@@ -272,7 +310,7 @@ describe('Q4: the cue is what reaches the HUD subtitle line', () => {
     expect(html).toContain('id="subtitle"');
   });
 
-  it('every one of the 13 cues puts its caption on #subtitle', () => {
+  it('every one of the cues puts its caption on #subtitle', () => {
     const hud = new Hud();
     const sound = soundInto(hud);
     const el = dom.byId('subtitle');

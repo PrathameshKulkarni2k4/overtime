@@ -32,8 +32,8 @@ const shipped = JSON.parse(read('../src/audio/subtitles.json'));
 /* ------------------------------------------------------------- the recipe rows */
 
 describe('Q4: every recipe carries a subtitle key', () => {
-  it('has 13 recipes, and every one of them names a key in the string table', () => {
-    expect(SOUND_KEYS).toHaveLength(13);
+  it('has 18 recipes (Q4: 13, Q12: the five night sounds), and every one of them names a key in the string table', () => {
+    expect(SOUND_KEYS).toHaveLength(18);
     for (const key of SOUND_KEYS) {
       const recipe = RECIPES[key];
       expect(typeof recipe.subtitleKey, `${key} subtitleKey`).toBe('string');
@@ -42,8 +42,8 @@ describe('Q4: every recipe carries a subtitle key', () => {
     }
   });
 
-  it('is 13 of 13: the keys the table exports are the keys the recipes name', () => {
-    expect(SUBTITLE_KEYS).toHaveLength(13);
+  it('is 18 of 18: the keys the table exports are the keys the recipes name', () => {
+    expect(SUBTITLE_KEYS).toHaveLength(18);
     expect(SUBTITLE_KEYS).toEqual(SOUND_KEYS.map((key) => RECIPES[key].subtitleKey));
     // the four fixed-direction lines the brief names are still their own four
     expect(CUE_KEYS).toHaveLength(4);
@@ -129,7 +129,7 @@ describe('Q4: the line that reaches the subtitle line is the string', () => {
     expect(subtitleFor('footstep_carpet', { variant: 'nope' })).toBe(STRINGS['sub.footstep_carpet']);
   });
 
-  it('ships the same 13 lines in subtitles.json', () => {
+  it('ships the same 18 lines in subtitles.json', () => {
     expect(Object.keys(shipped).sort()).toEqual([...SOUND_KEYS].sort());
     expect(shipped).toEqual(subtitleTable());
     for (const key of SOUND_KEYS) {
@@ -156,12 +156,14 @@ describe('Q4: every recipe is played, so every caption can fire', () => {
   for (const m of gameSrc.matchAll(/const\s+([A-Z_]+)\s*=\s*\{([^}]*)\}/g)) {
     for (const pair of m[2].matchAll(/:\s*'([a-z_]+)'/g)) tablePlays.add(pair[1]);
   }
+  /** Q12: the night-sound table's own rows: `sound: '<key>'` in NIGHT_CUE_TIMERS. */
+  for (const m of gameSrc.matchAll(/sound:\s*'([a-z_]+)'/g)) tablePlays.add(m[1]);
   const played = new Set([...literalPlays, ...tablePlays]);
 
-  it('finds a sound.play() site for all 13 recipes', () => {
+  it('finds a sound.play() site for all 18 recipes', () => {
     const missing = SOUND_KEYS.filter((key) => !played.has(key));
     expect(missing, `no call site for: ${missing.join(', ')}`).toEqual([]);
-    expect(SOUND_KEYS.filter((key) => played.has(key))).toHaveLength(13);
+    expect(SOUND_KEYS.filter((key) => played.has(key))).toHaveLength(18);
   });
 
   it('wires the caption sink to the HUD once, with the quiet flag on the info', () => {
@@ -171,11 +173,20 @@ describe('Q4: every recipe is played, so every caption can fire', () => {
     expect(gameSrc).toMatch(/this\.sound = createSound\(\{\s*\n\s*onSubtitle:/);
   });
 
-  it('keeps the quiet-cue rule: only the player\'s own footsteps may not talk over him', () => {
-    const quiet = /const QUIET_CUES = new Set\(\[([^\]]*)\]\)/.exec(gameSrc);
+  it('keeps the quiet-cue rule: the player\'s footsteps and Q12\'s night sounds are the quiet cues', () => {
+    const quiet = /const QUIET_CUES = new Set\(\[([\s\S]*?)\]\)/.exec(gameSrc);
     expect(quiet, 'QUIET_CUES is still declared in Game.js').toBeTruthy();
     const names = [...quiet[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-    expect(names).toEqual(['footstep_carpet']);
+    // Q12: the five night sounds and the desk phone join the player's own step.
+    expect(names).toEqual([
+      'footstep_carpet',
+      'hvac_hum',
+      'rain_glass',
+      'printer_far',
+      'door_far',
+      'lift_ding_far',
+      'phone_ring',
+    ]);
     // and it is the player's cue that is quiet, never the priority cue
     expect(names).not.toContain(PRIORITY_CUE);
     expect(quiet[1]).not.toContain('footstep_manager');
@@ -186,7 +197,7 @@ describe('Q4: every recipe is played, so every caption can fire', () => {
     const sound = createSound({ onSubtitle: (line, info) => lines.push([info.name, line]) });
     for (const key of SOUND_KEYS) sound.play(key);
     expect(lines).toEqual(SOUND_KEYS.map((key) => [key, STRINGS[RECIPES[key].subtitleKey]]));
-    expect(lines).toHaveLength(13);
+    expect(lines).toHaveLength(18);
   });
 });
 
@@ -263,7 +274,7 @@ describe('Q4: the subtitle line shows the cue', () => {
     ({ Hud } = await import('../src/ui/Hud.js'));
   });
 
-  it('shows each of the 13 strings, one at a time', () => {
+  it('shows each of the 18 strings, one at a time', () => {
     const hud = new Hud();
     const el = dom.byId('subtitle');
     for (const key of SOUND_KEYS) {
@@ -317,7 +328,7 @@ describe('Q4: the subtitle line shows the cue', () => {
     expect(el.textContent).toBe('the lift dings');
   });
 
-  it('says nothing at all while subtitles are off, for any of the 13', () => {
+  it('says nothing at all while subtitles are off, for any of the 18', () => {
     const hud = new Hud();
     const el = dom.byId('subtitle');
     hud.settings.set('subtitles', false);

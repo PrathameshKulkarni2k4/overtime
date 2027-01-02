@@ -24,6 +24,39 @@ Nothing is mixed louder than it.
 | `hum` | Fluorescent hum | 100 Hz sawtooth + 50 Hz sine, slow tremolo | 1430 ms loop | -24 dB | 6 | `sub.hum` | fluorescent hum |
 | `lamp_buzz` | Lamp buzz | 100 Hz saw, low volume | 1000 ms loop | -24 dB | 6 | `sub.lamp_buzz` | a lamp buzzes |
 | `ambient_bed` | Ambient bed | brown-ish noise through a low-pass at 220 Hz, slow swell | 4000 ms loop | -30 dB | 7 | `sub.ambient_bed` | the building hums |
+| `hvac_hum` | HVAC hum | 55 Hz sawtooth through a low-pass at 180 Hz + duct noise, 0.5 Hz swell | 2000 ms loop | -26 dB | 6 | `sub.hvac_hum` | the air conditioning hums |
+| `rain_glass` | Rain on the glass | noise through a band-pass at 3000 Hz + a 900 Hz pane band, 0.4 Hz swell | 2500 ms loop | -26 dB | 6 | `sub.rain_glass` | rain on the glass |
+| `printer_far` | Printer, far | 90 Hz saw through a low-pass at 420 Hz with a 6 Hz pulse + thin paper noise | 3200 ms | -26 dB | 6 | `sub.printer_far` | a printer spools, far off |
+| `door_far` | Door, another floor | 95 to 48 Hz sine thud + low-passed body noise + a latch click 0.35 s in | 1100 ms | -26 dB | 6 | `sub.door_far` | a door closes, another floor |
+| `lift_ding_far` | Lift ding, far | two sine partials at 880 and 1320 Hz through a low-pass at 900 Hz, long decay | 1400 ms | -26 dB | 6 | `sub.lift_ding_far` | a lift dings, far off |
+
+## The building's night sounds (Q12)
+
+The last five rows are the sound of a building that has emptied out. They are
+all positional and all on the `night` bus, quiet and occasional, and each one
+comes round on its own timer in `src/core/Game.js` (`NIGHT_CUE_TIMERS`, in
+night seconds):
+
+| Cue | Every | First | Where it stands |
+|---|---|---|---|
+| `printer_far` | 41 s | 9 s | the far desk printer's own placement |
+| `rain_glass` | 47 s, for a 14 s spell | 15 s | the glazed screen nearest the camera |
+| `door_far` | 53 s | 23 s | the lift on this floor - a door closing down the shaft |
+| `lift_ding_far` | 67 s | 34 s | the lift on this floor - a ding from a floor you are not on |
+
+`hvac_hum` and `rain_glass` loop. The HVAC is the building's air and runs all
+night from `startNight()`; the rain is a loop that sounds for its spell and then
+stops, the way the phone ring sounds for one cycle.
+
+**The power drop.** The moment the first panel of the floor dies (Q11's
+shutdown) the ambient bed and the HVAC stop for 0.9 s, come back, and the HVAC
+stutters once (0.16 s out, then back for good).
+
+**The quiet rule.** All five, and `phone_ring`, are quiet cues
+(`QUIET_CUES` in `src/core/Game.js`): they caption only on a free subtitle line,
+so they never take the line off the Manager. A cue that falls due on a frame he
+steps waits 0.4 s for the step to pass, and a cue out of the shaft is never
+played while the player is within 5 m of the lift.
 
 ## The mix
 
@@ -34,6 +67,7 @@ Nothing is mixed louder than it.
 | task | -8 dB | keyboard, printer, stamp, phone, server beep |
 | interface | -12 dB | lift ding, email chime, caught sting |
 | hum | -24 dB | fluorescent hum, lamp buzz |
+| night | -26 dB | the building's night sounds: HVAC, rain, a far printer, a door, a far lift |
 | ambient | -30 dB | the ambient bed |
 
 **The duck.** While the Manager is within 12 m of the camera, every
@@ -48,8 +82,8 @@ reference (`rolloffGain`).
 reads louder than its level (a square wave, a full-scale thud), so no sound
 renders a peak above the Manager's footstep.
 
-**Subtitles.** Every cue has one: 13 recipes, 13 keys. The wording lives in the
+**Subtitles.** Every cue has one: 18 recipes, 18 keys. The wording lives in the
 one string table (`src/ui/strings.js`) under the row's `subtitleKey` — `sub.<sound key>`,
 plus the three `sub.footstep_carpet.<state>` variants — and `subtitles.json` is the
-same 13 lines generated from it. A positioned sound is prefixed with its direction:
+same 18 lines generated from it. A positioned sound is prefixed with its direction:
 `[left] footsteps, slow`, computed from the real pan.

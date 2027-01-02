@@ -371,6 +371,175 @@ export const VOICES = {
     lfo.start(t0);
     return (at) => stopAll([src, lfo], at);
   },
+
+  /* ---------------------------------------------- Q12: the night sounds */
+
+  /* 55 Hz saw through a low-pass at 180 Hz + duct noise, 0.5 Hz swell. Loops. */
+  hvac_hum(ctx, out, t0) {
+    const saw = osc(ctx, 'sawtooth', 55, t0);
+    const sawLow = filter(ctx, 'lowpass', 180, t0);
+    const sawLevel = gain(ctx, 0.35, t0);
+
+    // The duct: a loop of noise behind the fan, and the reason the hum is
+    // everywhere rather than coming from one point in the room.
+    const duct = ctx.createBufferSource();
+    duct.buffer = noiseBuffer(ctx);
+    duct.loop = true;
+    const ductLow = filter(ctx, 'lowpass', 320, t0);
+    const ductLevel = gain(ctx, 0.5, t0);
+
+    const swell = gain(ctx, 0.75, t0);
+    const lfo = osc(ctx, 'sine', 0.5, t0);
+    const depth = gain(ctx, 0.25, t0);
+
+    lfo.connect(depth);
+    depth.connect(swell.gain);
+    saw.connect(sawLow);
+    sawLow.connect(sawLevel);
+    sawLevel.connect(swell);
+    duct.connect(ductLow);
+    ductLow.connect(ductLevel);
+    ductLevel.connect(swell);
+    swell.connect(out);
+
+    saw.start(t0);
+    duct.start(t0);
+    lfo.start(t0);
+    return (at) => stopAll([saw, duct, lfo], at);
+  },
+
+  /* Noise through a band-pass at 3000 Hz + a 900 Hz pane band, 0.4 Hz swell. Loops. */
+  rain_glass(ctx, out, t0) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(ctx);
+    src.loop = true;
+
+    // Two bands: the hiss of the rain itself, and the lower one that is the
+    // pane taking it - it is the pane that makes it read as rain on glass.
+    const hiss = filter(ctx, 'bandpass', 3000, t0, 0.6);
+    const hissLevel = gain(ctx, 0.4, t0);
+    const pane = filter(ctx, 'bandpass', 900, t0, 1.4);
+    const paneLevel = gain(ctx, 0.3, t0);
+
+    const swell = gain(ctx, 0.8, t0);
+    const lfo = osc(ctx, 'sine', 0.4, t0);
+    const depth = gain(ctx, 0.2, t0);
+
+    lfo.connect(depth);
+    depth.connect(swell.gain);
+    src.connect(hiss);
+    hiss.connect(hissLevel);
+    hissLevel.connect(swell);
+    src.connect(pane);
+    pane.connect(paneLevel);
+    paneLevel.connect(swell);
+    swell.connect(out);
+
+    src.start(t0);
+    lfo.start(t0);
+    return (at) => stopAll([src, lfo], at);
+  },
+
+  /* 90 Hz saw through a low-pass at 420 Hz with a 6 Hz pulse + thin paper noise. */
+  printer_far(ctx, out, t0, recipe) {
+    const dur = recipe.length;
+
+    // The printer you are not standing at: the same saw as `printer`, through
+    // the wall - low-passed, pulsing at half its rate, and its paper noise
+    // cut back to a thin band.
+    const saw = osc(ctx, 'sawtooth', 90, t0);
+    const sawLow = filter(ctx, 'lowpass', 420, t0);
+    const sawLevel = gain(ctx, 0.2, t0);
+    const pulse = gain(ctx, 0.6, t0);
+    const lfo = osc(ctx, 'square', 6, t0);
+    const depth = gain(ctx, 0.4, t0);
+    const fade = ctx.createGain();
+    envelope(fade.gain, t0, dur, { attack: 0.3, curve: 0.9 });
+
+    lfo.connect(depth);
+    depth.connect(pulse.gain);
+    saw.connect(sawLow);
+    sawLow.connect(sawLevel);
+    sawLevel.connect(pulse);
+    pulse.connect(fade);
+    fade.connect(out);
+
+    const paper = noise(ctx, t0, dur);
+    const band = filter(ctx, 'bandpass', 1400, t0, 0.7);
+    const paperLevel = gain(ctx, 0.22, t0);
+    envelope(paperLevel.gain, t0, dur, { attack: 0.2, curve: 1.4 });
+    paper.connect(band);
+    band.connect(paperLevel);
+    paperLevel.connect(out);
+
+    saw.start(t0);
+    saw.stop(t0 + dur + 0.02);
+    lfo.start(t0);
+    lfo.stop(t0 + dur + 0.02);
+  },
+
+  /* 95 to 48 Hz sine thud + low-passed body noise + a latch click 0.35 s in. */
+  door_far(ctx, out, t0, recipe) {
+    const dur = recipe.length;
+    const thudDur = dur * 0.45;
+    // The thud and the latch are shaped to peak at 1; this trim keeps the whole
+    // cue under the Manager's footstep once the night bus is applied.
+    const trim = gain(ctx, 0.6, t0);
+    trim.connect(out);
+
+    // The door itself, on the floor below: a low sine that falls as the leaf
+    // meets the frame, and the body of the noise that goes with it.
+    const thud = osc(ctx, 'sine', 95, t0);
+    thud.frequency.exponentialRampToValueAtTime(48, t0 + thudDur);
+    const thudLevel = ctx.createGain();
+    envelope(thudLevel.gain, t0, thudDur, { attack: 0.008, curve: 2.2 });
+    thud.connect(thudLevel);
+    thudLevel.connect(trim);
+    thud.start(t0);
+    thud.stop(t0 + thudDur + 0.02);
+
+    const body = noise(ctx, t0, dur * 0.5);
+    const lowpass = filter(ctx, 'lowpass', 260, t0);
+    const bodyLevel = ctx.createGain();
+    envelope(bodyLevel.gain, t0, dur * 0.5, { attack: 0.01, curve: 1.8 });
+    body.connect(lowpass);
+    lowpass.connect(bodyLevel);
+    bodyLevel.connect(trim);
+
+    // The latch, a moment after the door has shut.
+    const latchAt = t0 + dur * 0.35;
+    const latch = noise(ctx, latchAt, 0.05);
+    const latchBand = filter(ctx, 'bandpass', 900, latchAt, 2);
+    const latchLevel = ctx.createGain();
+    envelope(latchLevel.gain, latchAt, 0.05, { attack: 0.001, curve: 3 });
+    latch.connect(latchBand);
+    latchBand.connect(latchLevel);
+    latchLevel.connect(trim);
+  },
+
+  /* Two sine partials at 880 and 1320 Hz through a low-pass at 900 Hz, long decay. */
+  lift_ding_far(ctx, out, t0, recipe) {
+    const dur = recipe.length;
+    // The same two partials as the lift you are standing at, heard through a
+    // wall: the 1320 Hz partial is mostly gone and the 880 rings on longer.
+    const partials = [
+      [880, 0.28],
+      [1320, 0.16],
+    ];
+    for (const [frequency, level] of partials) {
+      const tone = osc(ctx, 'sine', frequency, t0);
+      const toneLevel = gain(ctx, level, t0);
+      const wall = filter(ctx, 'lowpass', 900, t0);
+      const shape = ctx.createGain();
+      envelope(shape.gain, t0, dur, { attack: 0.02, curve: 1.8 });
+      tone.connect(toneLevel);
+      toneLevel.connect(wall);
+      wall.connect(shape);
+      shape.connect(out);
+      tone.start(t0);
+      tone.stop(t0 + dur + 0.02);
+    }
+  },
 };
 
 /**
