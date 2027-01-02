@@ -180,6 +180,85 @@ try {
   ok('all five buttons sit inside the viewport', cluster.offscreen.length === 0, cluster.offscreen.join(', '));
   ok('no two touch buttons overlap', cluster.overlaps.length === 0, cluster.overlaps.join('; ') || cluster.sizes.join(', '));
 
+  // Q7: the note card on a phone. The card is fixed and centred at top: 44%,
+  // and in landscape that centre is where the touch cluster sits, so on a
+  // landscape phone it anchors left and caps its width instead (the last
+  // @media block in src/styles.css). Measured on the real layout at the two
+  // sizes the item names: this page's own portrait viewport, and 740 x 360,
+  // which is set here and put back afterwards.
+  const noteFits = () =>
+    page.evaluate(() => {
+      const r = (el) => {
+        const b = el.getBoundingClientRect();
+        return { l: b.left, t: b.top, r: b.right, b: b.bottom };
+      };
+      const note = document.getElementById('note');
+      const n = r(note);
+      const overlap = (a, b) => {
+        const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        return ox > 0 && oy > 0 ? `${Math.round(ox)}x${Math.round(oy)} px` : '';
+      };
+      const hits = [];
+      for (const id of ['touch-interact', 'touch-crouch', 'touch-torch', 'touch-pause', 'touch-email']) {
+        const over = overlap(n, r(document.getElementById(id)));
+        if (over) hits.push(`${id} ${over}`);
+      }
+      // the HUD strip: the top plates together (hud-top, objective, lift hint,
+      // noise bar). #state sits bottom-left on its own and is checked too.
+      const parts = ['#hud .hud-top', '#objective', '#objective-hint', '#noise']
+        .map((s) => document.querySelector(s))
+        .filter((e) => e && e.getBoundingClientRect().height > 0)
+        .map((e) => e.getBoundingClientRect());
+      if (parts.length) {
+        const strip = {
+          l: Math.min(...parts.map((b) => b.left)),
+          t: Math.min(...parts.map((b) => b.top)),
+          r: Math.max(...parts.map((b) => b.right)),
+          b: Math.max(...parts.map((b) => b.bottom)),
+        };
+        const over = overlap(n, strip);
+        if (over) hits.push(`HUD strip ${over}`);
+      }
+      const state = r(document.getElementById('state'));
+      if (state.b - state.t > 0) {
+        const over = overlap(n, state);
+        if (over) hits.push(`#state ${over}`);
+      }
+      const inView = n.l >= 0 && n.t >= 0 && n.r <= window.innerWidth && n.b <= window.innerHeight;
+      const text = getComputedStyle(note);
+      return {
+        hits,
+        inView,
+        size: `${window.innerWidth}x${window.innerHeight}`,
+        box: `${Math.round(n.l)},${Math.round(n.t)} ${Math.round(n.r - n.l)}x${Math.round(n.b - n.t)}`,
+        type: `${text.fontSize} / ${text.lineHeight} / ${text.whiteSpace}`,
+      };
+    });
+
+  // The longest note the string table can produce: 5 lines.
+  await page.evaluate(() => window.__overtime.hud.showNote('note.record'));
+  await sleep(200);
+  const notePortrait = await noteFits();
+  ok(
+    'the note card clears the buttons and the HUD in portrait',
+    notePortrait.hits.length === 0 && notePortrait.inView,
+    `${notePortrait.size}: note ${notePortrait.box} (${notePortrait.type}) ${notePortrait.hits.join('; ')}`,
+  );
+
+  const viewport = page.viewport();
+  await page.setViewport({ ...viewport, width: 740, height: 360 });
+  await sleep(400);
+  const noteLandscape = await noteFits();
+  ok(
+    'the note card clears the buttons and the HUD at 740 x 360',
+    noteLandscape.hits.length === 0 && noteLandscape.inView,
+    `${noteLandscape.size}: note ${noteLandscape.box} (${noteLandscape.type}) ${noteLandscape.hits.join('; ')}`,
+  );
+  await page.setViewport(viewport);
+  await page.evaluate(() => window.__overtime.hud.hideNote());
+  await sleep(300);
+
   ok('no console errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   await page.screenshot({ path: path.join(ROOT, 'docs/qa/mobile-emulated.png') });
 } finally {

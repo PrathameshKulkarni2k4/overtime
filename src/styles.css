@@ -359,3 +359,34 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
   #controls-panel .controls-heading { font-size: 14px; margin-bottom: 8px; }
   #controls-panel .binding-btn { min-height: 48px; }
 }
+
+/* The note card on a landscape phone (Q7). The small-screen block above is the
+   portrait shape: the card is centred at 44% of the height, 82vw wide. In
+   LANDSCAPE that centre is where the touch cluster lives. Measured in an
+   emulated phone at 740 x 360, with the touch layer up (body[data-touch]="on")
+   and a 5-line note in the card, the card sat at 90..650 x 93..223 and TORCH
+   (646..710 x 174..238) was 4 px inside its right edge over 49 px of height -
+   a thumb reaching for the torch landed on the card, and the card's right edge
+   was 96 px inside the cluster's 172 px box.
+
+   So in landscape the card leaves the centre. It anchors to the left inset and
+   its width is capped to stop short of the cluster's left edge:
+
+     the cluster box is right: 14px + inset-right, 172 px wide
+       -> its left edge is 100vw - 14 - inset-right - 172
+     the card starts at 14px + inset-left and leaves a 10 px gap
+       -> the widest it may be is 100vw - inset-left - inset-right - 210
+
+   At 740 x 360 (insets 0) that is min(560px, 530px) = 530 px, from 14 to 544,
+   with the cluster starting at 554. Vertically it stays centred on the screen
+   with top: 50% and translateY(-50%), so the 130 px 5-line card spans 115..245:
+   61 px below the HUD strip (which ends at 54) and 92 px above the bottom-left
+   state line (337..350), which is the only other HUD plate on the left.
+
+   Nothing about the type changes: still 13 px, line-height 1.6, pre-wrap, the
+   same plate and the same ink, so the contrast pin in tests/ui-strings.test.js
+   holds unchanged. The base #note rule keeps its min(560px, 82vw) for every
+   screen that is not a landscape phone. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #note { top: 50%; left: calc(14px + env(safe-area-inset-left)); transform: translateY(-50%); width: min(560px, calc(100vw - 210px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
+}

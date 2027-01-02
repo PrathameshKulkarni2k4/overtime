@@ -72,8 +72,10 @@ game (a screenshot or a measured number — never "it looks fine").
       straight step he takes the free perpendicular side and holds it for 0.75 s, so he no
       longer sticks dead on a desk. Walls still stop him as before; multi-cell clusters (the
       floor-1 reception desk) still need a real path — a separate item if it matters. 15 tests.
-- [ ] **Q7 The note card on a phone** — the card is centred at 44 % and may overlap the
-      Interact button in landscape; measure it at 360 × 640 and 740 × 360 and move it clear.
+- [x] **Q7 The note card on a phone** — DONE: the overlap was landscape-only (#note met
+      #touch-torch by 4 × 49 px at 740 × 360). A new landscape rule anchors the card left and
+      caps its width to clear the 172 px button cluster; measured clear at 740 × 360,
+      667 × 375, 844 × 390 and 568 × 320, portrait unchanged. 10 tests + a mobile.mjs check.
 - [ ] **Q8 A second night — the five layouts** — a second building (a lab, a hotel
       back-of-house, a hospital wing), one theme, five floors; every map validates (16 × 24,
       reachable, no lamp on a wall). `src/world/layouts/`.
