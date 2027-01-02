@@ -7,8 +7,16 @@
  *   sound.play('footstep_carpet', { noiseRadius: player.noiseRadius });
  *   sound.setDuck(duckAmount(distanceToManager));               // every frame
  *   sound.setHum(1);                                            // lamp brightness
- *   sound.stopAll();                                            // pause / caught / floor change
+ *   sound.setPaused(true);                                      // the pause screen (R6)
+ *   sound.stopAll();                                            // caught / floor change
  *   sound.dispose();                                            // teardown
+ *
+ * R6: `setPaused(true)` holds the building's loops — the ambient bed, the HVAC
+ * and the rain (PAUSE_LOOPS in mix.js) — to silence while the pause screen is
+ * up and `setPaused(false)` brings each one back to exactly the level it had.
+ * They are ducked on their own voice gain node, not stopped, so a loop paused
+ * mid-cycle resumes mid-cycle. Nothing else in the mix moves: the Manager's
+ * footsteps and every one-shot cue sound on a pause as they do without one.
  *
  * Nothing here throws when there is no AudioContext (node, a headless browser,
  * a page where audio is blocked): `unlock()` returns false, `play()` still
@@ -28,6 +36,7 @@ import {
   distanceBetween,
   panFor,
   voiceDeviationDb,
+  isPauseLoop,
 } from './mix.js';
 import { VOICES } from './voices.js';
 import { subtitleFor } from './subtitles.js';
@@ -61,6 +70,9 @@ export function createSound(config = {}) {
 
   let humLevel = 1;
   let duckLevel = 0;
+  // R6: the pause screen is up. The building's loops are held at silence until
+  // it comes down (setPaused).
+  let paused = false;
   let listener = {
     x: config.listener?.x ?? 0,
     z: config.listener?.z ?? 0,
@@ -155,7 +167,9 @@ export function createSound(config = {}) {
       if (record.looped && record.gainNode) {
         const param = record.gainNode.gain;
         if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
-        param.setValueAtTime(record.linear, now);
+        // R6: a loop the pause screen is already holding is at silence, so the
+        // stop fades from there - it does not pop back up to its level to die.
+        param.setValueAtTime(record.silenced ? 0 : record.linear, now);
         param.linearRampToValueAtTime(0, now + LOOP_FADE);
         record.stopSource?.(now + LOOP_FADE + 0.02);
         disconnectLater(record, (LOOP_FADE + 0.15) * 1000);
@@ -168,6 +182,30 @@ export function createSound(config = {}) {
     }
     voices.delete(record);
     if (record.looped && loops.get(record.name) === record) loops.delete(record.name);
+  }
+
+  /**
+   * R6: fade a looped voice to `target` (0 when the pause screen holds it)
+   * without touching its source — the loop keeps running under the fade, so a
+   * resume picks the cycle up where it was. The level it came in at is the one
+   * the voice was given when it was played (record.linear), so the resume is
+   * exact rather than a re-attack.
+   * @param {object} record a looped voice record
+   * @param {number} target 0, or record.linear
+   */
+  function fadeLoop(record, target) {
+    if (!record || record.stopped || !record.gainNode) return;
+    const now = ctx?.currentTime ?? 0;
+    try {
+      const param = record.gainNode.gain;
+      const from = record.silenced ? 0 : record.linear;
+      if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(now);
+      param.setValueAtTime(from, now);
+      param.linearRampToValueAtTime(target, now + MIX.pauseFade);
+      record.silenced = target === 0;
+    } catch {
+      /* a gain node that will not take a ramp: the loop simply keeps its level */
+    }
   }
 
   /** The lowest-priority voice that may be stolen for an incoming one. */
@@ -259,9 +297,12 @@ export function createSound(config = {}) {
       if (linear <= 0) return handle; // e.g. a player footstep with no noise
 
       const gainNode = ctx.createGain();
+      // R6: a building loop that starts under the pause screen starts silent
+      // and is brought up by the resume, so nothing leaks past the screen.
+      const silenced = Boolean(paused && recipe.looped && isPauseLoop(name));
       if (recipe.looped) {
         gainNode.gain.setValueAtTime(0, now);
-        gainNode.gain.linearRampToValueAtTime(linear, now + LOOP_ATTACK);
+        gainNode.gain.linearRampToValueAtTime(silenced ? 0 : linear, now + LOOP_ATTACK);
       } else {
         gainNode.gain.setValueAtTime(linear, now);
       }
@@ -287,6 +328,7 @@ export function createSound(config = {}) {
         panner,
         stopSource,
         stopped: false,
+        silenced,
       };
       voices.add(record);
       if (recipe.looped) loops.set(name, record);
@@ -335,6 +377,25 @@ export function createSound(config = {}) {
   }
 
   /**
+   * R6: the pause screen. `true` fades the building's loops — the ambient bed,
+   * the HVAC and the rain — to silence; `false` brings each one back to exactly
+   * the level it had. A loop that was already stopped, or that started while
+   * the screen was up, is handled the same way: silence stays silence.
+   *
+   * Nothing else is touched. The Manager's footsteps, the hum, the phone ring
+   * and every one-shot cue sound on a pause exactly as they do without one.
+   *
+   * @param {boolean} on is the pause screen up?
+   */
+  function setPaused(on) {
+    paused = Boolean(on);
+    for (const record of loops.values()) {
+      if (!record.looped || !isPauseLoop(record.name)) continue;
+      fadeLoop(record, paused ? 0 : record.linear);
+    }
+  }
+
+  /**
    * Where the camera is and which way it looks: the pan and the distance of
    * every positional sound are measured from here.
    * @param {{x: number, z: number, yaw?: number}} next
@@ -375,6 +436,7 @@ export function createSound(config = {}) {
     ctx = null;
     master = null;
     duckBus = null;
+    paused = false;
     for (const key of Object.keys(buses)) delete buses[key];
   }
 
@@ -384,8 +446,11 @@ export function createSound(config = {}) {
     setHum,
     setDuck,
     setListener,
+    setPaused,
     stopAll,
     dispose,
+    /** R6: is the pause screen holding the building's loops? */
+    isPaused: () => paused,
     /** Is there a context to play into? */
     isUnlocked: () => Boolean(ctx),
     /** How many voices are sounding right now (loops included). */

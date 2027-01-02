@@ -211,8 +211,11 @@ are closed.
       minutesLost, peakNoise, loudest), read defensively — a v1 save with no record still reads
       whole, and out-of-range values are clamped. Version stays 1 (a bump would throw away
       every save on a device). A continued night's ending now shows the whole night. 15 tests.
-- [ ] **R6 Silence on pause** — the ambient bed, the HVAC and the rain keep sounding under the
-      pause screen. Duck or stop the building's loops on pause and bring them back on resume.
+- [x] **R6 Silence on pause** — DONE: `Sound.setPaused(on)` fades the ambient bed, the HVAC and
+      the rain to zero on their own gain nodes (ducked, not stopped, so a loop resumes
+      mid-cycle) and restores each to exactly its prior level. One call in `hud.onPause` and one
+      in `hud.onResume`, so Esc, Start and the touch button all get it. Footsteps and one-shots
+      untouched. 22 new tests.
 - [ ] **R7 The Manager round a cluster** — the greedy side-step gets him past one furniture
       cell but not the floor-1 reception desk cluster. A bounded BFS (a few dozen cells, a
       cost cap) when the straight step is blocked, so he walks round a desk cluster but not

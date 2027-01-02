@@ -8,6 +8,8 @@ export { createSound, default } from './Sound.js';
 export { RECIPES, SOUND_KEYS, PRIORITY_ORDER, PRIORITY_CUE, recipeFor } from './recipes.js';
 export {
   MIX,
+  PAUSE_LOOPS,
+  isPauseLoop,
   computeGain,
   computeGainDb,
   voiceDeviationDb,

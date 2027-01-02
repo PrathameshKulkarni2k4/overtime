@@ -86,6 +86,17 @@ beep every frame. It is dressing: no noise field, no alert, nothing listens for 
 **The duck.** While the Manager is within 12 m of the camera, every
 layer except his own falls by 6 dB. `setDuck(duckAmount(distance))` every frame.
 
+**The pause (R6).** While the pause screen is up, the building's three loops —
+`ambient_bed`, `hvac_hum` and `rain_glass`, the list in `PAUSE_LOOPS`
+(`src/audio/mix.js`) — are faded to silence on their own voice gain node over
+`MIX.pauseFade` (60 ms) and come back to exactly the level they had on resume.
+They are ducked, not stopped, so a loop paused mid-cycle resumes mid-cycle.
+Nothing else in the mix moves: the Manager's footsteps, the hum, the lamp buzz,
+the phone ring and every one-shot cue sound under the pause screen exactly as
+they do without one. `Game.hud.onPause` / `hud.onResume` call
+`holdBuildingLoops(true/false)`, which is `sound.setPaused()`;
+`tests/audio-pause.test.js` is the proof.
+
 **Position.** A sound with a `position` gets a stereo pan from the angle between
 the camera and the source (`panFor`) and a 1/r roll-off with a 2 m
 reference (`rolloffGain`).

@@ -285,9 +285,15 @@ export class Game {
       if (this.input) this.input.releaseAll();
       // The email panel is a hold on Tab; a pause puts it away with the rest.
       if (this.email) this.email.setVisible(false);
+      // R6: the building's loops - the ambient bed, the HVAC and the rain - go
+      // quiet under the pause screen. Nothing else is stopped: the Manager's
+      // footsteps and the one-shot cues sound on a pause as they do without one.
+      this.holdBuildingLoops(true);
     };
     this.hud.onResume = () => {
       this.paused = false;
+      // R6: ...and come back to exactly the level they had.
+      this.holdBuildingLoops(false);
       this.input.requestLock(this.canvas);
     };
     this.sound = createSound({
@@ -816,6 +822,27 @@ export class Game {
     const out = { ...this.frameTimer.readout(), quality: this.quality };
     if (this.benchResult) out.bench = formatBench(this.benchResult);
     return out;
+  }
+
+  /**
+   * R6: the pause screen's hold on the mix. `true` fades the building's loops -
+   * the ambient bed, the HVAC and the rain - to silence; `false` brings each one
+   * back to exactly the level it had. It is the whole of the pause's effect on
+   * the sound system: the Manager's footsteps and the one-shot cues sound on a
+   * pause exactly as they do without one, and the pause does not stop a voice
+   * (stopAll would take the Manager's footsteps with it).
+   *
+   * Called from hud.onPause and hud.onResume, so it holds for every way the
+   * screen opens - Esc, the pad, the touch pause button - and for a pause that
+   * lands during the opening move or during a caught cut.
+   *
+   * @param {boolean} paused is the pause screen up?
+   * @returns {boolean} true when the hold was applied to a sound system
+   */
+  holdBuildingLoops(paused) {
+    if (!this.sound || typeof this.sound.setPaused !== 'function') return false;
+    this.sound.setPaused(Boolean(paused));
+    return true;
   }
 
   start() {

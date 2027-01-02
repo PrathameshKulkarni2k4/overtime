@@ -30,6 +30,13 @@ export const MIX = Object.freeze({
   /** ...and "close" is 12 m, his audible radius. */
   duckRadius: 12,
 
+  /**
+   * R6: how long a building loop takes to fall silent when the pause screen
+   * opens and to come back when it closes, in seconds. Short enough that the
+   * screen is already quiet, long enough that it is a fade and not a cut.
+   */
+  pauseFade: 0.06,
+
   /** The noise radius that counts as a full-volume player footstep (a sprint). */
   playerRefNoise: 12,
 
@@ -44,6 +51,24 @@ export const MIX = Object.freeze({
   /** How many one-shots may sound at once before the lowest priority is stolen. */
   maxVoices: 12,
 });
+
+/**
+ * R6: the building's own loops — the ambient bed, the HVAC and the rain on the
+ * glass. They run for the whole night, so they would run under the pause
+ * screen too; these are the loops Sound.setPaused() holds to silence while the
+ * screen is up and brings back to exactly the level they had on resume.
+ *
+ * Only these three. The fluorescent hum and the lamp buzz follow the lamps, the
+ * phone ring is a task cue with its own hold, and the Manager's footsteps and
+ * every one-shot cue sound on a pause exactly as they do without one — the
+ * pause is not allowed to take a cue the player must not miss.
+ */
+export const PAUSE_LOOPS = Object.freeze(['ambient_bed', 'hvac_hum', 'rain_glass']);
+
+/** Is this sound key one of the building's loops that the pause screen holds? */
+export function isPauseLoop(name) {
+  return PAUSE_LOOPS.includes(name);
+}
 
 export const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 
