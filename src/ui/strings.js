@@ -663,6 +663,9 @@ export const STRINGS = {
     'Night {n} - the building remembers',
   'note.record.again':
     'RECORD\nSigned by: you\nDated: Monday\nFiled: last night',
+  // Q19: the continue line on the title, beside the start button, when the
+  // last night was left unfinished. The floor is the one the save holds.
+  'title.continue': 'Continue — floor {floor}',
 
   // ------------------------------------------------------------------ Q9: night 2
   // The second building (the Annexe, the disused hospital wing the office

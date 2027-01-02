@@ -227,6 +227,32 @@ export function createTaskSystem(config = CONFIG, options = {}) {
   }
 
   /**
+   * Q19: pick the chain up where a save left it. The save carries the task the
+   * player was on and how many are filed; the state the task was in is not
+   * saved (a half-finished hold is not worth a byte), so the task comes back
+   * announced - the player walks back to it and works it again. A filed count
+   * of one more than the task's own index means that task is filed, and the
+   * chain waits on the last one the way it always does.
+   * @param {{taskId?: string, filed?: number, replied?: boolean}} [snapshot]
+   * @returns {{index: number, state: string, filed: number}}
+   */
+  function restore(snapshot = {}) {
+    const total = tasks.length;
+    const wanted = typeof snapshot.taskId === 'string' ? snapshot.taskId : '';
+    const found = tasks.findIndex((t) => t.id === wanted);
+    const count = Number.isFinite(Number(snapshot.filed)) ? Math.round(Number(snapshot.filed)) : 0;
+    filed = Math.min(total, Math.max(0, count));
+    index = found >= 0 ? found : Math.min(Math.max(0, filed), total - 1);
+    // A count one past this task's index means this task is filed already;
+    // anything else leaves it to be worked again.
+    state = filed > index ? TASK_STATE.FILED : TASK_STATE.ANNOUNCED;
+    replied = snapshot.replied === true;
+    replyHold = 0;
+    reset();
+    return { index, state, filed };
+  }
+
+  /**
    * Advance the task one fixed step.
    * @param {number} dt seconds
    * @param {{playerPos: {x:number,z:number}, holding: boolean, targetId: string|null}} ctx
@@ -288,11 +314,14 @@ export function createTaskSystem(config = CONFIG, options = {}) {
 
   return {
     update,
+    restore,
     get state() { return state; },
     /** The task the player is on, with its numbers. */
     get task() { return current(); },
     get taskId() { return current().id; },
     get index() { return index; },
+    /** Q19: how many tasks are filed behind the player. */
+    get filedCount() { return filed; },
     get totalTasks() { return tasks.length; },
     get tasks() { return tasks; },
     /** The HUD objective line for the current state. */

@@ -103,6 +103,22 @@ export class NightTimer {
     this.stoppedAt = null;
   }
 
+  /**
+   * Q19: pick the stopwatch up from a saved run. The night carries on from the
+   * seconds it had when it was left, so the ending's run time is the whole
+   * night across both sittings rather than only the last one.
+   * @param {number} [seconds] the run so far, in seconds; anything that is not
+   *        a positive number is a fresh start
+   * @returns {number} startedAt, in milliseconds
+   */
+  resume(seconds = 0) {
+    const value = Number(seconds);
+    const already = Number.isFinite(value) && value > 0 ? value : 0;
+    this.startedAt = this.now() - already * 1000;
+    this.stoppedAt = null;
+    return this.startedAt;
+  }
+
   /** True between start() and stop(). */
   get running() {
     return this.startedAt !== null && this.stoppedAt === null;

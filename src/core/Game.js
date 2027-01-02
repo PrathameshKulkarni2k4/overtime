@@ -24,6 +24,7 @@ import { createTaskSystem, TASK_ORDER, TASK_ORDER_NIGHT_2 } from '../systems/Tas
 import { createNoteSystem, doneFloors } from '../systems/Notes.js';
 import { pickEnding, inCornerOffice } from '../systems/Endings.js';
 import { readRemember, writeRemember, defaultStorage } from '../systems/Remember.js';
+import { readSave, writeSave, clearSave } from '../systems/NightSave.js';
 import { objectiveFloor } from '../systems/ObjectiveFloor.js';
 import { currentGoal, guideAim, guideMarkerPlacement, guideVisible } from '../systems/Guide.js';
 import { buildGuideMarker } from '../vfx/GuideMarker.js';
@@ -470,6 +471,12 @@ export class Game {
       if (typeof this.overlay.focus === 'function') this.overlay.focus();
     }
     this.bindNightPicker();
+    // Q19: the night that was left unfinished, if there is one. It is read
+    // once, here, and shown as the continue line beside the start button.
+    // Pressing it resumes the night; starting a fresh one deletes it.
+    this.save = readSave(this.storage);
+    if (this.hud && typeof this.hud.setContinueLine === 'function') this.hud.setContinueLine(this.save);
+    this.bindContinueLine();
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }
@@ -498,6 +505,141 @@ export class Game {
       wired += 1;
     }
     return wired;
+  }
+
+  /* ------------------------------------------------------------ Q19: the save
+   * One small JSON object in localStorage (src/systems/NightSave.js, the key
+   * and the numbers in CONFIG.save). Written when the night changes - a floor,
+   * a task filed, the keycard, a note, the reply - and never every frame; the
+   * clock is read off the night at that moment, not written as it ticks.
+   * Deleted when the night ends and when a fresh one is started.
+   */
+
+  /**
+   * Q19: the night as it stands, in the save's own shape. Null when there is
+   * no night to write down - before the title is down, after the ending, or on
+   * a Game-shaped object in a test that has no task chain.
+   * @returns {object|null}
+   */
+  snapshotSave() {
+    if (!this.tasks || typeof this.tasks.taskId !== 'string' || !this.tasks.taskId) return null;
+    return {
+      v: CONFIG.save.version,
+      night: this.night,
+      floor: this.floorNumber,
+      taskId: this.tasks.taskId,
+      filed: this.tasks.filedCount,
+      keycard: this.keycardLevel,
+      minutes: this.clock ? this.clock.minutes : CONFIG.clock.startMinutes,
+      flags: {
+        seenNotice: Boolean(this.flags && this.flags.seenNotice),
+        readRecord: Boolean(this.flags && this.flags.readRecord),
+        replied: Boolean(this.flags && this.flags.replied),
+      },
+      notes: this.notes && typeof this.notes.stages === 'object'
+        ? this.notes.stages
+        : { stages: {}, padSigned: false },
+      remember: this.remember ? this.remember.nights : 0,
+      runSeconds: this.nightTimer ? this.nightTimer.elapsedSeconds : 0,
+    };
+  }
+
+  /**
+   * Q19: write the night down. Called at the moments the night changes - never
+   * from update() - and a no-op before the title goes down and after the
+   * ending, so the title screen never saves a night that was not played.
+   * @returns {object|null} what was written, or null when nothing was
+   */
+  saveNight() {
+    if (!this.started || this.ended) return null;
+    const record = this.snapshotSave();
+    if (!record) return null;
+    return writeSave(this.storage, record);
+  }
+
+  /** Q19: delete the save - the night is over, or a fresh one has begun. */
+  clearSavedNight() {
+    return clearSave(this.storage);
+  }
+
+  /**
+   * Q19: wire the continue line on the title. It is its own layer over the
+   * title overlay (like the night picker), so a press on it never reaches the
+   * overlay's click and never starts a fresh night.
+   * @returns {boolean} true when the line was wired
+   */
+  bindContinueLine() {
+    if (typeof document === 'undefined') return false;
+    const el = document.getElementById('continue-night');
+    if (!el || typeof el.addEventListener !== 'function') return false;
+    el.addEventListener('click', (event) => {
+      if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+      this.continueNight();
+    });
+    return true;
+  }
+
+  /**
+   * Q19: pick the saved night up: the same night, the same floor, the same
+   * task, the same clock, the same keycard, and the notes and flags that go
+   * with them. The save is then rewritten by startNight() with the night
+   * running, so a night that is picked up is a night that can be left again.
+   * @returns {boolean} true when a night was resumed
+   */
+  continueNight() {
+    const save = readSave(this.storage) || this.save;
+    if (!save) {
+      if (this.hud && typeof this.hud.setContinueLine === 'function') this.hud.setContinueLine(null);
+      return false;
+    }
+    if (!this.applySave(save)) return false;
+    this.save = null;
+    if (this.hud && typeof this.hud.hideContinueLine === 'function') this.hud.hideContinueLine();
+    return this.startNight();
+  }
+
+  /**
+   * Q19: put a save's night back on the game, without starting it: the night
+   * and its building, the task chain, the keycard, the clock, the flags, the
+   * notes, the floor the player was on and the run timer so far.
+   * @param {object} save a save from readSave()
+   * @returns {boolean} true when the night was put back
+   */
+  applySave(save) {
+    if (!save || typeof save !== 'object') return false;
+    this.night = normaliseNight(save.night);
+    writeNight(this.storage, this.night);
+    // The remember line the title reads (the night count), then the two
+    // systems built from it and from the night being played.
+    this.remember = { ...this.remember, nights: save.remember };
+    this.flags = { seenNotice: false, readRecord: false, replied: false, ...save.flags };
+    this.notes = createNoteSystem({ night: this.remember.nights, flags: this.flags });
+    this.notes.restore(save.notes);
+    this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });
+    this.tasks.restore({ taskId: save.taskId, filed: save.filed, replied: this.flags.replied });
+    // What is filed, and what the keycard says: both follow the chain.
+    this.filedTasks = this.tasks.tasks.slice(0, this.tasks.filedCount).map((task) => task.id);
+    this.keycardLevel = save.keycard;
+    this.clock.minutes = save.minutes;
+    this.ended = false;
+    // The run timer carries on from the seconds it had when the night was left.
+    if (this.nightTimer) this.nightTimer.resume(save.runSeconds);
+    if (this.manager && typeof this.manager.resetLiftWait === 'function') this.manager.resetLiftWait();
+    // The floor, and the player at its lift: the save does not hold a position,
+    // so a resumed night starts where a lift arrives.
+    this.loadFloor(save.floor, { atLift: true });
+    if (this.email) this.email.receive(this.tasks.emailKey);
+    if (this.hud) {
+      if (typeof this.hud.setNight === 'function') this.hud.setNight(this.night);
+      if (typeof this.hud.setUnread === 'function') this.hud.setUnread(0);
+      if (typeof this.hud.setKeycard === 'function') this.hud.setKeycard(this.keycardLevel);
+      this.hud.setObjective(this.tasks.objectiveText);
+      if (this.remember.nights > 1 && typeof this.hud.setNightLine === 'function') {
+        this.hud.setNightLine(this.remember.nights);
+      }
+    }
+    this.events.emit('continue', { floor: save.floor, night: this.night });
+    return true;
   }
 
   /**
@@ -646,6 +788,8 @@ export class Game {
     this.overlay.classList.add('hidden');
     // Q9: the night picker belongs to the title and goes down with it.
     if (this.hud && typeof this.hud.hideNightPicker === 'function') this.hud.hideNightPicker();
+    // Q19: and so does the continue line.
+    if (this.hud && typeof this.hud.hideContinueLine === 'function') this.hud.hideContinueLine();
     this.started = true;
     // Q5: the run starts here - the moment the title goes down.
     if (this.nightTimer) this.nightTimer.start();
@@ -656,6 +800,11 @@ export class Game {
     this.ambientHandle = this.sound.play('ambient_bed');
     this.hvacHandle = this.sound.play('hvac_hum');
     this.sound.play('hum');
+    // Q19: starting a night clears the save it was left under and writes this
+    // one down in its place - a fresh start leaves no old floor behind, and a
+    // continued night is written back exactly as it was picked up.
+    this.clearSavedNight();
+    this.saveNight();
     // Q18: and the night starts with one move, not a cut - the camera comes
     // down to the seat, the clock lands on 8:14 pm with it, the first email
     // arrives then and the first panel goes out inside the first minute.
@@ -916,6 +1065,10 @@ export class Game {
     this.hud.setFloor(this.floorNumber, this.floorName);
     this.hud.setObjective(this.objectiveText);
     this.events.emit('floor', floorNumber);
+    // Q19: a floor is a save point. Before the title is down (the boot floor, a
+    // night picked at the title) saveNight() is a no-op, so the title screen
+    // never writes a night that was not played.
+    this.saveNight();
   }
 
   /**
@@ -1060,6 +1213,9 @@ export class Game {
     if (!note) return null;
     this.showNoteText(note.text);
     this.events.emit('note', note);
+    // Q19: a note read is a save point - the notes read and the two flags the
+    // endings check (seenNotice, readRecord) go down with it.
+    this.saveNight();
     return note;
   }
 
@@ -1082,6 +1238,8 @@ export class Game {
     const note = this.notes.signedPad();
     if (note) this.showNoteText(note.text);
     this.showSignedSender();
+    // Q19: the pad's line is spent once; the save remembers that it was.
+    this.saveNight();
     return note;
   }
 
@@ -1099,6 +1257,8 @@ export class Game {
     this.noise.emit(CONFIG.task.replyNoiseRadius, at.x, at.z);
     this.showSignedSender();
     this.events.emit('replied', { x: at.x, z: at.z });
+    // Q19: the reply is one of the two flags an ending reads, so it is saved.
+    this.saveNight();
     return { minutes: CONFIG.clock.replyPenalty, noiseRadius: CONFIG.task.replyNoiseRadius, x: at.x, z: at.z };
   }
 
@@ -2113,6 +2273,9 @@ export class Game {
     this.keycardLevel = Math.min(CONFIG.keycard.maxLevel, this.keycardLevel + CONFIG.task.keycardGain);
     this.rebuildPatrol();
     this.events.emit('filed');
+    // Q19: a filed task is a save point - the task, the count and the keycard
+    // it just raised all go down together.
+    this.saveNight();
   }
 
   /**
@@ -2316,6 +2479,9 @@ export class Game {
       floor: this.floorNumber,
       filed: this.filedTasks,
     });
+    // Q19: the night is over - the save goes with it. A finished night is not a
+    // night to continue; the next boot opens on the title with no continue line.
+    this.clearSavedNight();
     this.hud.showEnding(kind, {
       filedTasks: this.filedTasks,
       timeMinutes,

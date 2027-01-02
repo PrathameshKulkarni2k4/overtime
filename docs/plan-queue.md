@@ -157,10 +157,12 @@ at this hour.
       the first email arrives (chime + badge) and the first panel is armed to die ~11 s later.
       Any movement key skips it; reduce-motion makes it a cut. 35 tests.
       `src/vfx/openMove.js`, `src/systems/Lighting.js` (`planFirstPanel`).
-- [ ] **Q19 Save and resume a night** — the night can be left and picked up: the floor, the
-      task, the keycard, the clock and the flags in localStorage, one "continue" line on the
-      title. `src/core/Game.js`, `src/ui/strings.js`. Acceptance: quit at floor 3 with two
-      fields filed, reload, continue — same floor, same clock, same task.
+- [x] **Q19 Save and resume a night** — DONE: `src/systems/NightSave.js` writes one object
+      under `overtime.save.v1` (night, floor, task id, filed count, keycard, clock minutes,
+      flags, notes read, remember count, run seconds) from six triggers — never per frame.
+      A "Continue — floor N" line on the title resumes it (task chain, keycard, clock, flags,
+      notes, run timer, at the floor's lift); a fresh start clears it; the ending deletes it.
+      Corrupt, missing or wrong-version reads as no save. 36 new tests.
 - [ ] **Q20 The night's record** — the ending screen shows what you did: fields filed, times
       caught, minutes lost, the loudest thing you did, and the ending you reached. One
       List, no numbers invented. `src/ui/Hud.js`, `src/core/Game.js`.

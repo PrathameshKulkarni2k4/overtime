@@ -115,6 +115,12 @@ export class Hud {
     /** Which night is on screen: 1 the office, 2 the Annexe. Set by Game.setNight(). */
     this.night = 1;
 
+    // Q19: the continue line on the title, shown beside the start button when
+    // the last night was left unfinished. It ships hidden; Game reads the save
+    // and calls setContinueLine(), and startNight() takes it down with the title.
+    this.continueEl = document.getElementById('continue-line');
+    this.continueBtnEl = document.getElementById('continue-night');
+
     // The subtitle line
     this.subtitleEl = document.getElementById('subtitle');
     this.subtitleTimer = null;
@@ -270,6 +276,41 @@ export class Hud {
   hideNightPicker() {
     if (this.nightPickerEl && this.nightPickerEl.classList) {
       this.nightPickerEl.classList.add('hidden');
+    }
+    return false;
+  }
+
+  /**
+   * Q19: the continue line on the title - 'Continue — floor 3' - when there is
+   * a night left unfinished. With no save (null, or a floor that is not a
+   * number) the line stays down: the title looks exactly as it did before.
+   * @param {{floor?: number}|null} save a save from readSave(), or null
+   * @returns {string} the line now on screen, or '' when there is none
+   */
+  setContinueLine(save) {
+    const el = this.continueEl;
+    if (!el) return '';
+    const floor = save && typeof save === 'object' ? Number(save.floor) : NaN;
+    if (!Number.isFinite(floor)) {
+      if (el.classList) el.classList.add('hidden');
+      if (el.setAttribute) el.setAttribute('aria-hidden', 'true');
+      return '';
+    }
+    const text = fill(STRINGS['title.continue'], { floor: Math.round(floor) });
+    el.textContent = text;
+    if (el.classList) el.classList.remove('hidden');
+    if (el.setAttribute) el.setAttribute('aria-hidden', 'false');
+    return text;
+  }
+
+  /**
+   * Q19: take the continue line down. It belongs to the title, so Game calls
+   * this in startNight(), the moment the title overlay goes.
+   * @returns {boolean} false - the line is never on screen after this call
+   */
+  hideContinueLine() {
+    if (this.continueEl && this.continueEl.classList) {
+      this.continueEl.classList.add('hidden');
     }
     return false;
   }

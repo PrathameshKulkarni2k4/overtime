@@ -137,6 +137,37 @@ export function createNoteSystem({ strings = STRINGS, night = 0, flags = {} } = 
     get opened() {
       return [...stages.keys()].sort((a, b) => a - b);
     },
+    /**
+     * Q19: which notes are already read, for the save: one number per floor,
+     * how many holds that floor's note has spent (0-2), plus the pad's line.
+     * @returns {{stages: Record<string, number>, padSigned: boolean}}
+     */
+    get stages() {
+      const out = {};
+      for (const floor of [...stages.keys()].sort((a, b) => a - b)) out[String(floor)] = stages.get(floor);
+      return { stages: out, padSigned };
+    },
+    /**
+     * Q19: put the notes read back, from a save. A floor that is not one of the
+     * five, or a count that is not a positive whole number, is ignored; a count
+     * past the floor's own number of holds is held to it, so a note can never
+     * read more times than it has text.
+     * @param {{stages?: Record<string, number>, padSigned?: boolean}} [saved]
+     * @returns {number[]} the floors whose note has been opened
+     */
+    restore(saved = {}) {
+      const raw = saved && typeof saved === 'object' ? saved.stages : null;
+      stages.clear();
+      for (const [floor, count] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+        const f = Number(floor);
+        const c = Number(count);
+        if (!Number.isInteger(f) || f < 1 || f > NOTE_FLOORS.length) continue;
+        if (!Number.isFinite(c) || c <= 0) continue;
+        stages.set(f, Math.min(Math.round(c), (NOTE_STAGES[f] ?? []).length));
+      }
+      padSigned = saved && saved.padSigned === true;
+      return [...stages.keys()].sort((a, b) => a - b);
+    },
     get holdSeconds() { return CONFIG.notes.holdSeconds; },
   };
 }

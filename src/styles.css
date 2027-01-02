@@ -192,6 +192,18 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #night-picker .night-choice:hover { color: #d8dee9; }
 #night-picker .night-choice:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
 
+/* Q19: the continue line on the title. Its own layer over the title overlay,
+   one above it (z-index 13, the night picker's own), so a press on it resumes
+   the saved night and never reaches the overlay's click. It sits above the
+   night picker's row and is hidden until Game finds a save: the button is the
+   only thing on it, and every word on it comes from strings.js. */
+#continue-line { position: fixed; left: 0; right: 0; bottom: 21vh; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; z-index: 13; }
+#continue-line.hidden { display: none; }
+#continue-line > * { pointer-events: auto; }
+#continue-line .continue-night { padding: 9px 16px; background: rgba(8, 12, 18, 0.94); border: 1px solid #e0a33c; border-radius: 2px; font: inherit; font-size: 13px; color: #d8dee9; cursor: pointer; }
+#continue-line .continue-night:hover { color: #e0a33c; }
+#continue-line .continue-night:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }
+
 /* Email panel (hold Tab) */
 #email-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 82vw); padding: 20px 24px; background: rgba(8, 12, 18, 0.94); border: 1px solid #24303c; pointer-events: none; z-index: 5; }
 #email-panel.hidden { display: none; }

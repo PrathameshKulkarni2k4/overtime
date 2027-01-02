@@ -424,6 +424,22 @@ export const CONFIG = {
   remember: {
     key: 'overtime.remember',
   },
+  // Q19: the night that can be left and picked up (src/systems/NightSave.js).
+  // One small JSON object under `key`, written when the night changes (the
+  // floor, a task filed, the keycard, a note) and deleted when the night ends.
+  // Its own key: the picked night (overtime.night.v1), the remember line
+  // (overtime.remember) and the best time are three other stores and none of
+  // them is touched by this one.
+  save: {
+    key: 'overtime.save.v1',
+    // A save written by another version of the game is ignored, not migrated.
+    version: 1,
+    // The floors a save may name: the five either night has.
+    minFloor: 1,
+    maxFloor: 5,
+    // How many holds a floor's note can have spent (floor 2's record has two).
+    maxNoteStages: 2,
+  },
   // Grey-box props placed on floor 1, in world metres.
   props: {
     printer: {

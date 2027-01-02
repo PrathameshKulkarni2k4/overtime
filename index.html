@@ -289,6 +289,15 @@
       <button class="night-choice" id="night-choice-1" type="button" role="radio" aria-checked="true" data-night="1"></button>
       <button class="night-choice" id="night-choice-2" type="button" role="radio" aria-checked="false" data-night="2"></button>
     </div>
+    <!-- Q19: the continue line. Its own layer over the title overlay, like the
+         night picker, so a press on it resumes the saved night and never starts
+         a fresh one. It ships hidden: Game reads the save at boot and calls
+         Hud.setContinueLine() to put 'Continue — floor N' on it, and it goes
+         down with the title in Game.startNight(). Every word comes from the
+         string table (title.continue). -->
+    <div id="continue-line" class="continue-line hidden">
+      <button class="continue-night" id="continue-night" type="button"></button>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
