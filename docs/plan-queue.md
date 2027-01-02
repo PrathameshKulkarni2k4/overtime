@@ -143,11 +143,14 @@ at this hour.
       `isParkedAt`); `src/vfx/liftLight.js` flickers the car's light once per floor, seeded;
       the ding plays at the departure floor's shaft (`shaftPosition` now takes the night's own
       floor table). `secondsPerFloor` is still 4. 34 new tests (`tests/lift-setpiece.test.js`).
-- [ ] **Q17 The building's own paperwork** — monitors on desks showing "session expired",
-      "sign in to continue" in the game's own voice; a badge reader at the lift that beeps
-      when the Manager walks past it; a noticeboard of the building's rules. Small, quiet,
-      and it makes the place feel administered. `src/world/Kit.js`, `src/ui/strings.js`.
-      Acceptance: at least three desk monitors carry text; the badge beep is positional.
+- [x] **Q17 The building's own paperwork** — DONE: every desk monitor already in the dressing
+      now shows a session line from `src/ui/strings.js` (`screen.session.*`), one canvas
+      atlas and one `InstancedMesh` a floor (1 draw call, per-instance UV via `aPanel`);
+      a badge reader by the lift beeps through a new `badge_beep` recipe at the reader's own
+      position (`src/world/BadgeReader.js`, edge-triggered + 3 s cooldown, 2.2 m radius);
+      a noticeboard with the building's five rules, one draw call. 3–7 monitors a floor on
+      both nights. +3 draw calls a floor (pin 71 → 74 in node). 39 new tests
+      (`tests/paperwork-q17.test.js`); sound count pins 19 → 20.
 - [ ] **Q18 The first minute** — the title screen drops into the seat: the camera comes
       down, the clock ticks to 8:14 pm, the first panel goes out, and the first email
       arrives. One smooth move, no cut. `src/core/Game.js`, `src/vfx/**`.
