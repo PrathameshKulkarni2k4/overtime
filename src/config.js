@@ -177,6 +177,11 @@ export const CONFIG = {
     buttonHoldSeconds: 0.15,
     secondsPerFloor: 4,
     doorSeconds: 0.9,
+    // Q16: the doors hold open this long on arrival, then shut again. It is
+    // the pause before the close, not part of the ride: the 4 s per floor of
+    // difference (secondsPerFloor) is the rule the tests pin and it is not
+    // touched by this. 0 turns the hold off and the doors stay open.
+    doorHoldSeconds: 0.8,
     rideStep: 1,
     callNoiseRadius: 0,
     arriveNoiseRadius: 10,
