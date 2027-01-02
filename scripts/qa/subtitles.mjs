@@ -242,6 +242,11 @@ try {
     await page.keyboard.down('e');
     const state = await stepUntilComplete(16);
     await page.keyboard.up('e');
+    // The hold's own cue can land after the task state flips: the printer is a
+    // committed job (warmup 0.5 s, hold 4 s, dropSeconds 4.6 s) and its
+    // `a printer starts` is the interact system's onComplete at the drop time,
+    // 0.6 s after the hold is done. Step past it before reading the lines.
+    await page.evaluate(() => window.__step(1));
     return { state, lines: await since(before) };
   }
 
@@ -274,7 +279,7 @@ try {
     const cue = firstMatch(worked.lines, EXPECT[order[i]]);
     check(`floor ${floor}: the ${order[i]} hold is captioned`,
       worked.state === 'complete' && Boolean(cue),
-      `${worked.state}, ${JSON.stringify(cue && cue.dom)}`);
+      `${worked.state}, ${JSON.stringify(cue && cue.dom)}${cue ? '' : ' lines=' + JSON.stringify(worked.lines.map((l) => l.text))}`);
 
     // The quiet rule (audit A-12): with a loud cue on the line, the player's own
     // footsteps must not be accepted onto it.
@@ -296,6 +301,10 @@ try {
       mkdirSync(dirname(OUT), { recursive: true });
       const shot = await page.evaluate(() => {
         const g = window.__overtime;
+        // The step that let the printer's cue land also let the Manager walk,
+        // and his next footstep is a loud cue that takes the line; put the
+        // signature's own cue back with the game's own call for the screenshot.
+        g.playTaskCue();
         g.render(1 / 60);   // render only: no further update, so no further cue
         g.render(1 / 60);
         const el = document.getElementById('subtitle');
@@ -338,11 +347,12 @@ try {
   m = await mark();
   await page.evaluate(() => {
     const g = window.__overtime;
-    g.loadFloor(2);
+    // He walks on his own floor only: go to where he is, not to a fixed floor.
+    g.loadFloor(g.manager.floor);
     window.__step(0.3);
     g.manager.position.x = g.player.position.x + 1.5;
     g.manager.position.z = g.player.position.z;
-    window.__step(3);
+    window.__step(4);
   });
   const heavyCue = firstMatch(await since(m), /^\[(left|right|centre)\] footsteps, heavy$/);
   check('the Manager\'s footsteps are captioned, with a direction',
