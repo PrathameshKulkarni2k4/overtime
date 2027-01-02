@@ -563,9 +563,9 @@ export const CONFIG = {
       // 2.2 m is a small radius - the lift lobby. The reader hangs on a wall
       // face of the lobby and the lift is an open cell in the middle of it, so
       // a tighter radius would never reach the floor he actually walks on. His
-      // patrol passes inside it on floors 3, 4 and 5 of the first building and
-      // on Theatre and Records of the second; on the other floors it is the
-      // frame he walks into the lobby on, chasing or looking for you.
+      // patrol passes inside it on floors 3 and 4 of the first building and on
+      // Theatre and Records of the second; on the other floors it is the frame
+      // he walks into the lobby on, chasing or looking for you.
       radius: 2.2,
       cooldownSeconds: 3,
     },

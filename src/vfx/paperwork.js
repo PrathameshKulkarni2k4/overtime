@@ -220,14 +220,14 @@ export function drawNoticeboard(ctx, width, height, lines = {}) {
   // The heading: centred, the board's one line in colour.
   let y = pad;
   ctx.fillStyle = BOARD.header;
-  ctx.font = `bold ${Math.round(height * 0.05)}px sans-serif`;
+  ctx.font = `bold ${Math.round(height * 0.055)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const heading = wrapText(ctx, lines.heading, span);
   for (const line of heading) {
     ctx.fillText(line, width / 2, y);
     drawn.push(line);
-    y += Math.round(height * 0.055);
+    y += Math.round(height * 0.06);
   }
   y += Math.round(height * 0.02);
   ctx.fillStyle = BOARD.rule;
@@ -236,10 +236,10 @@ export function drawNoticeboard(ctx, width, height, lines = {}) {
 
   // The rules: numbered, left aligned, wrapped to the paper.
   ctx.fillStyle = BOARD.ink;
-  ctx.font = `${Math.round(height * 0.034)}px sans-serif`;
+  ctx.font = `${Math.round(height * 0.039)}px sans-serif`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  const lineHeight = Math.round(height * 0.038);
+  const lineHeight = Math.round(height * 0.044);
   (lines.rules ?? []).forEach((rule, i) => {
     const wrapped = wrapText(ctx, rule, span - lineHeight);
     wrapped.forEach((line, j) => {
@@ -254,12 +254,12 @@ export function drawNoticeboard(ctx, width, height, lines = {}) {
   // The footer: who posted it, and when it is reviewed.
   const footer = wrapText(ctx, lines.footer, span);
   ctx.fillStyle = BOARD.rule;
-  ctx.font = `${Math.round(height * 0.027)}px sans-serif`;
-  let fy = height - pad - footer.length * Math.round(height * 0.031);
+  ctx.font = `${Math.round(height * 0.03)}px sans-serif`;
+  let fy = height - pad - footer.length * Math.round(height * 0.034);
   for (const line of footer) {
     ctx.fillText(line, pad, fy);
     drawn.push(line);
-    fy += Math.round(height * 0.031);
+    fy += Math.round(height * 0.034);
   }
   return drawn;
 }

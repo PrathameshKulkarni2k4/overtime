@@ -1501,9 +1501,10 @@ export class World {
 
   /**
    * Q17: the wall faces the noticeboard and the badge reader may hang on —
-   * every wall face of the grid that is not a doorway and not a face the wall
-   * clock has already taken, nearest the lift first so both read as part of the
-   * lift lobby.
+   * every wall face of the grid that is not a doorway, not a face the wall
+   * clock has already taken, and not a face whose cell is dressed (nothing
+   * stands in front of the paperwork to hide it), nearest the lift first so
+   * both read as part of the lift lobby.
    *
    * A face is one side of a floor cell that meets a wall (World.faces), and it
    * is keyed by its cell, as the dressing's own wall anchor keys it: the clock
@@ -1516,8 +1517,20 @@ export class World {
     for (const p of this.propPlacements) {
       if (p.type === 'wallClock') taken.add(`${p.cx},${p.cz}`);
     }
+    // A face is no good either if the cell in front of it is dressed: a
+    // whiteboard, a bookshelf or a coat stand against that wall hides what is
+    // hung on it, and a desk's clutter sits at the height a board is hung at.
+    // The floor's own fixtures and its cubicle screens count the same way.
+    const furnished = new Set(this.fixtureCells());
+    for (const cell of this.partitionCandidates()) furnished.add(`${cell.cx},${cell.cz}`);
+    for (const p of this.propPlacements) {
+      if (p.trim) continue;
+      if (p.y > 0 && !p.host) continue; // a ceiling piece hangs above, not in front
+      furnished.add(`${p.cx},${p.cz}`);
+    }
     const pool = this.faces().filter((face) => !doors.has(`${face.cx},${face.cz}`)
       && !taken.has(`${face.cx},${face.cz}`)
+      && !furnished.has(`${face.cx},${face.cz}`)
       && !this.paperworkFaces.has(`${face.cx},${face.cz}`));
     const lift = this.features.lift;
     if (!lift) return pool;

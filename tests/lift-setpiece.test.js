@@ -451,9 +451,15 @@ describe('Q16: the counter on the screen', () => {
         task: FLOORS[3].task,
         hides: FLOORS[3].hides,
       });
-      expect(drawn).toEqual(['3']);
+      // Q17: the monitor screens and the noticeboard are canvas textures too,
+      // and they draw on this same stub context while the floor is built — the
+      // indicator's number is the FIRST thing written, and the counter is the
+      // only thing written again when the car passes a floor.
+      expect(drawn[0]).toBe('3');
+      const afterBuild = drawn.length;
       world.setFloorIndicator(2);
-      expect(drawn).toEqual(['3', '2']);
+      expect(drawn).toHaveLength(afterBuild + 1);
+      expect(drawn[drawn.length - 1]).toBe('2');
       world.dispose();
     } finally {
       if (previous === undefined) delete globalThis.document;
