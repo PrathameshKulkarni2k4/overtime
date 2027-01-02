@@ -129,11 +129,13 @@ at this hour.
       any reserved cell, the patrol corridor or an escalated loop leg. They are solid cells, and
       `Manager.canSee` now runs a grid DDA: the partition and only the partition blocks his
       sight (furniture stays see-through). 29 new tests; the dressing draw-call pin moved 70 → 71.
-- [ ] **Q15 The inbox is the tension** — a new-mail chime and a small unread counter when an
-      email arrives; the sender line on the email panel; the 9:00 am countdown beside the
-      clock, so the deadline is always on screen. `src/ui/Hud.js`, `src/ui/strings.js`,
-      `src/audio/recipes.js`. Acceptance: an email arriving plays the chime and raises the
-      counter; the countdown reads the real clock.
+- [x] **Q15 The inbox is the tension** — DONE: a new `new_mail` recipe (interface bus, −12 dB,
+      0.18 s, caption `sub.new_mail`) plays from `Game.deliverEmail` on every task-chain
+      arrival; an `#unread` counter in the HUD top strip rises on arrival and clears when the
+      panel is held open; the sender line was already on the panel and is now pinned by
+      tests; `#deadline` beside the clock reads the real night clock (endMinutes − minutes,
+      clamped at 0, "to 9:00 am · N min") so it stops when the night is paused. 21 new
+      tests (`tests/ui-inbox.test.js`); 1505 tests. The sound count pins moved 18 → 19.
 - [ ] **Q16 The lift as a set piece** — a floor counter that ticks during the ride (1 … 2 …
       3), the doors holding for a moment before they close, the car's light flickering once
       per floor, and the shaft ding heard from the floor you left. `src/systems/Lift.js`,
