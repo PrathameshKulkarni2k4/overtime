@@ -67,9 +67,11 @@ game (a screenshot or a measured number — never "it looks fine").
       "Night time 12:34 · Best 11:02" (best in localStorage, corrupt reads as no best); a new
       `reduceMotion` checkbox turns off the caught cut and the respawn fade together. The
       option table is now eleven — the ten-option pin was updated with the reason. 53 tests.
-- [ ] **Q6 The Manager off his patrol** — in chase and investigate he walks a straight line
-      and can be stopped by furniture (as he can by a wall). Give him a short path step
-      around a blocked cell, or prove the straight line always reaches the player's floor.
+- [x] **Q6 The Manager off his patrol** — DONE: a greedy side-step in `src/entities/ManagerStep.js`
+      for CHASE and INVESTIGATE only (PATROL is unchanged): when a furniture cell blocks the
+      straight step he takes the free perpendicular side and holds it for 0.75 s, so he no
+      longer sticks dead on a desk. Walls still stop him as before; multi-cell clusters (the
+      floor-1 reception desk) still need a real path — a separate item if it matters. 15 tests.
 - [ ] **Q7 The note card on a phone** — the card is centred at 44 % and may overlap the
       Interact button in landscape; measure it at 360 × 640 and 740 × 360 and move it clear.
 - [ ] **Q8 A second night — the five layouts** — a second building (a lab, a hotel

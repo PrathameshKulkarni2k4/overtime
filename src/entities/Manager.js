@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { moveWithCollision } from '../world/Collision.js';
 import { createManagerModel } from './ManagerModel.js';
+import { newSideMemory, stepAround, tickSideMemory } from './ManagerStep.js';
 
 const STATE = { PATROL: 'patrol', INVESTIGATE: 'investigate', CHASE: 'chase' };
 
@@ -90,6 +91,9 @@ export class Manager {
     // True on a frame he is not on the player's floor: he is not simulated
     // there, cannot chase and cannot catch (twist 1, twists.md 3).
     this.absent = false;
+    // Q6: which side of an obstacle he is hugging in chase and investigate,
+    // and for how long. ManagerStep.js owns the rule.
+    this.sideStep = newSideMemory();
     // The body: a low-poly man in a suit (ManagerModel.js). The Group is the
     // root the scene holds; its origin is the floor between his feet, so the
     // mesh sits at y = 0 and his shoes touch the ground.
@@ -128,6 +132,7 @@ export class Manager {
     this.lookTimer = 0;
     this.position.copy(waypoints[0]);
     this.target.copy(waypoints[0]);
+    this.sideStep = newSideMemory();
     this.mesh.position.set(this.position.x, this.mesh.position.y, this.position.z);
   }
 
@@ -255,8 +260,21 @@ export class Manager {
     const dx = this.target.x - this.position.x;
     const dz = this.target.z - this.position.z;
     const dist = Math.hypot(dx, dz);
+    // Q6: the side he is hugging, if any, runs down with the clock.
+    tickSideMemory(this.sideStep, dt);
     if (dist > 0.1) {
-      moveWithCollision(this.grid, CONFIG.cell, this.position, (dx / dist) * speed * dt, (dz / dist) * speed * dt, 0.35, this.blocked ?? null);
+      // Patrol keeps the plain straight leg: prop placement keeps those legs
+      // clear (tests/prop-collision.test.js). Chase and investigate walk at a
+      // player or a noise that can be behind the furniture, so there a blocked
+      // straight step falls back on a greedy side-step (Q6, ManagerStep.js).
+      const stepX = (dx / dist) * speed * dt;
+      const stepZ = (dz / dist) * speed * dt;
+      if (this.state === STATE.PATROL) {
+        moveWithCollision(this.grid, CONFIG.cell, this.position, stepX, stepZ, 0.35, this.blocked ?? null);
+      } else {
+        stepAround(this.grid, CONFIG.cell, this.position, dx / dist, dz / dist,
+          Math.hypot(stepX, stepZ), 0.35, this.blocked ?? null, this.sideStep);
+      }
       this.facingYaw = Math.atan2(dx, dz);
       this.moving = speed > 0 && dt > 0;
     }
