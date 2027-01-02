@@ -302,8 +302,45 @@ export const CONFIG = {
     flickerBase: 0.85,
     flickerDepth: 0.15,
     flickerRate: 7,
+    // Q11: how far the next panel's flicker phase sits from this one's, in
+    // radians. A golden-ish step: no two panels pulse together, and it is the
+    // same offset every run, so the room reads as fittings and not as a strobe.
+    flickerPhaseStep: 2.4,
     hemiBase: 0.9,
     ambientBase: 0.7,
+    // Q11: the panels die one at a time as the night runs. The 8:14 pm cut is a
+    // sequence, not one fade (src/systems/Lighting.js: shutdownSchedule).
+    shutdown: {
+      // Panels of a floor that burn all night: the building is never pitch
+      // black, the room keeps a step of light, and the buzz keeps a source.
+      minLit: 1,
+      // Where in the night the deaths fall, as a fraction of startMinutes ->
+      // endMinutes: the first slot a fifth of the way in, the last at four
+      // fifths, with a seeded jitter inside each slot. On a three-panel floor
+      // (every floor of the building) that is two deaths, about 11:18 pm and
+      // 7:07 am with seed 11.
+      firstFraction: 0.2,
+      lastFraction: 0.82,
+      // Clock minutes a panel stutters before it dies - 30 s of real time at
+      // the clock's 0.4 minutes a second.
+      dyingMinutes: 12,
+      // Stutter steps a second, how often a dying panel drops out at the end of
+      // the window, and how far it drops when it does.
+      stutterRate: 9,
+      dropoutChance: 0.55,
+      dropoutLevel: 0.1,
+      // The room's light steps down this much per dead panel, and never below
+      // ambientFloor of the clock's own level.
+      ambientStep: 0.15,
+      ambientFloor: 0.4,
+      // The seeded shuffle that picks which panel dies first: the same seed
+      // plays the same night.
+      seed: 11,
+    },
+    // Q11: the buzz of the nearest lit panel. The loop is a positional voice,
+    // so its volume is set when it starts: `bands` are the distance edges (m)
+    // the player has to cross before it is restarted at the new distance.
+    buzz: { range: 4.5, bands: [2, 2.8, 4] },
   },
   // The M1 task: the printer. One task per floor, in order.
   task: {

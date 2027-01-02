@@ -1064,12 +1064,20 @@ export class World {
     mesh.userData.shell = true;
     mesh.name = 'ceiling-light-panels';
     const m = new THREE.Matrix4();
+    // Q11: each panel is its own fitting, so the mesh carries a per-instance
+    // colour the Lighting system writes every frame - it multiplies the lamp
+    // colour, so 1 is a lit tube and 0 a dead one. It is made here, before the
+    // first render, so the material is compiled for it once: an instance colour
+    // added later would recompile the shader mid-night.
+    const white = new THREE.Color(1, 1, 1);
     this.lamps.forEach((lamp, i) => {
       const at = this.center(lamp);
       m.makeTranslation(at.x, look.wallHeight - 0.085, at.z);
       mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, white);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere?.();
     this.group.add(mesh);
     return mesh;

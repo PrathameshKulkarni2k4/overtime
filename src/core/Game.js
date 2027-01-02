@@ -17,7 +17,7 @@ import { Interact } from '../player/Interact.js';
 import { Torch } from '../player/Torch.js';
 import { Hiding } from '../player/Hiding.js';
 import { Manager, escalatedRoute, advanceStepTimer } from '../entities/Manager.js';
-import { Lighting } from '../systems/Lighting.js';
+import { Lighting, buzzBand } from '../systems/Lighting.js';
 import { Clock, NightTimer, recordBestTime } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER, TASK_ORDER_NIGHT_2 } from '../systems/TaskSystem.js';
@@ -159,8 +159,12 @@ const MOTION_VFX = new Set(['caughtCut', 'respawnFade']);
 const PHONE_RING_MINUTES = 45;
 const PHONE_NOISE_RADIUS = 18;
 
-/** How near a lit lamp the player has to stand to hear its buzz, in metres. */
-const LAMP_BUZZ_RANGE = 4.5;
+/**
+ * How near a lit lamp the player has to stand to hear its buzz, in metres.
+ * Q11: the number lives in CONFIG.lighting.buzz with the distance bands the
+ * loop is restarted on.
+ */
+const LAMP_BUZZ_RANGE = CONFIG.lighting.buzz.range;
 
 export class Game {
   constructor(canvas) {
@@ -277,6 +281,12 @@ export class Game {
     this.phoneHandle = null;
     // The lamp buzz loop, while the player stands under a lit lamp.
     this.lampBuzzHandle = null;
+    // Q11: which panel and which distance band the running loop was started
+    // for, so it is restarted only when that changes.
+    this.lampBuzzKey = null;
+    // The hum bus level last sent to the sound system (the room's ambient
+    // level: it steps down as the panels die).
+    this.humLevel = 1;
     // The building's rearrangement: game seconds, the per-floor state, and the
     // scan timer that keeps the grid walk off most frames.
     this.gameSeconds = 0;
@@ -921,6 +931,11 @@ export class Game {
       const at = this.world.center(cell);
       lamps[i].light.position.set(at.x, lamps[i].light.position.y, at.z);
     });
+    // Q11: this floor's panels die one at a time over the night (Lighting
+    // planShutdown), and the glowing diffusers the World built are handed over
+    // so a dead panel's mesh goes dark with its light.
+    this.lighting.planShutdown(lamps.length);
+    this.lighting.bindPanels(this.world.group?.getObjectByName?.('ceiling-light-panels') ?? null);
     // The quality preset caps how many lamps stay lit (2 on low, 4 otherwise).
     this.applyLampBudget();
   }
@@ -1156,40 +1171,76 @@ export class Game {
 
   /**
    * The buzz of the nearest lit lamp, in world metres, or null when the player
-   * is not standing near one.
-   * @returns {{x: number, z: number}|null}
+   * is not standing near one. Q11: a dead panel is not lit - it has no light
+   * left to hum, so its buzz stops the moment it dies.
+   * @returns {{x: number, z: number, distance: number, index: number}|null}
    */
   nearestLitLamp() {
     const lamps = this.lighting && this.lighting.lamps;
     if (!Array.isArray(lamps)) return null;
     let best = null;
     let bestDistance = LAMP_BUZZ_RANGE;
-    for (const lamp of lamps) {
-      if (!lamp || !lamp.light || lamp.light.visible === false) continue;
+    for (let i = 0; i < lamps.length; i++) {
+      const lamp = lamps[i];
+      if (!lamp || !lamp.light) continue;
+      // A dead panel makes no hum, and the preset's budget leaves the rest off.
+      if (lamp.state === 'dead' || lamp.light.visible === false) continue;
       const at = { x: lamp.light.position.x, z: lamp.light.position.z };
       const distance = distanceBetween(this.player.position, at);
       if (distance <= bestDistance) {
         bestDistance = distance;
-        best = at;
+        best = { x: at.x, z: at.z, distance, index: i };
       }
     }
     return best;
   }
 
   /**
-   * Start the lamp buzz when the player comes under a lit lamp and stop it when
-   * they leave. Only the two transitions play, so the caption is not repeated
-   * every frame (audit A-12).
+   * The buzz loop, tied to the nearest lit panel.
+   *
+   * Q11: the loop is a positional voice, and the mix measures its distance
+   * only when it starts (Sound.js has no setter for a running loop), so the
+   * loop is restarted when the nearest panel changes or when the player
+   * crosses one of the distance bands - the volume then falls with the
+   * distance in steps of a few dB instead of being frozen where it started.
+   * When the panel dies the next call finds no panel in range and stops it.
+   * Only those transitions play, so the caption is not repeated every frame
+   * (audit A-12).
    */
   updateLampBuzz() {
     if (!this.started) return;
     const at = this.nearestLitLamp();
-    if (at && !this.lampBuzzHandle) {
-      this.lampBuzzHandle = this.sound.play('lamp_buzz', { position: at });
-    } else if (!at && this.lampBuzzHandle) {
+    const key = at ? `${at.index}:${buzzBand(at.distance)}` : null;
+    if (key === this.lampBuzzKey) return;
+
+    if (this.lampBuzzHandle) {
       const handle = this.lampBuzzHandle;
       this.lampBuzzHandle = null;
       if (typeof handle.stop === 'function') handle.stop();
+    }
+    this.lampBuzzKey = null;
+    if (!at) return;
+    this.lampBuzzHandle = this.sound.play('lamp_buzz', {
+      position: { x: at.x, z: at.z },
+      distance: at.distance,
+    });
+    this.lampBuzzKey = key;
+  }
+
+  /**
+   * Q11: one frame of the panels' consequences, after Lighting has run - the
+   * light shaft under a dead panel goes out with it, and the hum layer (the
+   * building hum and the lamp buzz together) follows the room's ambient level,
+   * so the room is one step quieter for every panel that has died.
+   */
+  syncLampGlow() {
+    if (this.vfx && typeof this.vfx.setLampGlows === 'function') {
+      this.vfx.setLampGlows(this.lighting.panelGlows());
+    }
+    const level = this.lighting.ambientLevel;
+    if (Number.isFinite(level) && Math.abs(level - this.humLevel) > 0.01) {
+      this.humLevel = level;
+      this.sound.setHum(level);
     }
   }
 
@@ -1431,6 +1482,8 @@ export class Game {
 
     this.clock.tick(dt);
     this.lighting.update(dt, this.clock.minutes);
+    // Q11: the dead panels take their light shafts and a step of the hum with them.
+    this.syncLampGlow();
     this.vfx.update(dt, {
       camera: this.player.camera,
       torchOn: this.torch.on,

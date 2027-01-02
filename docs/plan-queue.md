@@ -105,13 +105,13 @@ looks like an office and a night that feels like one: the hum, the lights, the s
 of a building that has emptied out, and the things in it that should not be doing anything
 at this hour.
 
-- [ ] **Q11 The fluorescent lights** — ceiling panels that buzz and flicker, each one
-      slightly out of step with the next, and one dying at a time as the night goes on
-      (the 8:14 pm shutdown plays panel by panel instead of a single fade). The hum is a
-      positional loop tied to the nearest lit panel; when a panel dies its hum stops and
-      the room goes one step darker. `src/vfx/**`, `src/systems/Lighting.js`,
-      `src/audio/recipes.js`, `CONFIG.lighting`. Acceptance: standing under a lit panel you
-      hear its buzz; a dead panel is silent and visibly dark.
+- [x] **Q11 The fluorescent lights** — DONE: every ceiling panel has its own state (lit →
+      flickering → dead) and its own flicker phase; a seeded shutdown schedule kills them one
+      at a time (floor 1: two deaths ≈ 23:18 and ≈ 07:07) and the room's ambient level steps
+      down 0.9 → 0.53 → 0.19 with them. A dead panel's light is 0, its diffuser instance
+      colour is black and its light shaft goes dark. The buzz is a positional loop keyed on the
+      nearest lit panel in bands (2 / 2.8 / 4 m) and stops when it dies. 30 tests.
+      `src/systems/Lighting.js`, `src/vfx/lightShaft.js`, `src/config.js` (`shutdown`, `buzz`).
 - [ ] **Q12 The building's night sounds** — the HVAC hum that is everywhere and stops for a
       second when the power drops; a desk phone ringing on a timer somewhere on the floor
       (18 m noise, as the phone rule already says); a distant printer spooling; a door

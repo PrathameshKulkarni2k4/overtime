@@ -177,6 +177,20 @@ export class Effects {
   }
 
   /**
+   * Q11: the glow of each panel of the floor, 0..1, in the floor's lamp order.
+   * The light shaft under a panel that has died goes out with it; the room is
+   * still one draw call, because the cones are one mesh and the glow is their
+   * own vertex colour.
+   * @param {number[]} glows one value per lamp
+   * @returns {Effects} this
+   */
+  setLampGlows(glows) {
+    if (!Array.isArray(glows) || !this.room?.shafts) return this;
+    glows.forEach((value, i) => this.room.shafts.setLampGlow(i, value));
+    return this;
+  }
+
+  /**
    * Raise an effect from a game event. Never called on a timer.
    * @param {string} name one of EFFECT_NAMES
    * @param {object} [opts] the event's own numbers: a position, a radius, a direction

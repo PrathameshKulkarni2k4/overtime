@@ -23,6 +23,7 @@ export function buildLightShafts(lamps, cfg) {
   template.translate(0, -cfg.height / 2, 0); // apex at y=0, base at y=-height
   writeBeamFade(template, cfg.height, cfg.fadePeak);
 
+  const perCone = template.attributes.position.count;
   const geometry = mergeTranslated(template, lamps);
   template.dispose();
 
@@ -45,6 +46,14 @@ export function buildLightShafts(lamps, cfg) {
 
   let strength = 0;
 
+  // Q11: one glow per cone, so the shaft under a panel that has died goes out
+  // with it. The merge keeps the cones in lamp order, so cone k is the k-th
+  // vertex block of `perCone` vertices, and the beam's own fade is the alpha
+  // channel (writeBeamFade) - the glow scales the colour and leaves the fade.
+  const lampCount = Math.max(1, lamps.length);
+  const glow = new Float32Array(lampCount).fill(1);
+  const colorAttr = geometry.attributes.color;
+
   return {
     object: mesh,
     texture,
@@ -53,6 +62,30 @@ export function buildLightShafts(lamps, cfg) {
       strength = Math.max(0, value);
       material.opacity = strength;
       mesh.visible = strength > 0;
+    },
+    /**
+     * One panel's glow, 0..1: its cone is dimmed to it (0 = the cone is gone).
+     * @param {number} index the lamp's index in the floor's lamp list
+     * @param {number} value 0..1
+     */
+    setLampGlow(index, value) {
+      if (!colorAttr || index < 0 || index >= lampCount) return;
+      const g = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+      if (Math.abs(g - glow[index]) < 0.002) return;
+      glow[index] = g;
+      const array = colorAttr.array;
+      const from = index * perCone;
+      const to = Math.min(array.length / 4, from + perCone);
+      for (let i = from; i < to; i++) {
+        array[i * 4] = g;
+        array[i * 4 + 1] = g;
+        array[i * 4 + 2] = g;
+      }
+      colorAttr.needsUpdate = true;
+    },
+    /** The glow of every cone, in lamp order. */
+    lampGlows() {
+      return Array.from(glow);
     },
     /** Scroll the noise down the beam. `time` is the effects layer's clock. */
     update(dt, time) {
