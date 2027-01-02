@@ -443,6 +443,20 @@ export const CONFIG = {
     // lift doors, the one door the building has.
     receptionCell: { cx: 11, cz: 6 },
   },
+  // S2: the desk drawers. One drawer in every desk and filing cabinet the
+  // dressing places, and what is in it comes off the run's seeded table
+  // (src/systems/DrawerLoot.js). A drawer is a short quiet hold, and a drawer
+  // that stands within `clearance` metres of a job the player already holds E
+  // on - the task object, the lift button, the note - is skipped, so a drawer
+  // never shadows one. The phone a drawer sometimes holds rings with the
+  // scripted phone's own 18 m noise (PHONE_NOISE_RADIUS in src/core/Game.js).
+  drawer: {
+    holdSeconds: 0.5,
+    noiseRadius: 0,
+    warmupSeconds: 0,
+    pickupNoise: 0,
+    clearance: 2.6,
+  },
   // The four endings (twists.md 4): Ending D needs the player inside the
   // corner office on floor 5 at 9:00 am - within this many metres of the
   // floor-5 task cell centre.

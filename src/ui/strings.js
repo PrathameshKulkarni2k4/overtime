@@ -863,6 +863,19 @@ export const STRINGS = {
     'REPRINT 4417 (the Annexe)\nFrom: pending  To: Monday\nLabels on file: 41\nOwner: Manager\nStatus: walking',
   'note.night2.records':
     'THE ANNEXE FILE\nSigned before you arrived.\nPlease sign below.\nBy signing, you confirm\nthe file is complete.',
+
+  // ------------------------------------------------------------------ S2: the desk drawers
+  // What a drawer holds, one card per kind (src/systems/DrawerLoot.js). The
+  // same four lines on both nights: a drawer is a drawer. Each line stays
+  // inside the 40-character note card the rest of these are drawn on.
+  'loot.battery':
+    'DESK DRAWER\nA spare battery.\nOne more for the torch.',
+  'loot.keycard':
+    'DESK DRAWER\nA keycard with a higher\nnumber on it.',
+  'loot.note':
+    'DESK DRAWER\nA note in a hand not yours:\nDo not file the last one.',
+  'loot.phone':
+    'DESK DRAWER\nA desk phone, off the hook.\nIt starts to ring.',
 };
 
 /**
