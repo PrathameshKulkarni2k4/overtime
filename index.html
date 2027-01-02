@@ -106,6 +106,12 @@
         <h2 class="ending-label" id="ending-tasks-label"></h2>
         <ul class="ending-tasks" id="ending-tasks"></ul>
         <p class="ending-time" id="ending-time"></p>
+        <!-- Q5: the night's real duration and the best time on this device.
+             Two lines in one row; both filled by Hud.showEnding(). -->
+        <p class="ending-run" id="ending-run">
+          <span class="ending-night-time" id="ending-night-time"></span>
+          <span class="ending-best" id="ending-best"></span>
+        </p>
         <button class="ending-restart" id="ending-restart" type="button"></button>
       </div>
     </div>
@@ -162,6 +168,13 @@
             <label class="option-label" id="label-reduceFlicker" for="opt-reduceFlicker"></label>
             <input class="option-input" id="opt-reduceFlicker" type="checkbox" />
             <output class="option-value" id="value-reduceFlicker" for="opt-reduceFlicker"></output>
+          </div>
+          <!-- Q5: one switch for the night's motion - the caught cut and the
+               respawn fade. Label and readout come from src/ui/strings.js. -->
+          <div class="option" data-setting="reduceMotion">
+            <label class="option-label" id="label-reduceMotion" for="opt-reduceMotion"></label>
+            <input class="option-input" id="opt-reduceMotion" type="checkbox" />
+            <output class="option-value" id="value-reduceMotion" for="opt-reduceMotion"></output>
           </div>
           <div class="option" data-setting="subtitles">
             <label class="option-label" id="label-subtitles" for="opt-subtitles"></label>

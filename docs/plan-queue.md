@@ -62,9 +62,11 @@ game (a screenshot or a measured number — never "it looks fine").
       `src/ui/strings.js` (13 `sub.*` keys + 3 footstep variants), `subtitleText()` resolves
       through the string table, the quiet-cue rule still holds, and the call sites were
       already all present. 19 new tests (`tests/audio-subtitles.test.js`).
-- [ ] **Q5 A local speedrun timer and a reduce-motion mode** — the ending screen shows the
-      run time and the best time on this device; one setting turns off shake, the caught cut
-      and the respawn fade together.
+- [x] **Q5 A local speedrun timer and a reduce-motion mode** — DONE: `NightTimer` in
+      `src/systems/Clock.js` (wall-clock from startNight to endNight), the ending shows
+      "Night time 12:34 · Best 11:02" (best in localStorage, corrupt reads as no best); a new
+      `reduceMotion` checkbox turns off the caught cut and the respawn fade together. The
+      option table is now eleven — the ten-option pin was updated with the reason. 53 tests.
 - [ ] **Q6 The Manager off his patrol** — in chase and investigate he walks a straight line
       and can be stopped by furniture (as he can by a wall). Give him a short path step
       around a blocked cell, or prove the straight line always reaches the player's floor.

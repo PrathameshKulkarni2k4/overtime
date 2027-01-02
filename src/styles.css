@@ -209,6 +209,13 @@ html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highligh
 #ending .ending-task.is-filed { color: #e0a33c; }
 #ending .ending-task.is-missed { color: #b98a8a; }
 #ending .ending-time { margin: 0 0 22px; font-size: 13px; color: #9aa5b1; }
+/* Q5: the night's real duration and the best time on this device - one row, the
+   best beside the run time. Same ink as .ending-time: #9aa5b1 on the card's
+   rgba(8, 12, 18, 0.96) is 7.8:1. Hidden when a night has no run time. */
+#ending .ending-run { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 0 22px; font-size: 13px; color: #9aa5b1; font-variant-numeric: tabular-nums; }
+#ending .ending-run.hidden { display: none; }
+#ending .ending-night-time { color: #d8dee9; }
+#ending .ending-best { color: #e0a33c; }
 #ending .ending-restart { padding: 10px 18px; font: inherit; font-size: 13px; letter-spacing: 0.08em; color: #05070a; background: #e0a33c; border: 1px solid #e0a33c; border-radius: 0; cursor: pointer; }
 #ending .ending-restart:hover { background: #f0b955; border-color: #f0b955; }
 #ending .ending-restart:focus-visible { outline: 2px solid #d8dee9; outline-offset: 2px; }

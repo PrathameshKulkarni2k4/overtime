@@ -15,6 +15,15 @@
  *   difficulty        assisted | standard | overtime
  *   quality           low | medium | high, default medium (M5)
  *
+ * Q5 adds one more, beside reduceFlicker: reduceMotion, off by default. It is
+ * its own switch and not folded into reduceFlicker because the two are two
+ * different needs - flicker is about flashing light (photosensitivity), motion
+ * is about the screen moving (vestibular). A player who cannot take the caught
+ * cut should not have to stop the lamps flickering, and the other way round.
+ * Game reads it: with it on, the caught cut and the respawn fade are never
+ * raised (Game.triggerVfx). The option table is therefore eleven entries, and
+ * tests/ui-options.test.js and tests/ui-controls.test.js pin eleven.
+ *
  * The 'quality' key is the one the render pipeline reads: Game subscribes to
  * this store and its applySetting('quality') switches the preset live, and
  * resolveQualityName() in src/render/presets.js reads the same key at boot.
@@ -85,6 +94,15 @@ export const SETTINGS_SPEC = {
     kind: 'checkbox',
     default: false,
     labelKey: 'options.reduceFlicker.label',
+    onKey: 'options.on',
+    offKey: 'options.off',
+  },
+  // Q5: one switch for the night's motion - the caught cut and the respawn
+  // fade. Read by Game.applySetting('reduceMotion') -> Game.triggerVfx().
+  reduceMotion: {
+    kind: 'checkbox',
+    default: false,
+    labelKey: 'options.reduceMotion.label',
     onKey: 'options.on',
     offKey: 'options.off',
   },

@@ -183,8 +183,11 @@ describe('the markup the rebinding screen adds', () => {
     expect(tag[0]).toContain('aria-haspopup="dialog"');
     const pause = /<div id="pause"[\s\S]*?\n    <\/div>/.exec(html);
     expect(pause[0]).toContain('id="pause-controls-open"');
-    // the option table is still the ten the brief names
-    expect(SETTING_KEYS).toHaveLength(10);
+    // the option table is still the options the brief names: ten of them, plus
+    // Q5's reduceMotion beside reduceFlicker - eleven, and neither is a control
+    // binding
+    expect(SETTING_KEYS).toHaveLength(11);
+    expect(SETTING_KEYS).toContain('reduceMotion');
     expect(SETTING_KEYS).not.toContain('bindings');
     expect(SETTING_KEYS).not.toContain('controls');
   });

@@ -18,7 +18,7 @@ import { Torch } from '../player/Torch.js';
 import { Hiding } from '../player/Hiding.js';
 import { Manager, escalatedRoute, advanceStepTimer } from '../entities/Manager.js';
 import { Lighting } from '../systems/Lighting.js';
-import { Clock } from '../systems/Clock.js';
+import { Clock, NightTimer, recordBestTime } from '../systems/Clock.js';
 import { Lift } from '../systems/Lift.js';
 import { createTaskSystem, TASK_ORDER } from '../systems/TaskSystem.js';
 import { createNoteSystem, doneFloors } from '../systems/Notes.js';
@@ -58,6 +58,14 @@ const QUIET_CUES = new Set(['footstep_carpet']);
 /** The cue each task object makes when the hold on it completes (audit A-12). */
 const TASK_CUES = { file: 'keyboard', stamp: 'stamp' };
 
+/**
+ * Q5: the vfx triggers that are motion. With the reduceMotion option on, these
+ * are never raised - the caught cut and the respawn fade are the two the
+ * effects layer has (src/vfx/effects.js). This build has no camera shake to
+ * list here; if one is added, its trigger name belongs in this set.
+ */
+const MOTION_VFX = new Set(['caughtCut', 'respawnFade']);
+
 /** A desk phone rings at scripted times (DESIGN.md, noise table): one ring every
  *  this many game minutes, with an 18 m noise where it stands. */
 const PHONE_RING_MINUTES = 45;
@@ -89,6 +97,12 @@ export class Game {
     this.manager = new Manager(this.scene, [new THREE.Vector3()], FLOORS[CONFIG.building.firstFloor].map);
     this.lighting = new Lighting(this.scene);
     this.clock = new Clock();
+    // Q5: the night's real duration - wall-clock seconds, not the building's
+    // clock above. Started by startNight(), stopped by endNight().
+    this.nightTimer = new NightTimer();
+    // Q5: reduce motion, off until the settings store says otherwise. Read by
+    // triggerVfx() below; set by applySetting('reduceMotion').
+    this.reduceMotion = false;
     // The second night (twists.md 5): one line of state, read once, here, at
     // boot. With no key the night is exactly night 1.
     this.storage = defaultStorage();
@@ -228,6 +242,7 @@ export class Game {
 
     this.applySetting('fov', this.settings.get('fov'));
     this.applySetting('reduceFlicker', this.settings.get('reduceFlicker'));
+    this.applySetting('reduceMotion', this.settings.get('reduceMotion'));
     this.applySetting('headBob', this.settings.get('headBob'));
     this.email.receive(CONFIG.task.printer.id);
     this.hud.applyStaticText();
@@ -372,6 +387,8 @@ export class Game {
     if (benchSeconds) this.bench = createBench({ seconds: benchSeconds });
     this.overlay.classList.add('hidden');
     this.started = true;
+    // Q5: the run starts here - the moment the title goes down.
+    if (this.nightTimer) this.nightTimer.start();
     this.input.requestLock(this.canvas);
     this.sound.unlock();
     this.sound.play('ambient_bed');
@@ -1401,8 +1418,33 @@ export class Game {
     if (key === 'difficulty') this.applyDifficulty();
     // A-05: reduce flicker - the lamps hold a steady level, no sine-pair flicker.
     if (key === 'reduceFlicker' && this.lighting) this.lighting.setReduceFlicker(value);
+    // Q5: reduce motion - the caught cut and the respawn fade are not raised.
+    if (key === 'reduceMotion') this.setReduceMotion(value);
     // A-04: head bob - 0 % is no bob at all, 100 % is the full 3.5 cm dip.
     if (key === 'headBob' && this.player) this.player.setHeadBob(value);
+  }
+
+  /**
+   * Q5: one switch for the night's motion. The caught cut and the respawn fade
+   * are the two triggers in MOTION_VFX; triggerVfx() reads this.
+   * @param {unknown} on
+   * @returns {boolean} the value now in force
+   */
+  setReduceMotion(on) {
+    this.reduceMotion = Boolean(on);
+    return this.reduceMotion;
+  }
+
+  /**
+   * Raise a vfx trigger, unless reduce motion says this one is motion.
+   * @param {string} name one of EFFECT_NAMES (src/vfx/effects.js)
+   * @param {object} [opts] the event's own numbers
+   * @returns {boolean} true when the trigger was raised
+   */
+  triggerVfx(name, opts) {
+    if (this.reduceMotion && MOTION_VFX.has(name)) return false;
+    if (!this.vfx || typeof this.vfx.trigger !== 'function') return false;
+    return this.vfx.trigger(name, opts) !== false;
   }
 
   endNight() {
@@ -1417,6 +1459,11 @@ export class Game {
       corner: inCornerOffice(this.player.position),
     });
     const timeMinutes = Math.round(this.clock.minutes - CONFIG.clock.startMinutes);
+    // Q5: the night's real duration, and the best on this device. A night that
+    // never went through startNight() has no run time, and the ending shows no
+    // timer line rather than a made-up 0:00.
+    const runSeconds = this.nightTimer ? this.nightTimer.stop() : null;
+    const best = recordBestTime(this.storage, runSeconds);
     // The second night (twists.md 5): the night is written down just before the
     // ending screen. nights counts up.
     this.remember = writeRemember(this.storage, {
@@ -1425,14 +1472,19 @@ export class Game {
       floor: this.floorNumber,
       filed: this.filedTasks,
     });
-    this.hud.showEnding(kind, { filedTasks: this.filedTasks, timeMinutes });
+    this.hud.showEnding(kind, {
+      filedTasks: this.filedTasks,
+      timeMinutes,
+      runSeconds,
+      bestSeconds: best.best,
+    });
     this.events.emit('ended', { kind });
   }
 
   /** The Manager has the player: black screen, a line, 20 minutes gone. */
   caught() {
     this.sound.play('caught_sting');
-    this.vfx.trigger('caughtCut');
+    this.triggerVfx('caughtCut');   // Q5: skipped under reduce motion
     this.caughtTimer = CONFIG.caught.screenSeconds;
     this.clock.advance(CONFIG.clock.caughtPenalty);
     const index = (this.caughtLine % CONFIG.caught.lineCount) + 1;
@@ -1444,7 +1496,7 @@ export class Game {
   /** Fade back in: the player wakes at the lift, the Manager waits. */
   recoverFromCaught() {
     this.caughtEl.classList.add('hidden');
-    this.vfx.trigger('respawnFade');
+    this.triggerVfx('respawnFade');   // Q5: skipped under reduce motion
     this.caughtLine += 1;
     this.noise.clear();
     this.player.respawn();

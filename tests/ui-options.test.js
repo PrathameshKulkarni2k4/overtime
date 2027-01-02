@@ -141,19 +141,25 @@ function makeStorage(seed = {}) {
 }
 
 describe('settings: the option table from the design book', () => {
-  it('has the ten options the brief names, in the order the panel lists them', () => {
+  // Q5 added 'reduceMotion' beside 'reduceFlicker': the table is eleven now.
+  // It is its own switch because flicker (flashing light) and motion (the
+  // screen moving) are two different needs. Game.applySetting('reduceMotion')
+  // skips the caught cut and the respawn fade.
+  it('has the eleven options the brief names, in the order the panel lists them', () => {
     expect(SETTING_KEYS).toEqual([
       'mouseSensitivity',
       'invertY',
       'fov',
       'headBob',
       'reduceFlicker',
+      'reduceMotion',
       'subtitles',
       'hudScale',
       'holdToInteract',
       'difficulty',
       'quality',
     ]);
+    expect(SETTING_KEYS).toHaveLength(11);
   });
 
   it('holds the stated ranges and defaults', () => {
@@ -169,6 +175,9 @@ describe('settings: the option table from the design book', () => {
     expect([s.hudScale.min, s.hudScale.max]).toEqual([80, 140]);
     expect(s.invertY.kind).toBe('checkbox');
     expect(s.reduceFlicker.kind).toBe('checkbox');
+    // Q5: reduce motion, a checkbox of its own, off by default
+    expect(s.reduceMotion.kind).toBe('checkbox');
+    expect(s.reduceMotion.default).toBe(false);
     expect(s.subtitles.kind).toBe('checkbox');
     expect(s.subtitles.default).toBe(true);
     expect(s.holdToInteract.kind).toBe('select');

@@ -8,6 +8,7 @@ import {
   floorOfObjective,
 } from './strings.js';
 import { settings as defaultSettings } from './Settings.js';
+import { formatRunTime } from '../systems/Clock.js';
 import { PauseScreen } from './PauseScreen.js';
 import { GuideCard } from './GuideCard.js';
 
@@ -52,6 +53,10 @@ export class Hud {
     this.endingTasksLabelEl = document.getElementById('ending-tasks-label');
     this.endingTasksEl = document.getElementById('ending-tasks');
     this.endingTimeEl = document.getElementById('ending-time');
+    // Q5: the night's real duration and the best time on this device.
+    this.endingRunEl = document.getElementById('ending-run');
+    this.endingNightTimeEl = document.getElementById('ending-night-time');
+    this.endingBestEl = document.getElementById('ending-best');
     this.restartEl = document.getElementById('ending-restart');
 
     // The note card: one card, five uses (docs/story/twists.md §2)
@@ -401,10 +406,12 @@ export class Hud {
    * @param {'filed'|'left'|'disputed'|'appointed'} kind the ending key from
    *        ENDING_KEYS: filed = Ending A, left = Ending B, disputed = Ending C,
    *        appointed = Ending D; an unknown kind falls back to 'filed'
-   * @param {{filedTasks?: string[], timeMinutes?: number}} [view] the task keys
-   *        that were filed, and the game minutes the night took
+   * @param {{filedTasks?: string[], timeMinutes?: number, runSeconds?: number|null,
+   *          bestSeconds?: number|null}} [view] the task keys that were filed, the
+   *        game minutes the night took, and (Q5) the night's real duration and the
+   *        best time on this device, in seconds
    */
-  showEnding(kind, { filedTasks = [], timeMinutes = 0 } = {}) {
+  showEnding(kind, { filedTasks = [], timeMinutes = 0, runSeconds = null, bestSeconds = null } = {}) {
     const ending = ENDING_KEYS.includes(kind) ? kind : 'filed';
     const filed = new Set(filedTasks);
     if (this.endingEl) {
@@ -418,6 +425,10 @@ export class Hud {
     if (this.endingTimeEl) {
       this.endingTimeEl.textContent = fill(STRINGS['end.time'], { time: this.formatDuration(timeMinutes) });
     }
+    // Q5: 'Night time 12:34' and, beside it, 'Best 11:02' - the wall-clock run
+    // and the best on this device. A night with no run time (the timer was
+    // never started) shows neither line rather than a made-up 0:00.
+    this.showRunTime(runSeconds, bestSeconds);
     if (this.restartEl) this.restartEl.textContent = STRINGS['end.restart'];
     // A-10: the ending has exactly one action. The keyboard focus goes to it,
     // so a new night can be started without a pointer.
@@ -433,6 +444,30 @@ export class Hud {
         });
         this.endingTasksEl.appendChild(item);
       }
+    }
+  }
+
+  /**
+   * Q5: fill the ending screen's run-time row.
+   * @param {number|null} runSeconds the night's wall-clock duration, in seconds
+   * @param {number|null} bestSeconds the best time on this device, in seconds
+   */
+  showRunTime(runSeconds, bestSeconds) {
+    const run = Number.isFinite(runSeconds) && runSeconds >= 0 ? runSeconds : null;
+    const best = Number.isFinite(bestSeconds) && bestSeconds >= 0 ? bestSeconds : null;
+    if (this.endingNightTimeEl) {
+      this.endingNightTimeEl.textContent = run === null
+        ? ''
+        : fill(STRINGS['end.nightTime'], { time: formatRunTime(run) });
+    }
+    if (this.endingBestEl) {
+      this.endingBestEl.textContent = best === null
+        ? ''
+        : fill(STRINGS['end.best'], { time: formatRunTime(best) });
+    }
+    // An empty row would leave a gap in the card: hide it when neither line has text.
+    if (this.endingRunEl && this.endingRunEl.classList) {
+      this.endingRunEl.classList.toggle('hidden', run === null && best === null);
     }
   }
 

@@ -346,6 +346,7 @@ export const STRINGS = {
   'options.fov.label': 'Field of view',
   'options.headBob.label': 'Head bob',
   'options.reduceFlicker.label': 'Reduce flicker',
+  'options.reduceMotion.label': 'Reduce motion',
   'options.subtitles.label': 'Subtitles',
   'options.hudScale.label': 'HUD scale',
   'options.holdToInteract.label': 'Hold to interact',
@@ -446,6 +447,10 @@ export const STRINGS = {
   'end.time': 'Time taken: {time}',
   'end.time.hours': '{hours} h {minutes} m',
   'end.time.minutes': '{minutes} m',
+  // Q5: the night's real duration, and the best on this device. Both read a
+  // speedrun clock ('12:34'), formatted by formatRunTime() in Clock.js.
+  'end.nightTime': 'Night time {time}',
+  'end.best': 'Best {time}',
   'end.restart': 'Start a new night',
 
   // ------------------------------------------------------------------ the story
