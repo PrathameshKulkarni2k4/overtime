@@ -49,6 +49,16 @@ export const CONFIG = {
     // to the lift counts as arrived (metres). Night 1 never asks.
     liftWaitSeconds: 6,
     liftWaitRadius: 0.5,
+    // Q6, moved here by R7: how long he keeps the perpendicular side he went
+    // round one furniture cell on, in seconds.
+    sideStepSeconds: 0.75,
+    // R7: the bounded path round a furniture cluster. pathBudgetCells is the
+    // most cells one search expands (four neighbours each, so at most 4 x 48
+    // solidAt calls a run) - a desk cluster, not a route across the building:
+    // a goal further off than that gets no path and Q6's behaviour stands.
+    // pathReplanSeconds is the least time between two searches.
+    pathBudgetCells: 48,
+    pathReplanSeconds: 0.35,
   },
   // Difficulty (M5): the three levels the options panel offers (Settings.js,
   // SETTINGS_SPEC.difficulty) and the numbers the design book gives each: the

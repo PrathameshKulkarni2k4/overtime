@@ -3,7 +3,14 @@ import { CONFIG } from '../config.js';
 import { moveWithCollision } from '../world/Collision.js';
 import { partitionCellsFor } from '../world/layouts/index.js';
 import { createManagerModel } from './ManagerModel.js';
-import { newSideMemory, stepAround, tickSideMemory } from './ManagerStep.js';
+import {
+  clearPath,
+  newPathMemory,
+  newSideMemory,
+  stepAround,
+  tickPathMemory,
+  tickSideMemory,
+} from './ManagerStep.js';
 
 const STATE = { PATROL: 'patrol', INVESTIGATE: 'investigate', CHASE: 'chase', WAIT: 'wait' };
 
@@ -157,6 +164,10 @@ export class Manager {
     // Q6: which side of an obstacle he is hugging in chase and investigate,
     // and for how long. ManagerStep.js owns the rule.
     this.sideStep = newSideMemory();
+    // R7: the bounded path round a furniture cluster - the cells left to walk,
+    // the goal cell they were planned for, the cooldown on the next plan, and
+    // the cost counters (runs, expanded). ManagerPath.js owns the search.
+    this.pathStep = newPathMemory();
     // Q14: the cells a solid thing stands in ("cx,cz"), from the floor's World
     // — Game sets it on every floor load (`manager.blocked = world.blocked`).
     // The sight rule reads the partition cells out of it (sightBlockers); null
@@ -210,6 +221,7 @@ export class Manager {
     this.position.copy(waypoints[0]);
     this.target.copy(waypoints[0]);
     this.sideStep = newSideMemory();
+    this.pathStep = newPathMemory();
     this.mesh.position.set(this.position.x, this.mesh.position.y, this.position.z);
   }
 
@@ -425,6 +437,8 @@ export class Manager {
     const dist = Math.hypot(dx, dz);
     // Q6: the side he is hugging, if any, runs down with the clock.
     tickSideMemory(this.sideStep, dt);
+    // R7: so does the cooldown on the next bounded path.
+    tickPathMemory(this.pathStep, dt);
     if (dist > 0.1) {
       // Patrol keeps the plain straight leg: prop placement keeps those legs
       // clear (tests/prop-collision.test.js). Chase and investigate walk at a
@@ -433,10 +447,13 @@ export class Manager {
       const stepX = (dx / dist) * speed * dt;
       const stepZ = (dz / dist) * speed * dt;
       if (this.state === STATE.PATROL) {
+        // R7: the patrol leg is a straight line and keeps no path.
+        clearPath(this.pathStep);
         moveWithCollision(this.grid, CONFIG.cell, this.position, stepX, stepZ, 0.35, this.blocked ?? null);
       } else {
         stepAround(this.grid, CONFIG.cell, this.position, dx / dist, dz / dist,
-          Math.hypot(stepX, stepZ), 0.35, this.blocked ?? null, this.sideStep);
+          Math.hypot(stepX, stepZ), 0.35, this.blocked ?? null, this.sideStep,
+          this.pathStep, this.target);
       }
       this.facingYaw = Math.atan2(dx, dz);
       this.moving = speed > 0 && dt > 0;
