@@ -74,6 +74,68 @@ game (a screenshot or a measured number — never "it looks fine").
       screen, a top-20 list; offline play still works and submits nothing. Needs the owner's
       Supabase project: ask before building.
 
+## The office tension — make it feel like a corporate building after hours
+
+The owner's words: "i want to feel like i am in corporate office when playing. i want to
+have that type of tension also there." These items are the difference between a level that
+looks like an office and a night that feels like one: the hum, the lights, the small sounds
+of a building that has emptied out, and the things in it that should not be doing anything
+at this hour.
+
+- [ ] **Q11 The fluorescent lights** — ceiling panels that buzz and flicker, each one
+      slightly out of step with the next, and one dying at a time as the night goes on
+      (the 8:14 pm shutdown plays panel by panel instead of a single fade). The hum is a
+      positional loop tied to the nearest lit panel; when a panel dies its hum stops and
+      the room goes one step darker. `src/vfx/**`, `src/systems/Lighting.js`,
+      `src/audio/recipes.js`, `CONFIG.lighting`. Acceptance: standing under a lit panel you
+      hear its buzz; a dead panel is silent and visibly dark.
+- [ ] **Q12 The building's night sounds** — the HVAC hum that is everywhere and stops for a
+      second when the power drops; a desk phone ringing on a timer somewhere on the floor
+      (18 m noise, as the phone rule already says); a distant printer spooling; a door
+      closing on another floor; rain on the glass partitions; the lift ding arriving from a
+      floor you are not on. All positional, all in `src/audio/recipes.js`, each with a
+      subtitle line and a place in the quiet-cue rules so they never talk over the Manager.
+      Acceptance: a quiet minute on floor 1 has at least two of these, and none of them
+      masks a footstep.
+- [ ] **Q13 The camera that follows you** — a ceiling CCTV dome with a small red LED that
+      turns to face the player as they walk under it; the LED goes amber when the Manager is
+      on the same floor and red again when he is not. Purely a tell — it reads the state the
+      HUD already shows, it never catches you. `src/vfx/**`, `src/world/World.js`.
+      Acceptance: the dome tracks the player; the colour follows `manager.floor`.
+- [ ] **Q14 Open-plan cubicles** — desk clusters with fabric partition screens between them,
+      so a floor reads as an open-plan office and, for the first time, the player can break
+      the Manager's line of sight behind a screen. Partitions are solid cells (the prop
+      collision rule) and never on a reserved cell or the patrol corridor.
+      `src/world/Kit.js`, `src/world/layouts/*.js`. Acceptance: a floor has at least three
+      partitions; the reachability test still passes.
+- [ ] **Q15 The inbox is the tension** — a new-mail chime and a small unread counter when an
+      email arrives; the sender line on the email panel; the 9:00 am countdown beside the
+      clock, so the deadline is always on screen. `src/ui/Hud.js`, `src/ui/strings.js`,
+      `src/audio/recipes.js`. Acceptance: an email arriving plays the chime and raises the
+      counter; the countdown reads the real clock.
+- [ ] **Q16 The lift as a set piece** — a floor counter that ticks during the ride (1 … 2 …
+      3), the doors holding for a moment before they close, the car's light flickering once
+      per floor, and the shaft ding heard from the floor you left. `src/systems/Lift.js`,
+      `src/vfx/**`. Acceptance: a ride shows the counter tick and the doors hold; the 4 s
+      per floor is unchanged (it is a rule the tests pin).
+- [ ] **Q17 The building's own paperwork** — monitors on desks showing "session expired",
+      "sign in to continue" in the game's own voice; a badge reader at the lift that beeps
+      when the Manager walks past it; a noticeboard of the building's rules. Small, quiet,
+      and it makes the place feel administered. `src/world/Kit.js`, `src/ui/strings.js`.
+      Acceptance: at least three desk monitors carry text; the badge beep is positional.
+- [ ] **Q18 The first minute** — the title screen drops into the seat: the camera comes
+      down, the clock ticks to 8:14 pm, the first panel goes out, and the first email
+      arrives. One smooth move, no cut. `src/core/Game.js`, `src/vfx/**`.
+      Acceptance: pressing Enter plays the move; the night is playable the moment it ends.
+- [ ] **Q19 Save and resume a night** — the night can be left and picked up: the floor, the
+      task, the keycard, the clock and the flags in localStorage, one "continue" line on the
+      title. `src/core/Game.js`, `src/ui/strings.js`. Acceptance: quit at floor 3 with two
+      fields filed, reload, continue — same floor, same clock, same task.
+- [ ] **Q20 The night's record** — the ending screen shows what you did: fields filed, times
+      caught, minutes lost, the loudest thing you did, and the ending you reached. One
+      List, no numbers invented. `src/ui/Hud.js`, `src/core/Game.js`.
+      Acceptance: the numbers are the ones the run actually produced.
+
 ## Blocked on the owner
 
 - [ ] **B1 Measure 60 fps on a real GPU** — open the live link with `?bench=10`, press Enter,
