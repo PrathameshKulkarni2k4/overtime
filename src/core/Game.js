@@ -24,6 +24,7 @@ import { createTaskSystem, TASK_ORDER, TASK_ORDER_NIGHT_2 } from '../systems/Tas
 import { createNoteSystem, doneFloors } from '../systems/Notes.js';
 import { pickEnding, inCornerOffice } from '../systems/Endings.js';
 import { NightRecord, recordView } from '../systems/NightRecord.js';
+import { drawerIndex, drawerLoot, drawerItemId, DRAWER_ID_PREFIX, runSeed } from '../systems/DrawerLoot.js';
 import { readRemember, writeRemember, defaultStorage } from '../systems/Remember.js';
 import { readSave, writeSave, clearSave } from '../systems/NightSave.js';
 import { objectiveFloor } from '../systems/ObjectiveFloor.js';
@@ -172,9 +173,11 @@ export function writeNight(storage, night) {
 const MOTION_VFX = new Set(['caughtCut', 'respawnFade']);
 
 /** A desk phone rings at scripted times (DESIGN.md, noise table): one ring every
- *  this many game minutes, with an 18 m noise where it stands. */
+ *  this many game minutes, with an 18 m noise where it stands. S2: a drawer's
+ *  phone rings with the same radius, through the same NoiseField - the test in
+ *  tests/drawer-loot-s2.test.js reads this number. */
 const PHONE_RING_MINUTES = 45;
-const PHONE_NOISE_RADIUS = 18;
+export const PHONE_NOISE_RADIUS = 18;
 
 /**
  * Q12: the building's night sounds, each on its own timer, in night seconds.
@@ -258,6 +261,8 @@ export class Game {
     // The second night (twists.md 5): one line of state, read once, here, at
     // boot. With no key the night is exactly night 1.
     this.remember = readRemember(this.storage);
+    // S2: the run's drawer seed - the night and the night count the save holds.
+    this.drawerSeed = runSeed({ night: this.night, run: this.remember.nights });
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: this.night });
     // The car starts on the floor the last night left it on.
     this.lift = new Lift(CONFIG, { startFloor: this.remember.floor });
@@ -653,6 +658,9 @@ export class Game {
     // The remember line the title reads (the night count), then the two
     // systems built from it and from the night being played.
     this.remember = { ...this.remember, nights: save.remember };
+    // S2: the seed follows the run the save was written in, so a night picked
+    // up again has the drawers it had before it was left.
+    this.refreshDrawerSeed();
     this.flags = { seenNotice: false, readRecord: false, replied: false, ...save.flags };
     this.notes = createNoteSystem({ night: this.remember.nights, nightId: this.night, flags: this.flags });
     this.notes.restore(save.notes);
@@ -702,6 +710,8 @@ export class Game {
     const value = writeNight(this.storage, night);
     if (value === this.night) return false;
     this.night = value;
+    // S2: the other night is another run, so its drawers are its own.
+    this.refreshDrawerSeed();
     this.tasks = createTaskSystem(CONFIG, { night: this.remember.nights, nightId: value });
     // R2: the notes follow the building. The Annexe reads its own five, and a
     // night starts with none of them read, as it starts with nothing filed.
@@ -1424,7 +1434,103 @@ export class Game {
       dropSeconds: CONFIG.lift.buttonHoldSeconds,
       pickupNoise: 0,
     });
+    // S2: and the drawers - one per desk and filing cabinet the dressing
+    // placed, standing clear of every job already in the list.
+    items.push(...this.drawerInteractables(entry, items));
     return items;
+  }
+
+  /**
+   * S2: the run's drawer seed - the night being played and the night count the
+   * save holds, hashed into one integer (src/systems/DrawerLoot.js). The same
+   * run always gives the same seed, so the same drawers; a test can set
+   * `drawerSeed` outright to lay out a table it knows.
+   * @returns {number}
+   */
+  refreshDrawerSeed() {
+    const nights = this.remember && Number.isFinite(Number(this.remember.nights)) ? this.remember.nights : 0;
+    this.drawerSeed = runSeed({ night: this.night, run: nights });
+    return this.drawerSeed;
+  }
+
+  /**
+   * S2: the drawers on this floor, as interactables. A drawer is a desk or a
+   * filing cabinet the dressing already placed - no new prop, so the floor's
+   * cells and its draw calls are untouched. A drawer that stands within
+   * CONFIG.drawer.clearance metres of something the player already holds E on
+   * (the task object, the lift button, the note) is skipped, so no drawer ever
+   * shadows a job.
+   * @param {object} entry the floor's FLOORS entry
+   * @param {Array<object>} taken the interactables already on the floor
+   * @returns {Array<object>}
+   */
+  drawerInteractables(entry, taken = []) {
+    const placements = this.world && Array.isArray(this.world.propPlacements) ? this.world.propPlacements : [];
+    const cfg = CONFIG.drawer;
+    const clear = Math.max(0, Number(cfg.clearance) || 0);
+    const keep = [];
+    for (const item of taken) if (item && Number.isFinite(item.x)) keep.push({ x: item.x, z: item.z });
+    const note = typeof this.noteInteractable === 'function' ? this.noteInteractable(entry) : null;
+    if (note) keep.push({ x: note.x, z: note.z });
+    const out = [];
+    let ordinal = 0;
+    for (const placement of placements) {
+      if (!placement || (placement.type !== 'desk' && placement.type !== 'filingCabinet')) continue;
+      if (!Number.isFinite(placement.x) || !Number.isFinite(placement.z)) continue;
+      if (keep.some((at) => Math.hypot(at.x - placement.x, at.z - placement.z) < clear)) continue;
+      const index = drawerIndex(this.floorNumber, ordinal);
+      ordinal += 1;
+      out.push({
+        id: drawerItemId(index),
+        index,
+        x: placement.x,
+        z: placement.z,
+        holdSeconds: cfg.holdSeconds,
+        noiseRadius: cfg.noiseRadius,
+        warmupSeconds: cfg.warmupSeconds,
+        dropSeconds: cfg.holdSeconds,
+        pickupNoise: cfg.pickupNoise,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * S2: hold E on a drawer and take what this run put in it. The entry comes
+   * off the run's seeded table by the drawer's index, so the same drawer on the
+   * same run always holds the same thing. The drawer is then empty: it leaves
+   * the interact list until the floor is loaded again.
+   * @param {{id: string, index?: number, x: number, z: number}} item
+   * @returns {{kind: string, index: number, id: string, labelKey: string}}
+   */
+  openDrawer(item) {
+    const index = Number.isFinite(item.index) ? item.index : Number(String(item.id).slice(DRAWER_ID_PREFIX.length)) || 0;
+    const seed = Number.isFinite(this.drawerSeed) ? this.drawerSeed : this.refreshDrawerSeed();
+    const loot = drawerLoot(seed, index);
+    const at = { x: item.x, z: item.z };
+    // One hold, one drawer: what was in it is out of it.
+    const items = this.interact && this.interact.items;
+    if (Array.isArray(items)) {
+      const slot = items.findIndex((it) => it && it.id === item.id);
+      if (slot >= 0) items.splice(slot, 1);
+    }
+    if (loot.kind === 'battery') {
+      if (this.torch) this.torch.spares = (Number(this.torch.spares) || 0) + 1;
+    } else if (loot.kind === 'keycard') {
+      this.keycardLevel = Math.min(CONFIG.keycard.maxLevel, (Number(this.keycardLevel) || 0) + 1);
+      if (this.hud && typeof this.hud.setKeycard === 'function') this.hud.setKeycard(this.keycardLevel);
+      if (typeof this.saveNight === 'function') this.saveNight();
+    } else if (loot.kind === 'phone') {
+      // S2: the drawer's phone rings the way the scripted one does - the same
+      // positional ring and the same 18 m noise into the noise field, so the
+      // Manager hears it by the ordinary rule.
+      this.ringPhoneAt(at);
+    }
+    // The card: one line per kind, read from the one string table.
+    const card = STRINGS[loot.labelKey];
+    if (typeof this.showNoteText === 'function') this.showNoteText(card);
+    this.events.emit('drawer', { index, kind: loot.kind, x: at.x, z: at.z });
+    return loot;
   }
 
   /** Move the three lamps onto this floor's cells, adding or dropping lights to match. */
@@ -1586,6 +1692,9 @@ export class Game {
       this.pressLift();
     } else if (item.id === CONFIG.notes.id) {
       this.readNote();
+    } else if (typeof item.id === 'string' && item.id.startsWith(DRAWER_ID_PREFIX)) {
+      // S2: a desk drawer. What is in it comes off this run's seeded table.
+      return this.openDrawer(item);
     }
   }
 
@@ -1663,8 +1772,21 @@ export class Game {
     for (const phone of phones) {
       if (distanceBetween(this.player.position, phone) < distanceBetween(this.player.position, at)) at = phone;
     }
+    return this.ringPhoneAt(at);
+  }
+
+  /**
+   * S2: one ring, where it stands. The scripted phone and the phone a drawer
+   * sometimes holds both come through here, so both make the same positional
+   * ring and the same 18 m noise into the noise field - the Manager hears a
+   * drawer's phone by the ordinary rule, exactly as he hears the scripted one.
+   * @param {{x: number, z: number}} at where the phone rings
+   * @returns {{x: number, z: number}|null} where it rang, or null
+   */
+  ringPhoneAt(at) {
+    if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return null;
     this.phoneHandle = this.sound.play('phone_ring', { position: at });
-    // One cycle of the loop, then silence until the next scripted ring.
+    // One cycle of the loop, then silence until the next ring.
     this.phoneRingTimer = RECIPES.phone_ring.length;
     this.noise.emit(PHONE_NOISE_RADIUS, at.x, at.z);
     this.noteNoise(PHONE_NOISE_RADIUS, 'phone');
