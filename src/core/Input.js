@@ -201,9 +201,9 @@ export class Input {
    */
   padDown(code) {
     if (!this.pad) return false;
+    this.pad.poll();   // a fresh snapshot, without stepping the look
     if (!this.pad.connected) return false;
     if (dialogOpen()) return false;
-    this.pad.poll();   // a fresh snapshot, without stepping the look
     for (const action of GAMEPAD_ACTIONS) {
       if (!this.pad.button(GAMEPAD_BUTTONS[action])) continue;
       const bound = this.bindings.get(action);
@@ -216,9 +216,9 @@ export class Input {
   /** The left stick as an axis, zeroed when there is no pad or a dialog is up. */
   padAxis() {
     if (!this.pad) return { forward: 0, strafe: 0 };
+    this.pad.poll();
     if (!this.pad.connected) return { forward: 0, strafe: 0 };
     if (dialogOpen()) return { forward: 0, strafe: 0 };
-    this.pad.poll();
     return this.pad.moveAxis;
   }
 

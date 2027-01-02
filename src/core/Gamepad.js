@@ -246,7 +246,8 @@ export class Gamepad {
       this.state.axes[GAMEPAD_AXES.moveX] || 0,
       this.state.axes[GAMEPAD_AXES.moveY] || 0,
     );
-    return { forward: -stick.y, strafe: stick.x };
+    // -0 is not 0: a stick at rest reads as a plain zero on both axes.
+    return { forward: stick.y ? -stick.y : 0, strafe: stick.x };
   }
 
   /**
