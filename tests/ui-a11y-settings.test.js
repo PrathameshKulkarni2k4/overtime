@@ -206,8 +206,10 @@ describe('A-12: every sound that can be captioned has a call site', () => {
     footstep_manager: "this.sound.play('footstep_manager'",
     footstep_carpet: "this.sound.play('footstep_carpet'",
     phone_ring: "this.sound.play('phone_ring'",
-    stamp: "TASK_CUES = { file: 'keyboard', stamp: 'stamp' }",
-    keyboard: "TASK_CUES = { file: 'keyboard', stamp: 'stamp' }",
+    // The table gained a `signature` row (Q4 follow-up: the signature task gets its
+    // cue), so the needle is the table's own start, not its closing brace.
+    stamp: "TASK_CUES = { file: 'keyboard', stamp: 'stamp'",
+    keyboard: "TASK_CUES = { file: 'keyboard', stamp: 'stamp'",
     server_beep: "this.sound.play('server_beep'",
     lamp_buzz: "this.sound.play('lamp_buzz'",
   };
