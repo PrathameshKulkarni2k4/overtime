@@ -275,6 +275,13 @@ describe('guideVisible — hidden on the screens that stop the night', () => {
     expect(guideVisible({ ...playing(), caughtTimer: 2 })).toBe(false);
   });
 
+  it('is hidden during the opening camera move (R4)', () => {
+    expect(guideVisible({ ...playing(), opening: true })).toBe(false);
+    // ...and back the moment the move lands: the flag is cleared with it.
+    expect(guideVisible({ ...playing(), opening: false })).toBe(true);
+    expect(guideVisible(playing())).toBe(true);   // a game with no flag: as before
+  });
+
   it('is hidden with no game at all', () => {
     expect(guideVisible(null)).toBe(false);
   });
@@ -383,7 +390,15 @@ describe('Game wiring', () => {
   });
 
   it('updates it in update(), and only while the marker should show', () => {
-    expect(GAME_SRC).toContain('if (guideOn && guideVisible(this)) this.updateGuide(dt);');
+    // R4: this pin used to read `if (guideOn && guideVisible(this)) this.updateGuide(dt);`.
+    // `guideOn` is read at the TOP of update(), before the opening camera move
+    // (Q18) has been stepped, so on the frame the move lands it is still false -
+    // the guide stayed off for one frame too many. The rule is asked again here,
+    // after the move has stepped, which is what makes the arrow show on the
+    // landing frame itself. `guideOn` is still the gate at the top of the frame
+    // (the pin above), so the fade-out still runs on the frames the night stops.
+    expect(GAME_SRC).toContain('if (CONFIG.guide.enabled && guideVisible(this)) this.updateGuide(dt);');
+    expect(GAME_SRC).not.toContain('if (guideOn && guideVisible(this)) this.updateGuide(dt);');
     expect(GAME_SRC).toContain('this.guideMarker.update(dt, guideMarkerPlacement(player, goal, CONFIG.guide), player.yaw);');
   });
 

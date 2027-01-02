@@ -203,8 +203,10 @@ are closed.
       90 ms apart) with its own voice, `sub.badge_beep` = "a badge reader beeps", and a pilot
       light that blinks on the beep (`src/world/BadgeReader.js`, 17 tests). Ticked after the
       chain stalled mid-item — the work was pushed, the box was not.
-- [ ] **R4 The arrow out of the opening move** — the guide marker shows during the 1.8 s
-      camera drop. Hide it until the move ends (the two pinned lines in `Game.update`).
+- [x] **R4 The arrow out of the opening move** — DONE: `guideVisible` now returns false while
+      `game.opening` is true, and the update loop asks again after the move steps so the arrow
+      is back on the landing frame. A skipped move and a reduce-motion cut both count as ended.
+      One pinned line in tests/guide.test.js re-pinned with the reason. 17 new tests.
 - [ ] **R5 The record across a resume** — Q19's save holds no record fields, so a continued
       night starts its record at zero. Put the record in the save and say what the pinned
       save shape becomes.

@@ -354,6 +354,13 @@ export class Game {
     // is easing down from above the desk, and null once it has landed. The path
     // is src/vfx/openMove.js; Game is the one that writes it onto the camera.
     this.intro = null;
+    // R4: true for exactly as long as that move is running, and the one thing
+    // guideVisible reads to keep the arrow out of the opening shot. A skipped
+    // move (a movement key) or a reduce-motion cut lands it on the same frame,
+    // and finishOpeningMove clears the flag with it, so the guide is back at
+    // once. It is separate from `intro` because the guide is asked at the top
+    // of update(), before the move has been stepped for that frame.
+    this.opening = false;
     // Q18: the first panel's beat - the clock minute one ceiling panel is due to
     // go out at, and whether it already has. Null until the move lands.
     this.firstPanelBeat = null;
@@ -852,6 +859,7 @@ export class Game {
     // player, simply has no opening to play (the night runs as it always did).
     if (!camera) {
       this.intro = null;
+      this.opening = false;
       return null;
     }
     // Reduce motion (Q5) is the one option that makes this a cut: the move takes
@@ -867,6 +875,8 @@ export class Game {
       ),
       done: false,
     };
+    // R4: the move is running - the guide marker stays out of it.
+    this.opening = true;
     // The title's fade is the stylesheet's own (--title-fade), and the badge
     // waits for the arrival below rather than sitting on the title screen.
     if (this.hud && typeof this.hud.setUnread === 'function') this.hud.setUnread(0);
@@ -951,6 +961,9 @@ export class Game {
     if (!move || move.done) return false;
     move.done = true;
     this.intro = null;
+    // R4: the move is over - the guide marker is free to show again, on this
+    // frame (a skipped move counts as ended here too).
+    this.opening = false;
     // The first email: the panel has held it since boot; this is the arrival
     // (the new-mail chime and the unread badge, Q15).
     if (this.tasks && this.tasks.emailKey) this.deliverEmail(this.tasks.emailKey);
@@ -2057,8 +2070,11 @@ export class Game {
     // returns below are exactly the paused frames (Q3).
     if (this.input) this.input.poll();
     // The marker goes with the screens that stop the night: the title, the
-    // pause screen, the caught sheet and the ending. It is asked before the
-    // early returns below so the fade-out still runs on those frames.
+    // pause screen, the caught sheet and the ending. R4: the opening camera
+    // move is one of those screens as far as the arrow is concerned -
+    // guideVisible reads `this.opening`, so the marker is already fading out
+    // while the camera is still coming down. It is asked before the early
+    // returns below so the fade-out still runs on those frames.
     const guideOn = CONFIG.guide.enabled && guideVisible(this);
     if (!guideOn) {
       this.guideMarker.setVisible(false);
@@ -2247,7 +2263,12 @@ export class Game {
       clockProgress: this.clock.progress,
     });
     this.email.setVisible(this.input.down('Tab'));
-    if (guideOn && guideVisible(this)) this.updateGuide(dt);
+    // R4: the rule is asked again here, after the move has been stepped, rather
+    // than reusing `guideOn` from the top of the frame. On the frame the opening
+    // move lands, `guideOn` was still false (it was read while the move was
+    // running), so the old line kept the arrow off for one frame too many: the
+    // guide is on from the landing frame itself.
+    if (CONFIG.guide.enabled && guideVisible(this)) this.updateGuide(dt);
 
     this.hud.update({
       clock: this.clock,

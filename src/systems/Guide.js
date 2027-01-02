@@ -161,12 +161,20 @@ export function currentGoal(game, config = CONFIG) {
 /**
  * True while the marker should be on screen: the night has started, is not
  * over, the pause screen is down and the caught sheet is not up.
+ *
+ * R4: the opening camera move (Q18) counts as one of those screens. While
+ * `game.opening` is true the arrow stays out of the shot - the player has not
+ * been given the job yet, and the move is a camera drop, not a play frame. A
+ * skipped move counts as ended: finishOpeningMove clears the flag on the frame
+ * it lands, so the guide is back on that same frame.
+ *
  * @param {object} game the Game instance (or a test double of it)
  * @returns {boolean}
  */
 export function guideVisible(game) {
   if (!game) return false;
   if (!game.started) return false;                       // the title screen
+  if (game.opening) return false;                        // R4: the opening move
   if (game.ended) return false;                          // 9:00 am, the ending
   if (game.paused) return false;                         // the pause screen
   if (game.hud && game.hud.paused) return false;         // ...and its dialog
@@ -175,7 +183,7 @@ export function guideVisible(game) {
 }
 
 /**
- * The same four rules, bound to one config: what Game.js calls.
+ * The same rules, bound to one config: what Game.js calls.
  * @param {object} [config]
  */
 export function createGuide(config = CONFIG) {
