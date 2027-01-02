@@ -296,18 +296,20 @@ describe('Q19: what a save holds, read off a night that was played', () => {
     expect(update, 'Game.update').toBeTruthy();
     expect(update[1]).not.toContain('saveNight');
     expect(update[1]).not.toContain('writeSave');
-    // The six moments that do: the start, the floor, the filing, the note, the
-    // pad and the reply.
-    expect(gameSrc.match(/this\.saveNight\(\);/g) || []).toHaveLength(6);
+    // The seven moments that do: the start, the floor, the filing, the note, the
+    // pad, the reply, and - S2 - a keycard taken out of a desk drawer.
+    expect(gameSrc.match(/this\.saveNight\(\);/g) || []).toHaveLength(7);
   });
 
-  it('saves at the floor, the filed task, the keycard, the note, the pad and the reply', () => {
+  it('saves at the floor, the filed task, the keycard, the note, the pad, the reply and the drawer keycard', () => {
     const body = (name) => {
       const m = new RegExp(`\\n  ${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\}`).exec(gameSrc);
       expect(m, `Game.${name}`).toBeTruthy();
       return m[1];
     };
-    for (const name of ['loadFloor', 'fileTask', 'readNote', 'sendReply', 'onTaskComplete']) {
+    // S2: openDrawer() is the seventh - a keycard upgrade out of a desk drawer
+    // is the same kind of moment as the one filing a task hands out.
+    for (const name of ['loadFloor', 'fileTask', 'readNote', 'sendReply', 'onTaskComplete', 'openDrawer']) {
       expect(body(name), name).toContain('this.saveNight();');
     }
     expect(body('startNight')).toContain('this.saveNight();');
