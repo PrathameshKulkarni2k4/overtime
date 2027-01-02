@@ -55,8 +55,19 @@ import {
  */
 const QUIET_CUES = new Set(['footstep_carpet']);
 
-/** The cue each task object makes when the hold on it completes (audit A-12). */
-const TASK_CUES = { file: 'keyboard', stamp: 'stamp' };
+/**
+ * The cue each task object makes when the hold on it completes (audit A-12),
+ * one entry per task in TASK_ORDER. The printer is the one exception: its cue
+ * is played by the interact system when the hold on it starts (onInteract), so
+ * it is not listed here and is not played twice.
+ *
+ * Q4: the signature was the missing row. The pad is signed in the corner
+ * office and the hold on it made no sound at all, so the last task of the night
+ * had no cue and no caption. The pen coming down on the sheet is the stamp
+ * recipe's short low thud and paper snap (the sound list is 13 cues, so it is
+ * the same recipe the stamp task uses, not a fourteenth one).
+ */
+const TASK_CUES = { file: 'keyboard', stamp: 'stamp', signature: 'stamp' };
 
 /**
  * Q5: the vfx triggers that are motion. With the reduceMotion option on, these
@@ -915,7 +926,9 @@ export class Game {
   /**
    * The sound a task object makes when the hold on it completes (audit A-12).
    * The printer is the interact system's own cue (onInteract); the archive's
-   * keyboard and the stamp are played here.
+   * keyboard, the stamp and the signature pad are played here. Every task in
+   * TASK_ORDER makes a cue on completion, so every task's hold is captioned
+   * (Q4: the signature had no row and completed in silence).
    * @returns {object|null} the sound handle
    */
   playTaskCue() {
