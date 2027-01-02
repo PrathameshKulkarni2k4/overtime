@@ -457,6 +457,59 @@ export const CONFIG = {
     // Drawn after the vfx layer (its ripples sit at 1).
     renderOrder: 10,
   },
+  // Q13: the ceiling CCTV domes. A small dome hung under the ceiling on a few
+  // floor cells, its lens turning to face the player as they walk, and a tiny
+  // LED that is the tell: red while the Manager is on this floor, amber while
+  // he is not. It is a tell and nothing else - no collision, no noise, no
+  // light, no shadow, and it never touches the Manager (it reads the same
+  // manager.floor / floorNumber the HUD already shows). Geometry is built in
+  // src/world/Kit.js (cctvBodyGeometry / cctvHeadGeometry), placed and turned
+  // in src/world/World.js (buildCctv / updateCctv).
+  cctv: {
+    enabled: true,
+    // How many domes a floor carries. Spread as far apart as the floor allows,
+    // and never on a lamp cell (the lamp hangs there).
+    count: 4,
+    // How far under the ceiling the dome's mount plane hangs, in metres.
+    drop: 0.02,
+    // The body: a flange against the ceiling and the housing skirt below it.
+    sides: 8,
+    flangeRadius: 0.2,
+    flangeHeight: 0.03,
+    skirtRadius: 0.155,
+    skirtHeight: 0.1,
+    // The head: the lens ball, the barrel in front of it and the LED dot.
+    headRadius: 0.1,
+    headSegments: 8,
+    headRows: 5,
+    headOffset: 0.16,      // how far below the mount plane the head's pivot is
+    barrelRadius: 0.045,
+    barrelLength: 0.06,
+    barrelSides: 6,
+    ledRadius: 0.018,
+    ledSegments: 6,
+    ledRows: 3,
+    // The colours. `ledRed` is the Manager on your floor, `ledAmber` that he is
+    // not. `lensColor` is the vertex colour of everything on the head that is
+    // not the LED, so the LED is the only part that carries the state colour.
+    ledRed: 0xff2a1c,
+    ledAmber: 0xffa21a,
+    lensColor: 0x14181c,
+    bodyColor: 0x2b3038,
+    bodyRoughness: 0.5,
+    bodyMetalness: 0.45,
+    // The turn. The head looks at the player's eye, clamped so it never swings
+    // past straight down (it hangs from the ceiling, so it only ever looks
+    // down) and `yawLimit` caps the swivel. `turnSeconds` is the smoothing: the
+    // head eases onto the player instead of snapping.
+    lookHeight: 1.6,       // CONFIG.player.eyeHeight: the point it aims at
+    pitchLimit: 1.2,       // radians either side of level (0 = straight ahead)
+    yawLimit: Math.PI,     // radians either side (a full swivel)
+    turnSeconds: 0.1,
+    // A dome nearer than this to the player's eye is aimed at level, not at a
+    // zero-length vector (the player standing directly under it).
+    minDistance: 0.05,
+  },
   // The look (M4): the renderer, the post chain and the quality presets. Every
   // number the render module uses is here; src/render/** reads them and keeps
   // no copy (design book chapters 24, 25 and 34).

@@ -1772,6 +1772,13 @@ export class Game {
     this.lighting.update(dt, this.clock.minutes);
     // Q11: the dead panels take their light shafts and a step of the hum with them.
     this.syncLampGlow();
+    // Q13: the ceiling CCTV domes turn to face the player as they walk, and
+    // their LED is the tell: red while the Manager is on this floor, amber
+    // while he is not. It reads manager.floor / this.floorNumber - the state
+    // the HUD already shows - and nothing else.
+    if (this.world) {
+      this.world.updateCctv(this.player.position, this.manager.floor === this.floorNumber, dt);
+    }
     // Q12: the building's night sounds, and the power drop the first dead panel
     // is - it reads the count Lighting has just written, so it lands on the
     // frame the panel goes out.

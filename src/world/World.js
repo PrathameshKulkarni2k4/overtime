@@ -13,6 +13,9 @@ import {
   lightPanelGeometry,
   floorIndicatorTexture,
   mergeByMaterial,
+  cctvBodyGeometry,
+  cctvHeadGeometry,
+  triangleCount,
 } from './Kit.js';
 import { FLOOR_1, FLOOR_1_PATROL, FLOOR_1_META } from './layouts/floor1.js';
 import { FLOOR_2, FLOOR_2_PATROL, FLOOR_2_META } from './layouts/floor2.js';
@@ -313,6 +316,53 @@ function floorCells(grid) {
 
 const QUARTER = Math.PI / 2;
 
+/** Clamp a number to a range. */
+function clamp(value, low, high) {
+  return Math.min(high, Math.max(low, value));
+}
+
+/** An angle folded into (-PI, PI]. */
+function wrapAngle(angle) {
+  const turn = Math.PI * 2;
+  return ((((angle + Math.PI) % turn) + turn) % turn) - Math.PI;
+}
+
+/**
+ * Q13: pick `count` cells out of a pool, as far apart as the floor allows. The
+ * cell nearest the anchor goes first (the lift, so a dome watches the lobby),
+ * then each pick is the cell furthest from every cell already picked. Ties fall
+ * in scan order, so the same floor always gets the same domes.
+ * @param {Array<[number,number]>} pool
+ * @param {number} count
+ * @param {{cx:number,cz:number}|null} [anchor]
+ * @returns {Array<[number,number]>}
+ */
+function spreadCells(pool, count, anchor = null) {
+  if (!pool.length || count <= 0) return [];
+  let first = 0;
+  if (anchor) {
+    let best = Infinity;
+    pool.forEach(([cx, cz], i) => {
+      const d = Math.hypot(cx - anchor.cx, cz - anchor.cz);
+      if (d < best) { best = d; first = i; }
+    });
+  }
+  const chosen = [pool[first]];
+  while (chosen.length < Math.min(count, pool.length)) {
+    let pick = null;
+    let pickD = -1;
+    for (const cell of pool) {
+      if (chosen.includes(cell)) continue;
+      let d = Infinity;
+      for (const s of chosen) d = Math.min(d, Math.hypot(cell[0] - s[0], cell[1] - s[1]));
+      if (d > pickD) { pickD = d; pick = cell; }
+    }
+    if (!pick) break;
+    chosen.push(pick);
+  }
+  return chosen;
+}
+
 /**
  * What each shell material looks like before applyMaterials() dresses it with
  * the shared library material of the same name. The library is the real look;
@@ -554,6 +604,8 @@ export class World {
     this.indicatorTexture = null;
     this.ceilingGrid = null;
     this.dado = null;
+    // Q13: the ceiling CCTV domes — { body, head, domes, material, led, ... }.
+    this.cctv = null;
     // The hiding spots on this floor: { id, kind, x, z } in world metres.
     this.hideSpots = [];
     // The floor's entry in FLOORS, so the dressing knows its name and lamp cells.
@@ -607,6 +659,9 @@ export class World {
     // ...and the shell last, because the glazed screens stand on wall faces the
     // dressing has already spoken for (the wall clock takes the nearest two).
     this.buildShell();
+    // Q13: the ceiling domes go up after the dressing, so they take no cell the
+    // furniture already stands on.
+    this.buildCctv();
   }
 
   /** One InstancedMesh, one instance per '#' cell of the grid. */
@@ -1081,6 +1136,160 @@ export class World {
     mesh.computeBoundingSphere?.();
     this.group.add(mesh);
     return mesh;
+  }
+
+  // ------------------------------------------------------- Q13: CCTV domes
+
+  /**
+   * Q13: the ceiling CCTV domes — a small dome hung under the ceiling on a few
+   * floor cells of this floor, its head turning to face the player (updateCctv)
+   * and a tiny LED that reads the Manager's floor.
+   *
+   * They are two InstancedMeshes for the whole floor, so two draw calls
+   * whatever the count: the body (the flange and the housing skirt, which never
+   * move) and the head (the lens ball, the barrel and the LED, which does).
+   *
+   * They are a tell and nothing else: they are flagged `userData.shell`, so
+   * they are not prop types, they are never added to `blocked`, they are in no
+   * interact list and no noise field, they cast no shadow and they never touch
+   * the Manager. The LED is the state Game already shows in the HUD.
+   *
+   * A dome never goes on a lamp cell (the lamp hangs there), on the lift cell
+   * (the steel surround stands there) or over a doorway (the exit sign hangs
+   * there).
+   * @returns {object|null} the floor's cctv block, or null when disabled
+   */
+  buildCctv() {
+    const cfg = CONFIG.cctv;
+    if (!cfg?.enabled) return null;
+    const { cell, grid } = this;
+
+    const taken = new Set(this.lamps.map((lamp) => `${lamp.cx},${lamp.cz}`));
+    for (const door of this.doors()) taken.add(`${door.cx},${door.cz}`);
+    if (this.features.lift) taken.add(`${this.features.lift.cx},${this.features.lift.cz}`);
+    const cells = spreadCells(
+      floorCells(grid).filter(([cx, cz]) => !taken.has(`${cx},${cz}`)),
+      cfg.count,
+      this.features.lift ?? null,
+    );
+    if (!cells.length) return null;
+
+    const mountY = CONFIG.world.wallHeight - cfg.drop;
+
+    const body = new THREE.InstancedMesh(
+      cctvBodyGeometry(cfg),
+      new THREE.MeshStandardMaterial({
+        color: cfg.bodyColor,
+        roughness: cfg.bodyRoughness,
+        metalness: cfg.bodyMetalness,
+      }),
+      cells.length,
+    );
+    body.userData.shell = true;
+    body.name = 'cctv-bodies';
+
+    // The head: unlit and vertex-coloured, so the one colour the dome writes
+    // per frame (the LED's) never touches the lens — see cctvHeadGeometry.
+    const head = new THREE.InstancedMesh(
+      cctvHeadGeometry(cfg),
+      new THREE.MeshBasicMaterial({ vertexColors: true, color: cfg.ledAmber }),
+      cells.length,
+    );
+    head.userData.shell = true;
+    head.name = 'cctv-heads';
+    head.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    const matrix = new THREE.Matrix4();
+    const domes = cells.map(([cx, cz], i) => {
+      const at = this.center({ cx, cz });
+      const y = mountY - cfg.headOffset;
+      matrix.makeTranslation(at.x, mountY, at.z);
+      body.setMatrixAt(i, matrix);
+      // The head starts level, looking down -Z; updateCctv() turns it.
+      matrix.makeTranslation(at.x, y, at.z);
+      head.setMatrixAt(i, matrix);
+      return { cx, cz, x: at.x, y, z: at.z, mountY, yaw: 0, pitch: 0 };
+    });
+    body.instanceMatrix.needsUpdate = true;
+    head.instanceMatrix.needsUpdate = true;
+    body.computeBoundingSphere?.();
+    head.computeBoundingSphere?.();
+    this.group.add(body, head);
+
+    this.cctv = {
+      body,
+      head,
+      domes,
+      material: head.material,
+      led: 'amber',
+      managerHere: false,
+      triangles: triangleCount(body.geometry) + triangleCount(head.geometry),
+    };
+    return this.cctv;
+  }
+
+  /**
+   * Q13: one frame of the domes. Every head turns to face the player's eye —
+   * a yaw about the vertical and a pitch about its own axis, both clamped, and
+   * both eased so the head swings onto the player rather than snapping — and
+   * the LED takes the Manager's floor: red while he is on this floor, amber
+   * while he is not.
+   *
+   * `managerHere` is the state Game already has (manager.floor ===
+   * floorNumber), passed in — the dome reads it and does nothing else with it.
+   *
+   * @param {{x:number,y?:number,z:number}} playerPos the player's feet
+   * @param {boolean} managerHere is the Manager on this floor
+   * @param {number} [dt] seconds since the last frame
+   * @returns {{led:string, managerHere:boolean}|null}
+   */
+  updateCctv(playerPos, managerHere = false, dt = 0) {
+    const cctv = this.cctv;
+    if (!cctv) return null;
+    const cfg = CONFIG.cctv;
+
+    // The tell. All the domes on a floor share the one state, so it is one
+    // material colour and one write — only when the state flips.
+    const led = managerHere ? 'red' : 'amber';
+    if (led !== cctv.led) {
+      cctv.led = led;
+      cctv.material.color.setHex(managerHere ? cfg.ledRed : cfg.ledAmber);
+    }
+    cctv.managerHere = Boolean(managerHere);
+
+    const px = playerPos?.x ?? 0;
+    const py = (playerPos?.y ?? 0) + cfg.lookHeight;
+    const pz = playerPos?.z ?? 0;
+    const k = cfg.turnSeconds > 0 ? 1 - Math.exp(-Math.max(0, dt) / cfg.turnSeconds) : 1;
+
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion();
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3(1, 1, 1);
+
+    cctv.domes.forEach((dome, i) => {
+      const dx = px - dome.x;
+      const dz = pz - dome.z;
+      const flat = Math.hypot(dx, dz);
+      // Directly under the dome there is no bearing to take: it holds the one
+      // it has and looks straight down at the floor.
+      const yaw = flat > cfg.minDistance ? Math.atan2(-dx, -dz) : dome.yaw;
+      const pitch = Math.atan2(py - dome.y, flat);
+      const targetYaw = clamp(yaw, -cfg.yawLimit, cfg.yawLimit);
+      const targetPitch = clamp(pitch, -cfg.pitchLimit, cfg.pitchLimit);
+
+      dome.yaw = clamp(wrapAngle(dome.yaw + wrapAngle(targetYaw - dome.yaw) * k), -cfg.yawLimit, cfg.yawLimit);
+      dome.pitch = clamp(dome.pitch + (targetPitch - dome.pitch) * k, -cfg.pitchLimit, cfg.pitchLimit);
+
+      euler.set(dome.pitch, dome.yaw, 0, 'YXZ');
+      quaternion.setFromEuler(euler);
+      matrix.compose(position.set(dome.x, dome.y, dome.z), quaternion, scale);
+      cctv.head.setMatrixAt(i, matrix);
+    });
+    cctv.head.instanceMatrix.needsUpdate = true;
+    cctv.head.computeBoundingSphere?.();
+    return { led: cctv.led, managerHere: cctv.managerHere };
   }
 
   /**
@@ -1629,6 +1838,7 @@ export class World {
     this.indicatorTexture = null;
     this.ceilingGrid = null;
     this.dado = null;
+    this.cctv = null;
   }
 
   patrolPoints(points) {

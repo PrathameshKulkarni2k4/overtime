@@ -1012,6 +1012,105 @@ export function lightPanelGeometry(width, depth) {
   return g;
 }
 
+// ------------------------------------------------------------ Q13: CCTV dome
+
+/**
+ * Paint a geometry one flat vertex colour, so a part can carry its own colour
+ * inside a merged, single-material mesh. The head of the dome is built this
+ * way: the lens is painted `lensColor` and the LED white, and the head's one
+ * material colour is then the LED's state colour — white x colour is the LED,
+ * near-black x colour is the lens.
+ * @param {object} geometry
+ * @param {number|string} hex
+ */
+function painted(geometry, hex) {
+  const colour = new THREE.Color(hex);
+  const count = geometry.getAttribute('position').count;
+  const array = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    array[i * 3] = colour.r;
+    array[i * 3 + 1] = colour.g;
+    array[i * 3 + 2] = colour.b;
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(array, 3));
+  return geometry;
+}
+
+/**
+ * Q13: the body of a ceiling CCTV dome — the flange that sits against the
+ * ceiling and the housing skirt the head hangs under. One geometry, one
+ * material, one draw call for the whole floor's worth of domes.
+ *
+ * Local space: the origin is the mount plane on the ceiling, and the dome
+ * hangs down -Y from it.
+ *
+ * @param {object} cfg the CONFIG.cctv block
+ * @returns {object} a THREE.BufferGeometry
+ */
+export function cctvBodyGeometry(cfg) {
+  const sides = cfg.sides;
+  const parts = [];
+
+  // The flange against the ceiling. Capped underneath, so looking up into the
+  // skirt from the room never sees a hole.
+  const flange = new THREE.CylinderGeometry(cfg.flangeRadius, cfg.flangeRadius, cfg.flangeHeight, sides, 1, false);
+  flange.translate(0, -cfg.flangeHeight / 2, 0);
+  parts.push(flange);
+
+  // The housing skirt: open, tapering a little, the head hanging inside it.
+  const skirt = new THREE.CylinderGeometry(cfg.skirtRadius, cfg.skirtRadius * 0.94, cfg.skirtHeight, sides, 1, true);
+  skirt.translate(0, -cfg.flangeHeight - cfg.skirtHeight / 2, 0);
+  parts.push(skirt);
+
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  merged.computeBoundingSphere();
+  merged.computeBoundingBox();
+  return merged;
+}
+
+/**
+ * Q13: the head of the dome — the lens ball, the barrel in front of it and the
+ * LED dot on its brow. The head is the part that turns, so its origin is the
+ * pivot it turns about (the centre of the lens ball), and its lens looks down
+ * -Z.
+ *
+ * Vertex-coloured: everything but the LED is painted `lensColor`, the LED is
+ * painted white, so the one material colour the dome writes per frame is the
+ * LED's state colour and nothing else on the head takes it.
+ *
+ * @param {object} cfg the CONFIG.cctv block
+ * @returns {object} a THREE.BufferGeometry with a `color` attribute
+ */
+export function cctvHeadGeometry(cfg) {
+  const r = cfg.headRadius;
+
+  // The lens ball: the eye.
+  const ball = painted(
+    new THREE.SphereGeometry(r, cfg.headSegments, cfg.headRows),
+    cfg.lensColor,
+  );
+
+  // The barrel: a short tube in front of the ball, along -Z.
+  const barrel = new THREE.CylinderGeometry(cfg.barrelRadius, cfg.barrelRadius * 1.12, cfg.barrelLength, cfg.barrelSides, 1, true);
+  barrel.rotateX(Math.PI / 2);
+  barrel.translate(0, 0, -(r * 0.9));
+  painted(barrel, cfg.lensColor);
+
+  // The LED: a small dot on the brow of the ball, so it faces where the lens
+  // faces. White, so the material colour is what shows.
+  const led = new THREE.SphereGeometry(cfg.ledRadius, cfg.ledSegments, cfg.ledRows);
+  led.translate(0, r * 0.55, -(r * 0.83));
+  painted(led, 0xffffff);
+
+  const parts = [ball, barrel, led];
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  merged.computeBoundingSphere();
+  merged.computeBoundingBox();
+  return merged;
+}
+
 /**
  * The floor-number display above the lift door, drawn to a canvas: the one
  * texture the look pass adds. Returns null where there is no DOM (the tests

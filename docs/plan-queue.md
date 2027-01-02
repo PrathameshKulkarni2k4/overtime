@@ -120,11 +120,11 @@ at this hour.
       positional, all captioned, and they wait rather than talk over a footstep or a lift you
       are standing at. 33 new tests. `src/audio/voices.js`, `src/audio/recipes.js`,
       `src/core/Game.js` (`NIGHT_CUE_TIMERS`).
-- [ ] **Q13 The camera that follows you** — a ceiling CCTV dome with a small red LED that
-      turns to face the player as they walk under it; the LED goes amber when the Manager is
-      on the same floor and red again when he is not. Purely a tell — it reads the state the
-      HUD already shows, it never catches you. `src/vfx/**`, `src/world/World.js`.
-      Acceptance: the dome tracks the player; the colour follows `manager.floor`.
+- [x] **Q13 The camera that follows you** — DONE: four ceiling domes a floor (flange + skirt +
+      lens ball + barrel + LED, 148 tris each, two InstancedMeshes = 2 draw calls). Every head
+      eases onto the player's eye (yaw + pitch clamped to ±1.2 rad) and the LED is red while
+      `manager.floor === floorNumber`, amber when it is not. No collision, no noise, no Manager
+      contact. +2 draw calls and +592 triangles a floor (69 / 16.4k at most). 14 tests.
 - [ ] **Q14 Open-plan cubicles** — desk clusters with fabric partition screens between them,
       so a floor reads as an open-plan office and, for the first time, the player can break
       the Manager's line of sight behind a screen. Partitions are solid cells (the prop
