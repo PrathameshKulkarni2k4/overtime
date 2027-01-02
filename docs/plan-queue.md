@@ -216,10 +216,12 @@ are closed.
       mid-cycle) and restores each to exactly its prior level. One call in `hud.onPause` and one
       in `hud.onResume`, so Esc, Start and the touch button all get it. Footsteps and one-shots
       untouched. 22 new tests.
-- [ ] **R7 The Manager round a cluster** — the greedy side-step gets him past one furniture
-      cell but not the floor-1 reception desk cluster. A bounded BFS (a few dozen cells, a
-      cost cap) when the straight step is blocked, so he walks round a desk cluster but not
-      across the building.
+- [x] **R7 The Manager round a cluster** — DONE: when the straight step and the greedy
+      side-step both fail he plans a 4-connected BFS (`src/entities/ManagerPath.js`, cap 48
+      cells, one search per 0.35 s) and walks the first step. Measured: (8,6)→(12,6) was
+      never caught (stuck 4.31 m away in a corner), now caught in 8.83 s after 36 expansions.
+      A wall still stops him (the search only plans around furniture). `CONFIG.manager`
+      gained `sideStepSeconds`, `pathBudgetCells`, `pathReplanSeconds`. 25 tests.
 - [ ] **R8 Walls occlude his sight** — today only the partitions block his line of sight; a
       wall does not. Make the map's `#` cells block it too (the same grid DDA). The biggest
       stealth change of the round — re-check the chase tests and the difficulty.
