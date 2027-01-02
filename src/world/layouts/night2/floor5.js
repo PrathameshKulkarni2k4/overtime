@@ -58,4 +58,11 @@ export const RECORDS_META = {
     { cx: 21, cz: 7 },
   ],
   dressing: RECORDS_DRESSING,
+  // Q14, the cubicle screens. One in the north-west room, two on the open
+  // archive floor, either side of the mid corridor.
+  partitions: [
+    { cx: 2, cz: 2 },
+    { cx: 14, cz: 9 },
+    { cx: 18, cz: 11 },
+  ],
 };

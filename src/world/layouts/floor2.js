@@ -49,4 +49,14 @@ export const FLOOR_2_META = {
     { cx: 11, cz: 12 },
     { cx: 20, cz: 7 },
   ],
+  // Q14, the open-plan cubicles. Two screens stand in the desk bays of the open
+  // plan (the 2x2 bays at cz 9-10, one cell in from the corridor) and two in
+  // the south rooms. The north-west room is left alone: its only way out is the
+  // chain (2,2) - (1,2) - (1,5) - (3,6), so a screen there would seal the lift.
+  partitions: [
+    { cx: 14, cz: 9 },
+    { cx: 19, cz: 9 },
+    { cx: 6, cz: 13 },
+    { cx: 20, cz: 13 },
+  ],
 };

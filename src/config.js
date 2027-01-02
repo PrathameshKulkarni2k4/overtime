@@ -510,6 +510,33 @@ export const CONFIG = {
     // zero-length vector (the player standing directly under it).
     minDistance: 0.05,
   },
+  // Q14, the open-plan cubicles. A fabric partition screen about a metre tall
+  // that stands on the edge of its cell, so a floor reads as an open-plan
+  // office and the player can duck behind a screen and out of the Manager's
+  // line of sight. The cells are the layout's (`partitions` in the floor meta),
+  // the geometry is built in src/world/Kit.js (partitionScreenGeometry) and
+  // instanced once per floor in src/world/World.js (buildPartitions).
+  cubicles: {
+    enabled: true,
+    // The screen: ~1 m tall, so it clears the desk tops (0.75 m) and reads as a
+    // cubicle divider, and stays under the eye line (1.6 m) so you can still
+    // see the room over it.
+    height: 1.0,          // the fabric panel
+    railHeight: 0.05,     // the cap rail on top of it: the whole screen is 1.05 m
+    width: 1.86,          // a 2 m cell, less a 7 cm gap at each end
+    thickness: 0.06,
+    footWidth: 0.12,      // the two feet that stand it on the carpet
+    footDepth: 0.34,
+    // The look: a blue-grey wool screen in a pale frame. Both are vertex
+    // colours on one geometry, so the whole floor's screens are one material
+    // and one draw call.
+    fabricColor: 0x4a5a68,
+    frameColor: 0x9aa5b1,
+    roughness: 0.95,
+    metalness: 0.05,
+    // The ceiling on one screen's geometry, in triangles: five boxes is 60.
+    maxTriangles: 100,
+  },
   // The look (M4): the renderer, the post chain and the quality presets. Every
   // number the render module uses is here; src/render/** reads them and keeps
   // no copy (design book chapters 24, 25 and 34).

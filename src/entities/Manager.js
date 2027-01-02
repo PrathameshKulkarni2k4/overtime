@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { moveWithCollision } from '../world/Collision.js';
+import { partitionCellsFor } from '../world/layouts/index.js';
 import { createManagerModel } from './ManagerModel.js';
 import { newSideMemory, stepAround, tickSideMemory } from './ManagerStep.js';
 
@@ -59,6 +60,68 @@ function originFor(noise, floor) {
   return noise.origin ?? { x: 0, z: 0 };
 }
 
+/**
+ * Q14: does a solid cell stand between two points?
+ *
+ * The Manager has no eyes and no renderer — his sight has always been a cone
+ * and a range (canSee). This is the third term: a walk of the straight line
+ * between his eye and the player's, cell by cell (a grid DDA, not a sample, so
+ * a thin corner is never stepped over), against the set of cells a cubicle
+ * partition stands in (Manager.sightBlockers).
+ *
+ * The cell each end stands in is never tested: the player cannot be in a
+ * blocked cell (collision) and the Manager's own cell is where he is standing.
+ *
+ * @param {Set<string>|null} blocked "cx,cz" keys of the cells that block sight
+ * @param {number} cell the cell size in metres
+ * @param {{x:number,z:number}} from
+ * @param {{x:number,z:number}} to
+ * @returns {boolean} true when the line of sight is broken
+ */
+export function sightBlocked(blocked, cell, from, to) {
+  if (!blocked || blocked.size === 0) return false;
+  // In grid units: cell (cx,cz) covers [cx, cx+1) x [cz, cz+1).
+  const x0 = from.x / cell;
+  const z0 = from.z / cell;
+  const x1 = to.x / cell;
+  const z1 = to.z / cell;
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  if (Math.abs(dx) < 1e-9 && Math.abs(dz) < 1e-9) return false;
+
+  let cx = Math.floor(x0);
+  let cz = Math.floor(z0);
+  const endX = Math.floor(x1);
+  const endZ = Math.floor(z1);
+  if (cx === endX && cz === endZ) return false;
+
+  const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+  const stepZ = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+  // How far along the line (as a fraction of it) one cell is crossed.
+  const nextX = stepX > 0 ? (cx + 1 - x0) / dx : stepX < 0 ? (cx - x0) / dx : Infinity;
+  const nextZ = stepZ > 0 ? (cz + 1 - z0) / dz : stepZ < 0 ? (cz - z0) / dz : Infinity;
+  const stepCellX = stepX === 0 ? Infinity : Math.abs(1 / dx);
+  const stepCellZ = stepZ === 0 ? Infinity : Math.abs(1 / dz);
+
+  let tX = nextX;
+  let tZ = nextZ;
+  // One step per cell the line crosses; the guard is the number of cells it can
+  // possibly cross, so the walk always ends.
+  const guard = Math.abs(endX - cx) + Math.abs(endZ - cz) + 2;
+  for (let i = 0; i < guard; i++) {
+    if (tX < tZ) {
+      cx += stepX;
+      tX += stepCellX;
+    } else {
+      cz += stepZ;
+      tZ += stepCellZ;
+    }
+    if (cx === endX && cz === endZ) return false; // the player's own cell
+    if (blocked.has(`${cx},${cz}`)) return true;
+  }
+  return false;
+}
+
 export class Manager {
   /**
    * @param {THREE.Scene} scene
@@ -94,6 +157,14 @@ export class Manager {
     // Q6: which side of an obstacle he is hugging in chase and investigate,
     // and for how long. ManagerStep.js owns the rule.
     this.sideStep = newSideMemory();
+    // Q14: the cells a solid thing stands in ("cx,cz"), from the floor's World
+    // — Game sets it on every floor load (`manager.blocked = world.blocked`).
+    // The sight rule reads the partition cells out of it (sightBlockers); null
+    // means nothing blocks his sight.
+    this.blocked = null;
+    // The floor the cached partition cells were read for, and the cells.
+    this.sightFloor = null;
+    this.sightCells = null;
     // Q9, night 2: the lift wait. He stands at a lift once a night for
     // CONFIG.manager.liftWaitSeconds; `liftWaitUsed` is what makes it once,
     // and `liftWaitAt` is the spot he was sent to. Night 1 never sets either.
@@ -148,8 +219,44 @@ export class Manager {
   }
 
   /**
-   * Can he see the player: inside the sight cone, not hiding, and no further
-   * than the sight range the torch gives him.
+   * Q14: the cells that break his line of sight — the cubicle partitions
+   * standing on the floor he is on, and nothing else.
+   *
+   * Two lists meet here. The layout names the cells a screen may stand on
+   * (`partitions` in the floor meta), read back from the map he was given
+   * (partitionCellsFor); World puts the cells it actually placed into the
+   * blocked set Game hands him. The intersection is the screens that are
+   * standing: a cell the placement rule refused is not in `blocked` and so
+   * blocks nothing.
+   *
+   * It is deliberately not the whole blocked set. The furniture — a desk, a
+   * filing cabinet — stays see-through: the Q6 chase tests (manager-path) put a
+   * furniture cell on his line and require him to keep the chase and walk round
+   * it, which is the behaviour the game was tuned on. A screen is different: it
+   * is a metre of fabric and the player is meant to hide behind it.
+   * @returns {Set<string>|null} "cx,cz" keys, or null when nothing blocks him
+   */
+  sightBlockers() {
+    if (!this.blocked || this.blocked.size === 0) return null;
+    if (this.sightFloor !== this.grid) {
+      this.sightFloor = this.grid;
+      this.sightCells = partitionCellsFor(this.grid);
+    }
+    if (!this.sightCells || this.sightCells.size === 0) return null;
+    const standing = new Set();
+    for (const key of this.sightCells) {
+      if (this.blocked.has(key)) standing.add(key);
+    }
+    return standing.size ? standing : null;
+  }
+
+  /**
+   * Can he see the player: inside the sight cone, not hiding, no further than
+   * the sight range the torch gives him, and — since Q14 — with no cubicle
+   * partition standing between them.
+   *
+   * A Manager with no blocked set (the unit tests build one bare) is unchanged:
+   * cone and range only.
    * @param {{position: {x:number,z:number}, hidden?: boolean}} player
    * @param {boolean} torchOn
    * @returns {boolean}
@@ -164,7 +271,11 @@ export class Manager {
     if (dist < 0.001) return true;
     const half = THREE.MathUtils.degToRad(CONFIG.manager.sightFovDegrees) / 2;
     const cos = (dx * Math.sin(this.facingYaw) + dz * Math.cos(this.facingYaw)) / dist;
-    return cos >= Math.cos(half);
+    if (cos < Math.cos(half)) return false;
+    // Q14: the cone and the range are not enough — a cubicle screen in the way
+    // is the end of his sight.
+    if (sightBlocked(this.sightBlockers(), CONFIG.cell, this.position, player.position)) return false;
+    return true;
   }
 
   /**

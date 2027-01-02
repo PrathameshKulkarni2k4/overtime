@@ -323,7 +323,13 @@ describe('M6 floor budget', () => {
       // One draw call per prop type and one for its shadow, whatever the count:
       // a floor of 250 placements is still ~60 draw calls.
       expect(world.propPlacements.length, `floor ${n} placements`).toBeGreaterThan(150);
-      expect(drawCalls, `floor ${n} draw calls`).toBeLessThan(70);
+      // The pin was < 70 until Q14. The cubicle partitions are ONE InstancedMesh
+      // per floor — one draw call, not one per screen — so floors 1, 2, 3 and 5
+      // went 69 -> 70 and floor 4 went 65 -> 66. The real budget is
+      // CONFIG.render.drawCallBudget (120), which the test above holds; this
+      // pin is the dressing's own regression alarm, moved by exactly the one
+      // draw call the partitions cost and no more.
+      expect(drawCalls, `floor ${n} draw calls`).toBeLessThan(71);
       world.dispose();
     }
   });

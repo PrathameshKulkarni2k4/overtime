@@ -49,4 +49,13 @@ export const FLOOR_5_META = {
     { cx: 11, cz: 12 },
     { cx: 20, cz: 7 },
   ],
+  // Q14, the open-plan cubicles. Two screens divide the north-west desk cluster
+  // (the desks at cz 1), one stands in the middle of the open-plan bullpen the
+  // corridor runs round, and one in the south-east room.
+  partitions: [
+    { cx: 2, cz: 3 },
+    { cx: 5, cz: 5 },
+    { cx: 12, cz: 8 },
+    { cx: 16, cz: 13 },
+  ],
 };

@@ -60,4 +60,12 @@ export const THEATRE_META = {
     { cx: 20, cz: 7 },
   ],
   dressing: THEATRE_DRESSING,
+  // Q14, the cubicle screens. One in the north-west room, two in the middle of
+  // the big open-plan floor, one in the south-east room.
+  partitions: [
+    { cx: 4, cz: 3 },
+    { cx: 12, cz: 9 },
+    { cx: 15, cz: 10 },
+    { cx: 16, cz: 13 },
+  ],
 };

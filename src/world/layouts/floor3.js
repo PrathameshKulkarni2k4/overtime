@@ -50,4 +50,13 @@ export const FLOOR_3_META = {
     { cx: 11, cz: 9 },
     { cx: 21, cz: 11 },
   ],
+  // Q14, the open-plan cubicles. One screen divides the north-west desk cluster
+  // (the row of desks at cz 1) from the task desk, two stand on the open-plan
+  // floor either side of the mid corridor, and one in the south-east room.
+  partitions: [
+    { cx: 3, cz: 3 },
+    { cx: 4, cz: 9 },
+    { cx: 15, cz: 9 },
+    { cx: 19, cz: 13 },
+  ],
 };

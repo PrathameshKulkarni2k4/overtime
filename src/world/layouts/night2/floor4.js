@@ -57,4 +57,12 @@ export const PHARMACY_META = {
     { cx: 20, cz: 7 },
   ],
   dressing: PHARMACY_DRESSING,
+  // Q14, the cubicle screens. One in the north-west room, two across the
+  // dispensary floor either side of the mid corridor, one in the south room.
+  partitions: [
+    { cx: 4, cz: 2 },
+    { cx: 12, cz: 9 },
+    { cx: 16, cz: 11 },
+    { cx: 20, cz: 14 },
+  ],
 };

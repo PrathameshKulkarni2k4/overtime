@@ -125,12 +125,11 @@ at this hour.
       eases onto the player's eye (yaw + pitch clamped to ±1.2 rad) and the LED is red while
       `manager.floor === floorNumber`, amber when it is not. No collision, no noise, no Manager
       contact. +2 draw calls and +592 triangles a floor (69 / 16.4k at most). 14 tests.
-- [ ] **Q14 Open-plan cubicles** — desk clusters with fabric partition screens between them,
-      so a floor reads as an open-plan office and, for the first time, the player can break
-      the Manager's line of sight behind a screen. Partitions are solid cells (the prop
-      collision rule) and never on a reserved cell or the patrol corridor.
-      `src/world/Kit.js`, `src/world/layouts/*.js`. Acceptance: a floor has at least three
-      partitions; the reachability test still passes.
+- [x] **Q14 Open-plan cubicles** — DONE: a fabric partition screen (60 tris) in `Kit.js`, one
+      InstancedMesh a floor (1 draw call), 3–4 placed per floor on both buildings and refused on
+      any reserved cell, the patrol corridor or an escalated loop leg. They are solid cells, and
+      `Manager.canSee` now runs a grid DDA: the partition and only the partition blocks his
+      sight (furniture stays see-through). 29 new tests; the dressing draw-call pin moved 70 → 71.
 - [ ] **Q15 The inbox is the tension** — a new-mail chime and a small unread counter when an
       email arrives; the sender line on the email panel; the 9:00 am countdown beside the
       clock, so the deadline is always on screen. `src/ui/Hud.js`, `src/ui/strings.js`,

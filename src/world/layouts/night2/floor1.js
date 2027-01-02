@@ -58,4 +58,13 @@ export const TRIAGE_META = {
     { cx: 20, cz: 7 },
   ],
   dressing: TRIAGE_DRESSING,
+  // Q14, the cubicle screens of the open plan. One stands in the north-west
+  // waiting room, one in a bay of the open plan, one in the south-east room, a
+  // cell in from the corridor. The Annexe is a hospital wing, so these read as
+  // the fabric privacy screens the bays were divided with.
+  partitions: [
+    { cx: 7, cz: 2 },
+    { cx: 13, cz: 9 },
+    { cx: 20, cz: 13 },
+  ],
 };

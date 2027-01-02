@@ -1111,6 +1111,53 @@ export function cctvHeadGeometry(cfg) {
   return merged;
 }
 
+// --------------------------------------------------- Q14: cubicle partition
+
+/**
+ * Q14: the cubicle partition — a fabric screen about a metre tall that stands
+ * on the north edge of its cell, so a run of them reads as the dividers of an
+ * open-plan desk cluster and a player can duck behind one.
+ *
+ * One geometry, one material: the fabric panel is painted `fabricColor` and the
+ * rails and feet `frameColor` as vertex colours, so a whole floor's worth of
+ * screens is one InstancedMesh and one draw call (World.buildPartitions).
+ *
+ * Five boxes, 60 triangles: a screen is a silhouette, not a model.
+ *
+ * Local space: the origin is the centre of the cell on the slab, the panel runs
+ * along X on the cell's north edge (z = -cell / 2), and a quarter turn about Y
+ * turns it onto any other edge.
+ *
+ * @param {object} cfg the CONFIG.cubicles block
+ * @param {number} cell the cell size in metres
+ * @returns {object} a THREE.BufferGeometry with a `color` attribute
+ */
+export function partitionScreenGeometry(cfg, cell) {
+  const { width, height, railHeight, thickness, footWidth, footDepth } = cfg;
+  const z = -(cell / 2) + thickness / 2;
+  const base = 0.08; // the panel starts just above the bottom rail
+
+  // The fabric: one panel, floor to rail.
+  const fabric = [
+    painted(box(width, height - base, thickness, 0, base + (height - base) / 2, z), cfg.fabricColor),
+  ];
+
+  // The frame: the cap rail, the bottom rail and the two feet that stand it up.
+  const frame = [
+    painted(box(width, railHeight, thickness + 0.03, 0, height + railHeight / 2, z), cfg.frameColor),
+    painted(box(width, 0.06, thickness + 0.02, 0, 0.05, z), cfg.frameColor),
+    painted(box(footWidth, 0.05, footDepth, -(width / 2 - footWidth / 2), 0.025, z), cfg.frameColor),
+    painted(box(footWidth, 0.05, footDepth, width / 2 - footWidth / 2, 0.025, z), cfg.frameColor),
+  ];
+
+  const parts = [...fabric, ...frame];
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  merged.computeBoundingSphere();
+  merged.computeBoundingBox();
+  return merged;
+}
+
 /**
  * The floor-number display above the lift door, drawn to a canvas: the one
  * texture the look pass adds. Returns null where there is no DOM (the tests

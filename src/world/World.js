@@ -15,6 +15,7 @@ import {
   mergeByMaterial,
   cctvBodyGeometry,
   cctvHeadGeometry,
+  partitionScreenGeometry,
   triangleCount,
 } from './Kit.js';
 import { FLOOR_1, FLOOR_1_PATROL, FLOOR_1_META } from './layouts/floor1.js';
@@ -606,6 +607,11 @@ export class World {
     this.dado = null;
     // Q13: the ceiling CCTV domes — { body, head, domes, material, led, ... }.
     this.cctv = null;
+    // Q14: the cubicle partitions. `partitions` is the cells that were actually
+    // placed (the layout's list, less any cell the placement rule refused) and
+    // `partitionsMesh` is the one InstancedMesh they are drawn with.
+    this.partitions = [];
+    this.partitionsMesh = null;
     // The hiding spots on this floor: { id, kind, x, z } in world metres.
     this.hideSpots = [];
     // The floor's entry in FLOORS, so the dressing knows its name and lamp cells.
@@ -662,6 +668,10 @@ export class World {
     // Q13: the ceiling domes go up after the dressing, so they take no cell the
     // furniture already stands on.
     this.buildCctv();
+    // Q14: the cubicle partitions last of all: they block their cell like a
+    // solid prop, so they are chosen against the blocked set the dressing has
+    // already produced and checked against the reachability the floor needs.
+    this.buildPartitions();
   }
 
   /** One InstancedMesh, one instance per '#' cell of the grid. */
@@ -1292,6 +1302,124 @@ export class World {
     return { led: cctv.led, managerHere: cctv.managerHere };
   }
 
+  // -------------------------------------------------- Q14: cubicle partitions
+
+  /**
+   * Q14: the cells the layout gives to cubicle partitions, straight from the
+   * floor meta (`partitions` in the layout file). Data, not code: the level
+   * designer names the cells, and the rule below decides whether each one is
+   * allowed to stand.
+   * @returns {Array<{cx:number,cz:number}>}
+   */
+  partitionCandidates() {
+    return this.entry?.partitions ?? [];
+  }
+
+  /**
+   * Q14: which of the layout's partition cells may actually stand.
+   *
+   * A screen blocks its cell the way a solid prop does (the prop collision
+   * rule), so a candidate is refused when it is:
+   *   - a wall cell, or off the map;
+   *   - a reserved cell — the lift, the task object, a hiding spot, a lamp, the
+   *     spawn, a patrol waypoint or a doorway (World.reservedCells);
+   *   - on the Manager's patrol corridor, or on a leg of a shortened loop the
+   *     escalation builds once a task is filed (patrolClearance) — he walks the
+   *     legs straight and has no pathfinding, so a screen in a leg stops him
+   *     mid-leg;
+   *   - a fixture cell (the reception desk), or already blocked by a prop;
+   *   - a cell that breaks reachability: the lift, the task, the spawn and every
+   *     hiding spot must still be reachable from the spawn with the screens in
+   *     the blocked set.
+   *
+   * Cells are tested in the order the layout lists them, and each accepted cell
+   * counts against the ones after it, so the rule is decided on the floor the
+   * player will actually walk.
+   * @returns {Array<{cx:number,cz:number}>} the cells that stand
+   */
+  placePartitions() {
+    const reserved = this.reservedCells();
+    const corridor = this.patrolClearance();
+    const fixtures = this.fixtureCells();
+    const spawn = this.spawnCell();
+    const needed = [this.features.lift, this.features.task, spawn, ...(this.features.hides ?? [])]
+      .filter(Boolean);
+    const trial = new Set(this.blocked);
+    const placed = [];
+    for (const cell of this.partitionCandidates()) {
+      const key = `${cell.cx},${cell.cz}`;
+      if (gridAt(this.grid, cell.cx, cell.cz) === '#') continue;
+      if (reserved.has(key) || corridor.has(key) || fixtures.has(key) || trial.has(key)) continue;
+      trial.add(key);
+      const reach = reachableCells(this.grid, spawn, trial);
+      const sound = needed.every((at) => reach.has(`${at.cx},${at.cz}`));
+      if (!sound) {
+        trial.delete(key);
+        continue;
+      }
+      placed.push({ cx: cell.cx, cz: cell.cz });
+    }
+    return placed;
+  }
+
+  /**
+   * Q14: the cubicle partitions of this floor — one InstancedMesh for the whole
+   * floor, one instance per screen, one draw call whatever the count.
+   *
+   * The screen is a fabric panel about a metre tall standing on the edge of its
+   * cell, turned to face the Manager's route the way an open-plan prop does
+   * (rotationTowardRoute), so the panel stands between the route and the cell
+   * behind it: that is the side the player ducks into.
+   *
+   * The mesh is flagged `userData.shell` for the same reason the ceiling domes
+   * are: it is a layout feature, not a prop type, so the dressing's per-type
+   * accounting (one mesh and one shadow per type) does not count it.
+   *
+   * Every placed cell goes into `blocked`, so the player cannot walk through a
+   * screen — and, since Q14, the Manager cannot see through one either: his
+   * sight rule (Manager.sightBlockers) takes the partition cells of this floor
+   * and keeps the ones standing in this set.
+   * @returns {object|null} the floor's partition mesh, or null when there are none
+   */
+  buildPartitions() {
+    const cfg = CONFIG.cubicles;
+    this.partitions = [];
+    if (!cfg?.enabled) return null;
+    const cells = this.placePartitions();
+    if (!cells.length) return null;
+    this.partitions = cells;
+    for (const cell of cells) this.blocked.add(`${cell.cx},${cell.cz}`);
+
+    const mesh = new THREE.InstancedMesh(
+      partitionScreenGeometry(cfg, this.cell),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: cfg.roughness,
+        metalness: cfg.metalness,
+      }),
+      cells.length,
+    );
+    mesh.userData.shell = true;
+    mesh.name = 'cubicle-partitions';
+
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1, 1, 1);
+    const up = new THREE.Vector3(0, 1, 0);
+    cells.forEach((cell, i) => {
+      const at = this.center(cell);
+      q.setFromAxisAngle(up, this.rotationTowardRoute(cell.cx, cell.cz));
+      m.compose(p.set(at.x, 0, at.z), q, s);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere?.();
+    this.group.add(mesh);
+    this.partitionsMesh = mesh;
+    return mesh;
+  }
+
   /**
    * The cells the shell itself stands on: a fixture from the layout meta that
    * takes its cell the way a solid prop does. The set dressing never lands on
@@ -1374,6 +1502,40 @@ export class World {
     return set;
   }
 
+  /**
+   * Q14: every cell the Manager can be made to walk — the full patrol loop's
+   * corridor, and the corridor of every shortened loop escalation builds once
+   * tasks are filed.
+   *
+   * A filed task takes a waypoint off the loop (routeLength), so the loop
+   * closes on a NEW leg, and on floors 2, 4 and 5 that closing leg is a
+   * diagonal across the open plan that the full loop never walks. A cubicle
+   * screen on one of those cells would stop him mid-leg exactly as one on the
+   * corridor would, so the partition rule clears this set, not just the loop.
+   * @returns {Set<string>} "cx,cz" keys
+   */
+  patrolClearance() {
+    const set = this.patrolCorridor();
+    const route = this.entry?.patrol ?? [];
+    if (!route.length) return set;
+    const { routeWaypointsMin, routeWaypointsPerTask } = CONFIG.manager;
+    for (let filed = 1; filed <= route.length; filed++) {
+      const keep = Math.max(routeWaypointsMin, route.length - filed * routeWaypointsPerTask);
+      const leg = route.slice(0, keep);
+      if (leg.length < 2) continue;
+      for (let i = 0; i < leg.length; i++) {
+        const a = leg[i];
+        const b = leg[(i + 1) % leg.length];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.cx - a.cx, b.cz - a.cz) * 8));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          set.add(`${Math.round(a.cx + (b.cx - a.cx) * t)},${Math.round(a.cz + (b.cz - a.cz) * t)}`);
+        }
+      }
+    }
+    return set;
+  }
+
   /** The cell a dressing anchor names, or null for the open-plan floor. */
   anchorCell(anchor) {
     if (anchor === 'lift') return this.features.lift ?? null;
@@ -1427,6 +1589,10 @@ export class World {
     // A fixture the shell stands on its cell takes it the way a solid prop
     // does: the dressing leaves it alone (see fixtureCells()).
     for (const key of this.fixtureCells()) used.add(key);
+    // Q14: nor does it stand on a cell the layout has given to a cubicle
+    // partition. The partition is a screen of the open plan, not a dressing
+    // prop, so the cell is spoken for before the dressing plan is read.
+    for (const cell of this.partitionCandidates()) used.add(`${cell.cx},${cell.cz}`);
     const wallUsed = new Set();
     const placements = [];
     const put = (type, cx, cz, rotation, mount) => {

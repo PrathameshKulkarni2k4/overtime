@@ -58,4 +58,11 @@ export const WARD_META = {
     { cx: 20, cz: 7 },
   ],
   dressing: WARD_DRESSING,
+  // Q14, the cubicle screens. One in the north-west ward, one in the open plan
+  // between the two bays, one in the south corridor's far room.
+  partitions: [
+    { cx: 6, cz: 2 },
+    { cx: 13, cz: 8 },
+    { cx: 19, cz: 14 },
+  ],
 };

@@ -54,4 +54,15 @@ export const FLOOR_1_META = {
   fixtures: [
     { type: 'receptionDesk', cx: 13, cz: 6 },
   ],
+  // Q14, the open-plan cubicles. The cells a fabric partition screen stands on.
+  // Two of them divide the north-west desk cluster (the row of desks at cz 1)
+  // into cubicles, and two stand in the south rooms, one cell in from the
+  // corridor: a player who ducks into the row behind one is out of the
+  // Manager's line of sight as he walks cz 11 past them.
+  partitions: [
+    { cx: 2, cz: 2 },
+    { cx: 5, cz: 5 },
+    { cx: 10, cz: 13 },
+    { cx: 20, cz: 13 },
+  ],
 };
