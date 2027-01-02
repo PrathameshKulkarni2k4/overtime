@@ -1,0 +1,39 @@
+
+serving dist at http://127.0.0.1:42501/overtime/
+
+  ok   the page loads at the /overtime/ base path  — http://127.0.0.1:42501/overtime/
+  ..   WebGL renderer in this browser  — ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) (WebGL 2.0 (OpenGL ES 3.0 Chromium))
+  ok   the title overlay is up and reads OVERTIME  — "OVERTIME"
+  FAIL clicking the title takes the overlay down
+  ok   the canvas fills the viewport  — 1280 x 720
+  ok   the HUD clock reads 8:14 pm when the night starts (the title is clicked)  — "8:14 pm" 8410 ms after navigation: the clock ran behind the title overlay
+  FAIL the HUD clock is running (it has moved on 3 s later)  — 8:14 pm -> 8:14 pm
+  FAIL the HUD keycard reads KEYCARD 1  — "KEYCARD 0"
+  ok   the HUD objective line is filled  — "Objective: Floor 1 · Hold E at the printer"
+  FAIL the HUD build stamp names v0.5.1 and a build time  — "v1.0.0 · built 2027-01-02 02:13 UTC"
+  ok   the HUD Manager state reads patrol  — "patrol"
+  ..   the noise bar width  — ""
+  ..   no subtitle on screen at the 3 s mark  — hidden=true
+  FAIL holding Tab opens the email panel
+  ok   the email panel shows the first email (sender, subject, body)  — {"from":"From: Facilities","subject":"Subject: Re: printer access","body":"The printer on your floor has been decommissioned.\nPlease us"}
+  ok   releasing Tab closes the email panel again
+  FAIL Esc opens the pause screen
+  ok   the pause screen has its heading and the control map  — "Paused", 8 control rows
+  ok   every option has a label and a readout  — mouseSensitivity=0.0022 invertY=Off fov=72° headBob=100% reduceFlicker=Off subtitles=On hudScale=100% holdToInteract=Hold difficulty=Standard quality=Medium
+  ok   the clock does not run while the pause screen is up  — 8:14 pm -> 8:14 pm
+  ok   changing one option moves its readout and the store  — HUD scale 100% -> 120%, --hud-scale = 1.2
+  ..   the settings saved to localStorage  — {"mouseSensitivity":0.0022,"invertY":false,"fov":72,"headBob":100,"reduceFlicker":false,"subtitles":true,"hudScale":120,"holdToInteract":"hold","difficulty":"standard","quality":"medium"}
+  ..   the pointer lock was released by Esc  — the resume click is a plain mouse click
+file:///usr/lib/node_modules/puppeteer-core/lib/esm/puppeteer/api/ElementHandle.js:692
+                throw new Error('Node is either not clickable or not an Element');
+                      ^
+
+Error: Node is either not clickable or not an Element
+    at CdpElementHandle.clickablePoint (file:///usr/lib/node_modules/puppeteer-core/lib/esm/puppeteer/api/ElementHandle.js:692:23)
+    at async CdpElementHandle.<anonymous> (file:///usr/lib/node_modules/puppeteer-core/lib/esm/puppeteer/api/ElementHandle.js:118:20)
+    at async CdpElementHandle.click (file:///usr/lib/node_modules/puppeteer-core/lib/esm/puppeteer/api/ElementHandle.js:722:30)
+    at async CdpElementHandle.<anonymous> (file:///usr/lib/node_modules/puppeteer-core/lib/esm/puppeteer/api/ElementHandle.js:129:24)
+    at async CdpFrame.click (file:///usr/lib/node_modules/puppeteer-core/lib/esm/puppeteer/api/Frame.js:749:17)
+    at async file:///scratch/work/overtime/overtime/scripts/qa/smoke.mjs:260:1
+
+Node.js v20.20.2

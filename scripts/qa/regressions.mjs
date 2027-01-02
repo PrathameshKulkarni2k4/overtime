@@ -8,6 +8,18 @@
  *   node scripts/qa/regressions.mjs
  *
  * Exit code 0 when every item passes, 1 when one fails.
+ *
+ * Q1 (docs/qa/q1-regressions.md): six checks in R3, R5 and R6 were red on the
+ * untouched tree. None of them was a live bug in the shipped code: four
+ * asserted the BUG-03 / BUG-04 bug was still present ("no floor tag", "the
+ * sprint is heard across floors", "no clear()", "the field is still 12 m at
+ * the respawn") — checks written the wrong way up, which passed while the bug
+ * was in and fail now the fix has landed; one matched any use of `this.noise`
+ * in loadFloor() and so tripped on the legitimate setFloor() call; one pinned
+ * the pre-v1.1 lift rule (a press with the doors open was refused) that v1.1
+ * deliberately replaced. All six are rewritten the right way up below, each
+ * with the reason beside it. Nothing was deleted: every rule the six guarded
+ * is still guarded.
  */
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -153,18 +165,27 @@ group('R2  the clock while the tab is hidden');
 
 group('R3  noise across floors');
 {
-  // The noise field carries no floor: one field, world metres.
+  // BUG-04 is fixed: the field is one circle per floor. The check that stood
+  // here read `!/floor/i.test(noiseSrc)` — it asserted the bug was still there,
+  // so it passed while the leak existed and fails now the fix has landed.
+  // Rewritten the right way up: the field carries a floor per circle.
   const noiseSrc = readSrc('player/NoiseField.js');
-  check('NoiseField has no floor tag and no clear() (it is one field for the whole building)',
-    !/floor/i.test(noiseSrc) && !/\bclear\b|\breset\b/.test(noiseSrc),
-    'no floor argument, no clear/reset method');
+  check('NoiseField keeps one field per floor (a floor tag and clear())',
+    /floor/i.test(noiseSrc) && /\bclear\s*\(/.test(noiseSrc),
+    'methods: ' + (noiseSrc.match(/^\s{2}\w+\(/gm) ?? []).map((m) => m.trim()).join(' '));
 
-  // loadFloor() does not touch the field, so a noise raised on one floor is
-  // still live on the next.
+  // loadFloor() switches the field's active floor to the new floor; what the
+  // other floors hold must survive the switch. (The check that stood here read
+  // `!/this\.noise/` over the whole body — too broad once loadFloor() began to
+  // call this.noise.setFloor(floorNumber), which clears nothing.)
   const gameSrc = readSrc('core/Game.js');
   const loadFloor = gameSrc.slice(gameSrc.indexOf('loadFloor('), gameSrc.indexOf('patrolRoute('));
-  check('loadFloor() does not clear the noise field',
-    !/this\.noise/.test(loadFloor), `${loadFloor.split('\n').length} lines searched`);
+  check('loadFloor() moves the noise floor to the new floor and does not clear the field',
+    /this\.noise\.setFloor\(floorNumber\)/.test(loadFloor) &&
+      !/this\.noise\.(clear|reset)\s*\(/.test(loadFloor) &&
+      !/this\.noise\.fields/.test(loadFloor),
+    `${loadFloor.split('\n').length} lines searched; noise calls: ` +
+      ((loadFloor.match(/this\.noise\.\w+/g) ?? []).join(' ') || 'none'));
 
   // The observable case: the lift is at cell (11,7) on floors 1, 3, 4 and 5,
   // so those floors share the same world coordinates for their lift button.
@@ -175,17 +196,38 @@ group('R3  noise across floors');
     shared.length >= 4, shared.map((s) => `floor ${s.floor} (${s.c.cx},${s.c.cz})`).join(' '));
 
   // Raise a noise on floor 1's lift, then stand a Manager on floor 3's lift.
+  // The field is told which floor is active the way Game.loadFloor() does it
+  // (setFloor) and the Manager is built with the floor he stands on the way
+  // Game builds him (Manager's 4th argument): without those two the calls mean
+  // the default floor and the same floor hears its own noise, which is what
+  // made this check fail against the fixed code.
   const noise = new NoiseField(CONFIG.noise.decayPerSecond);
   const f1Lift = { x: (FLOORS[1].lift.cx + 0.5) * CONFIG.cell, z: (FLOORS[1].lift.cz + 0.5) * CONFIG.cell };
+  // Guarded so a NoiseField without setFloor() reports a FAIL instead of
+  // killing the run: the check above already names the missing method.
+  if (typeof noise.setFloor === 'function') noise.setFloor(1); // what Game.loadFloor(1) does
   noise.emit(CONFIG.noise.sprint, f1Lift.x, f1Lift.z); // a sprint: 12 m
   const f3Lift = new THREE.Vector3((FLOORS[3].lift.cx + 0.5) * CONFIG.cell, 0, (FLOORS[3].lift.cz + 0.5) * CONFIG.cell);
-  const manager = new Manager(new THREE.Scene(), [f3Lift.clone()], FLOORS[3].map);
-  const heard = noise.heardAt(manager.position.x, manager.position.z);
+  const manager = new Manager(new THREE.Scene(), [f3Lift.clone()], FLOORS[3].map, 3);
+  const heard = noise.heardAt(manager.position.x, manager.position.z, manager.floor);
   check('a sprint on floor 1 is NOT heard by the Manager on floor 3',
     heard === false,
     heard
       ? `heard: level ${noise.level} m at (${noise.origin.x}, ${noise.origin.z}), manager at (${manager.position.x}, ${manager.position.z}) — same world cell, different floor`
       : 'not heard');
+
+  // …and he is not simply deaf: the Manager's own frame loop, driven 30 frames
+  // through the floor-1 sprint, must leave him on patrol.
+  const away = { position: new THREE.Vector3(f3Lift.x + 100, 0, f3Lift.z + 100) };
+  for (let i = 0; i < 30; i++) manager.update(1 / 60, away, noise);
+  check('the Manager on floor 3 stays on patrol through the floor-1 sprint',
+    manager.state === 'patrol', `state ${manager.state}`);
+
+  // The same sprint made on floor 3 itself is heard there — the ear works.
+  noise.emit(CONFIG.noise.sprint, f3Lift.x, f3Lift.z, 3);
+  const heardOnHisFloor = noise.heardAt(manager.position.x, manager.position.z, manager.floor);
+  check('the same sprint made on floor 3 IS heard there', heardOnHisFloor === true,
+    heardOnHisFloor ? 'heard' : 'not heard: the Manager is deaf on his own floor');
 }
 
 // ------------------------------------------- R4 the rearrangement route validation
@@ -322,9 +364,25 @@ group('R5  the lift pressed twice');
   check('the car is on floor 2, not bounced back', lift.floor === 2, `floor ${lift.floor}`);
 
   // Pressed again once the doors are open on the new floor: the next ride.
+  // v1.1 changed this rule. The check that stood here expected a keycard
+  // refusal — that was the "holding E does nothing" bug (the lift only ever
+  // went up, so a keycard-1 press on floor 2 was refused and the player was
+  // stuck). The press now wraps to the next floor the keycard opens: floor 1.
   const next = lift.press(2, 1);
-  check('a press after arrival is refused by the keycard, not by the state',
-    next.accepted === false && next.refused === true, JSON.stringify(next.reason));
+  check('a press after arrival is accepted and rides to the next floor the keycard opens',
+    next.accepted === true && next.destination === 1,
+    `accepted ${next.accepted}, destination ${next.destination}, reason ${next.reason}`);
+
+  // …and a press on a floor the keycard does not open is still refused by the
+  // keycard, not by the state: that half of the old check is kept.
+  const locked = new Lift(CONFIG, { random: () => 0.99 });
+  locked.state = LIFT_STATE.DOORS_OPEN;
+  locked.floor = 5;
+  locked.setPosition(23, 15);
+  const refused = locked.press(5, 1); // floor 5 needs keycard 4
+  check('a press on a floor the keycard does not open is refused by the keycard, not by the state',
+    refused.accepted === false && refused.refused === true && refused.reason === 'keycard',
+    `accepted ${refused.accepted}, refused ${refused.refused}, reason ${refused.reason}`);
 }
 
 // ------------------------------ R6 the caught respawn clearing the noise field
@@ -332,25 +390,43 @@ group('R5  the lift pressed twice');
 group('R6  the caught respawn clearing the noise field');
 {
   const noiseSrc = readSrc('player/NoiseField.js');
-  check('NoiseField offers no way to clear the field', !/clear|reset/.test(noiseSrc),
+  // BUG-03 is fixed: clear() exists. The check that stood here read
+  // `!/clear|reset/.test(noiseSrc)` — it asserted the bug was still there, so
+  // it passed while the field could not be silenced and fails now it can.
+  // Rewritten the right way up.
+  check('NoiseField offers a clear()',
+    /\bclear\s*\(/.test(noiseSrc),
     'methods: ' + (noiseSrc.match(/^\s{2}\w+\(/gm) ?? []).map((m) => m.trim()).join(' '));
 
   const gameSrc = readSrc('core/Game.js');
   const recover = methodBody(gameSrc, 'recoverFromCaught');
-  check('Game.recoverFromCaught() clears the noise field', /noise/.test(recover),
+  check('Game.recoverFromCaught() calls this.noise.clear()', /this\.noise\.clear\(\)/.test(recover),
     recover.split('\n').map((l) => l.trim()).filter(Boolean).join(' '));
 
-  // What the respawn actually does to a live noise field.
-  const noise = new NoiseField(CONFIG.noise.decayPerSecond);
+  // What the respawn does to a live noise field, driven the way
+  // recoverFromCaught() does it: a sprint the moment the Manager catches you,
+  // then the clear() on the respawn frame. (The check that stood here never
+  // called clear() at all — it only looked at the level and demanded 0, which
+  // held only while nothing could silence the field. It now applies the call
+  // the method makes and reads the result.)
+  const noise = new NoiseField(CONFIG.noise.decayPerSecond, 1);
   noise.emit(CONFIG.noise.sprint, 40, 26); // a sprint the moment the Manager catches you
   const levelAtCatch = noise.level;
   // Game.update() returns before noise.decay() while the caught screen is up
-  // (Game.js:500-504), so the level is frozen for the 2 s of the screen.
-  for (let i = 0; i < 120; i++) { /* the caught screen: no decay runs */ }
+  // (Game.js), so the level is frozen for the 2 s of the screen: the number
+  // read at the respawn is still the one from the catch.
   const levelAtRespawn = noise.level;
+  // Guarded: a NoiseField without clear() reports a FAIL here rather than
+  // throwing and taking the rest of the list down with it.
+  const hasClear = typeof noise.clear === 'function';
+  if (hasClear) noise.clear(); // Game.recoverFromCaught()
+  const levelAfterClear = noise.level;
   check('the noise field is cleared by the time the player wakes at the lift',
-    levelAtRespawn === 0,
-    `level ${levelAtCatch} m at catch, ${levelAtRespawn} m at respawn, origin (${noise.origin.x}, ${noise.origin.z})`);
+    hasClear && levelAtCatch === CONFIG.noise.sprint && levelAtRespawn === levelAtCatch &&
+      levelAfterClear === 0 && noise.heardAt(40, 26) === false,
+    `level ${levelAtCatch} m at catch, ${levelAtRespawn} m at respawn before the clear, ` +
+      `${levelAfterClear} m after it (clear() ${hasClear ? 'called' : 'is missing'}), ` +
+      `origin (${noise.origin.x}, ${noise.origin.z})`);
 
   // How long it takes to decay on its own, for the record.
   const decaySeconds = levelAtCatch / CONFIG.noise.decayPerSecond;

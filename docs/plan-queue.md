@@ -45,10 +45,11 @@ game (a screenshot or a measured number — never "it looks fine").
 
 ## Code work — the queue
 
-- [ ] **Q1 Fix the five `regressions.mjs` failures** — QA found 5 failures in R6
-      (`NoiseField.clear`) that are identical on the untouched tree. Either the script runs
-      green or the five checks are deleted with the reason written in the file.
-      `scripts/qa/regressions.mjs`.
+- [x] **Q1 Fix the five `regressions.mjs` failures** — DONE: 40 passed, 0 failed, 3 noted.
+      There were six, not five, and none was a live bug: BUG-03 and BUG-04 were already
+      fixed, and the checks had been written the wrong way up (they asserted the bug was
+      still present). All six rewritten to assert the rule, each mutation-proved.
+      `scripts/qa/regressions.mjs`, `tests/qa-regressions.test.js`.
 - [ ] **Q2 Key rebinding** — every action bindable to another key, the map saved to
       localStorage, a reset button. `src/core/Input.js`, `src/ui/Settings.js` (the option
       table is pinned at ten by a test — this item decides how a binding screen fits).
@@ -70,6 +71,10 @@ game (a screenshot or a measured number — never "it looks fine").
 - [ ] **Q9 A second night — the task chain and the email script** — `TASK_ORDER` per night,
       eight new emails in the same dry voice, a night picker at the title, the Manager
       variant (he waits at a lift once a night), its own guide card.
+- [ ] **Q21 The browser smoke script is stale** — `scripts/qa/smoke.mjs` is red (12 ok,
+      6 FAIL) against v1.0.0: it still expects the v0.5.1 build stamp, KEYCARD 1 at the
+      start and a title click that headless SwiftShader cannot do. Bring the expectations up
+      to the shipped game and get a green run with a screenshot.
 - [ ] **Q10 The leaderboard and the daily seed** — a Supabase table, a submit on the ending
       screen, a top-20 list; offline play still works and submits nothing. Needs the owner's
       Supabase project: ask before building.
