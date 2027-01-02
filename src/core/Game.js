@@ -1843,6 +1843,17 @@ export class Game {
     // the HUD already shows - and nothing else.
     if (this.world) {
       this.world.updateCctv(this.player.position, this.manager.floor === this.floorNumber, dt);
+      // Q17: the badge reader beside the lift door. He walks past it and it reads
+      // a badge: one positional beep at the reader's own place on the wall
+      // (World.updateBadgeReader debounces it - edge-triggered, 3 s cooldown).
+      // Off this floor there is nothing to read: the reader is still stepped, so
+      // the cooldown runs on and he has to walk into the radius again when he
+      // does come back. It is dressing: it alerts nothing and changes nothing.
+      const badge = this.world.updateBadgeReader(
+        managerHere ? this.manager.position : null,
+        dt,
+      );
+      if (badge?.beeped) this.sound.play('badge_beep', { position: badge.position });
     }
     // Q12: the building's night sounds, and the power drop the first dead panel
     // is - it reads the count Lighting has just written, so it lands on the

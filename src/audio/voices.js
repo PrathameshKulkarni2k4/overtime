@@ -337,6 +337,28 @@ export const VOICES = {
     }
   },
 
+  /* Q17: two 1.9 kHz square blips, 90 ms apart - the badge reader at the lift. */
+  badge_beep(ctx, out, t0, recipe) {
+    const dur = recipe.length;
+    const blip = dur * 0.3; // each blip, in seconds: the gap between them is the rest
+    for (const offset of [0, dur * 0.46]) {
+      const at = t0 + offset;
+      // A square wave reads far louder than its level (server_beep trims itself
+      // the same way), so each blip is trimmed to sit under the Manager's step.
+      const trim = gain(ctx, 0.7, at);
+      trim.connect(out);
+      const tone = osc(ctx, 'square', 1900, at);
+      const lowpass = filter(ctx, 'lowpass', 4000, at);
+      const level = ctx.createGain();
+      envelope(level.gain, at, blip, { attack: 0.002, curve: 0.8 });
+      tone.connect(lowpass);
+      lowpass.connect(level);
+      level.connect(trim);
+      tone.start(at);
+      tone.stop(at + blip + 0.02);
+    }
+  },
+
   /* 1 kHz square, 60 ms. */
   server_beep(ctx, out, t0, recipe) {
     const dur = recipe.length;

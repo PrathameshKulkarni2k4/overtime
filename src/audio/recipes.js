@@ -303,6 +303,31 @@ export const RECIPES = Object.freeze({
     subtitle: 'new mail in the inbox',
     subtitleKey: 'sub.new_mail',
   }),
+
+  /* -------------------------------------------- Q17: the building's paperwork */
+
+  /*
+   * The badge reader beside the lift door: the building logging the Manager in,
+   * at an hour when nobody is in. Two short square blips - the read and the
+   * acknowledge - on the night bus with the building's other quiet sounds, so it
+   * sits under his footstep and never takes the mix off him.
+   *
+   * It is played with a position (the reader's own place on the wall), by
+   * Game.updateBadgeReader, so it pans and rolls off from where the reader
+   * hangs. It is dressing: nothing in the game listens for it.
+   */
+  badge_beep: Object.freeze({
+    key: 'badge_beep',
+    name: 'Badge reader',
+    recipe: 'two 1.9 kHz square blips 90 ms apart, through a low-pass at 4 kHz',
+    length: 0.22,
+    looped: false,
+    layer: 'night',
+    gainDb: -26,
+    priority: 6,
+    subtitle: 'a badge reader beeps',
+    subtitleKey: 'sub.badge_beep',
+  }),
 });
 
 /** Every sound key, in table order. */

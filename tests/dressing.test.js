@@ -329,7 +329,15 @@ describe('M6 floor budget', () => {
       // CONFIG.render.drawCallBudget (120), which the test above holds; this
       // pin is the dressing's own regression alarm, moved by exactly the one
       // draw call the partitions cost and no more.
-      expect(drawCalls, `floor ${n} draw calls`).toBeLessThan(71);
+      //
+      // Q17 moved it to < 74, by three draw calls and no more: the badge reader
+      // (a plain mesh, built in node — the one this test can see: 70 -> 71), and
+      // the desk monitors' screens (ONE InstancedMesh whatever the monitor
+      // count) and the noticeboard (one box, one material). Those last two are
+      // canvas textures, so they only exist where there is a DOM to draw them
+      // on: in the browser a floor is 73 draw calls, in node it is 71. 73 is
+      // still well inside the 120 budget.
+      expect(drawCalls, `floor ${n} draw calls`).toBeLessThan(74);
       world.dispose();
     }
   });

@@ -215,7 +215,35 @@ export const SUBTITLE_KEYS = [
   'sub.lift_ding_far',
   // Q15: the new-mail ping that plays when an email arrives in the panel.
   'sub.new_mail',
+  // Q17: the badge reader at the lift, when the Manager walks past it.
+  'sub.badge_beep',
 ];
+
+/**
+ * Q17 — the building's own paperwork, as keys into the table below.
+ *
+ * The desk monitors and the noticeboard draw their words from this table like
+ * everything else in the game: no text is typed into a canvas texture in code.
+ * `MONITOR_STRING_KEYS` is the atlas order of the monitor screens — one panel
+ * of the atlas per key, in this order — and `NOTICEBOARD_RULE_KEYS` is the
+ * noticeboard's list, top to bottom, under its heading and above its footer.
+ */
+export const MONITOR_STRING_KEYS = [
+  'screen.session.expired',
+  'screen.session.signin',
+  'screen.session.locked',
+  'screen.session.monday',
+];
+
+export const NOTICEBOARD_HEADING_KEY = 'noticeboard.heading';
+export const NOTICEBOARD_RULE_KEYS = [
+  'noticeboard.rule.1',
+  'noticeboard.rule.2',
+  'noticeboard.rule.3',
+  'noticeboard.rule.4',
+  'noticeboard.rule.5',
+];
+export const NOTICEBOARD_FOOTER_KEY = 'noticeboard.footer';
 
 /** The three footstep states the player's own cue is captioned by. */
 export const SUBTITLE_VARIANT_KEYS = [
@@ -484,6 +512,29 @@ export const STRINGS = {
   'sub.lift_ding_far': 'a lift dings, far off',
   // Q15: the cue for the new-mail ping (recipe new_mail).
   'sub.new_mail': 'new mail in the inbox',
+  // Q17: the badge reader at the lift (recipe badge_beep).
+  'sub.badge_beep': 'a badge reader beeps',
+
+  // Q17: the building's own paperwork. The desk monitors, in the voice of the
+  // caught lines (caught.1-caught.4) - a session, not an employee. One panel of
+  // the screen atlas per key in MONITOR_STRING_KEYS, in that order.
+  'screen.session.expired': 'Session expired.',
+  'screen.session.signin': 'Sign in to continue.',
+  'screen.session.locked': 'Locked. Please contact your manager.',
+  // The one wrong detail, never explained: nobody was signed in on Monday.
+  'screen.session.monday': 'Last sign-in: Monday, 9:00 am.',
+
+  // Q17: the noticeboard by the lift - the building's rules, posted by
+  // Facilities. NOTICEBOARD_RULE_KEYS in order, under the heading and above the
+  // footer. Nothing here contradicts docs/story/twists.md: the building closes
+  // at 20:14, there are no stairs, and Monday is when a record is read.
+  'noticeboard.heading': 'BUILDING RULES',
+  'noticeboard.rule.1': 'This building closes at 20:14.',
+  'noticeboard.rule.2': 'Anything left inside will be actioned on Monday.',
+  'noticeboard.rule.3': 'Please do not use the stairs. There are no stairs.',
+  'noticeboard.rule.4': 'The lift serves all five floors. Please do not count them.',
+  'noticeboard.rule.5': 'Report anything still working to Facilities.',
+  'noticeboard.footer': 'Posted by Facilities. Reviewed every Monday.',
 
   // Email panel labels
   'email.label.from': 'From',

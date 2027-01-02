@@ -515,6 +515,61 @@ export const CONFIG = {
     // zero-length vector (the player standing directly under it).
     minDistance: 0.05,
   },
+  // Q17, the building's own paperwork: the desk monitors' screens, the
+  // noticeboard of the building's rules and the badge reader beside the lift
+  // door. Small, quiet dressing that makes the place feel administered.
+  //
+  // The geometry is built in src/world/Kit.js (noticeboardGeometry /
+  // badgeReaderGeometry), the two canvas textures in src/vfx/paperwork.js
+  // (monitorAtlasTexture / noticeboardTexture), and everything is placed and
+  // driven from src/world/World.js (buildMonitorScreens / buildNoticeboard /
+  // buildBadgeReader / updateBadgeReader). None of it blocks a cell, casts a
+  // light, makes a noise field or touches the Manager: it is dressing.
+  paperwork: {
+    enabled: true,
+    // The message quad on a monitor's screen, in metres. The kit's monitor is
+    // 0.55 x 0.34 with a 0.5 x 0.29 screen face set into its +Z side at 0.25
+    // up, so the quad sits a hair in front of that face, a shade inside its
+    // edges. `tint` dims the unlit screen so it reads as a screen in a dark
+    // office rather than a lamp.
+    screen: {
+      width: 0.46,
+      height: 0.26,
+      offset: 0.0275,     // how far in front of the monitor's origin the quad is
+      bodyHeight: 0.25,   // how high up the monitor's own body the quad sits
+      tint: 0x99a3ac,
+    },
+    // The noticeboard: hung on a free wall face near the lift.
+    board: {
+      width: 0.86,
+      height: 1.08,
+      depth: 0.03,
+      hangHeight: 1.32,   // the centre of the board above the slab
+    },
+    // The badge reader: a plate beside the lift door, at hand height.
+    badge: {
+      width: 0.1,
+      height: 0.14,
+      depth: 0.03,
+      hangHeight: 1.15,
+      bodyColor: 0x1b1e22,
+      faceColor: 0x2c3238,
+      ledColor: 0x8a2b2b,
+      // How near the Manager has to come for it to read a badge, in metres,
+      // and how long it stays quiet after a beep, in seconds. Edge-triggered
+      // and time-gated (src/world/BadgeReader.js): he has to walk into the
+      // radius, and the beep has to have finished, before it reads again.
+      //
+      // 2.2 m is a small radius - the lift lobby. The reader hangs on a wall
+      // face of the lobby and the lift is an open cell in the middle of it, so
+      // a tighter radius would never reach the floor he actually walks on. His
+      // patrol passes inside it on floors 3, 4 and 5 of the first building and
+      // on Theatre and Records of the second; on the other floors it is the
+      // frame he walks into the lobby on, chasing or looking for you.
+      radius: 2.2,
+      cooldownSeconds: 3,
+    },
+  },
   // Q14, the open-plan cubicles. A fabric partition screen about a metre tall
   // that stands on the edge of its cell, so a floor reads as an open-plan
   // office and the player can duck behind a screen and out of the Manager's

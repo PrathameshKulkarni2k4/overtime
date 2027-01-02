@@ -30,6 +30,7 @@ Nothing is mixed louder than it.
 | `door_far` | Door, another floor | 95 to 48 Hz sine thud + low-passed body noise + a latch click 0.35 s in | 1100 ms | -26 dB | 6 | `sub.door_far` | a door closes, another floor |
 | `lift_ding_far` | Lift ding, far | two sine partials at 880 and 1320 Hz through a low-pass at 900 Hz, long decay | 1400 ms | -26 dB | 6 | `sub.lift_ding_far` | a lift dings, far off |
 | `new_mail` | New mail | one sine ping at 660 Hz with a fifth above it, short decay | 180 ms | -12 dB | 5 | `sub.new_mail` | new mail in the inbox |
+| `badge_beep` | Badge reader | two 1.9 kHz square blips 90 ms apart, through a low-pass at 4 kHz | 220 ms | -26 dB | 6 | `sub.badge_beep` | a badge reader beeps |
 
 ## The building's night sounds (Q12)
 
@@ -59,6 +60,17 @@ so they never take the line off the Manager. A cue that falls due on a frame he
 steps waits 0.4 s for the step to pass, and a cue out of the shaft is never
 played while the player is within 5 m of the lift.
 
+## The building's paperwork (Q17)
+
+The last row, `badge_beep`, is the reader beside the lift door: two short square
+blips 90 ms apart, on the `night` bus (-26 dB, priority 6) with the building's
+own sounds. It is positional - it plays from the reader's own place on the wall
+- and it is the one cue on this bus that is not on a timer: `World.updateBadgeReader()`
+measures the Manager's distance to the reader and `Game` plays the beep when he
+walks into the radius (2.2 m, the lift lobby) and the 3 s cooldown has run out
+(`src/world/BadgeReader.js`). Edge-triggered, so standing beside it does not
+beep every frame. It is dressing: no noise field, no alert, nothing listens for it.
+
 ## The mix
 
 | Layer | Level | Sounds |
@@ -83,8 +95,8 @@ reference (`rolloffGain`).
 reads louder than its level (a square wave, a full-scale thud), so no sound
 renders a peak above the Manager's footstep.
 
-**Subtitles.** Every cue has one: 18 recipes, 18 keys. The wording lives in the
+**Subtitles.** Every cue has one: 20 recipes, 20 keys. The wording lives in the
 one string table (`src/ui/strings.js`) under the row's `subtitleKey` — `sub.<sound key>`,
 plus the three `sub.footstep_carpet.<state>` variants — and `subtitles.json` is the
-same 18 lines generated from it. A positioned sound is prefixed with its direction:
+same 20 lines generated from it. A positioned sound is prefixed with its direction:
 `[left] footsteps, slow`, computed from the real pan.

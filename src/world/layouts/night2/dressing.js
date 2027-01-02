@@ -36,13 +36,18 @@ export const TRIAGE_DRESSING = [
   { type: 'coatStand', anchor: 'lift', count: 1 },
   { type: 'bin', anchor: 'lift', count: 1 },
   { type: 'desk', anchor: 'task', count: 1 },
+  // Q17: the open-plan desks go up BEFORE the onDesk rows, as they do on every
+  // other floor. The onDesk anchor only dresses a desk that is already placed,
+  // so with the desk row last this floor got a chair, a monitor, a keyboard and
+  // a mug on the one triage desk and nothing on the four open-plan ones — one
+  // monitor on the floor, where the paperwork needs three.
+  { type: 'desk', anchor: 'open', count: 4 },
   { type: 'officeChair', anchor: 'onDesk', count: 5 },
   { type: 'monitor', anchor: 'onDesk', count: 4 },
   { type: 'keyboard', anchor: 'onDesk', count: 4 },
   { type: 'mug', anchor: 'onDesk', count: 4 },
   { type: 'paperStack', anchor: 'onDesk', count: 3 },
   { type: 'stickyNote', anchor: 'onDesk', count: 3 },
-  { type: 'desk', anchor: 'open', count: 4 },
   { type: 'sofa', anchor: 'open', count: 2 },
   { type: 'whiteboard', anchor: 'open', count: 1 },
   { type: 'printer', anchor: 'open', count: 1 },

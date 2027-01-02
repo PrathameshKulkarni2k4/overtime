@@ -17,8 +17,24 @@ import {
   cctvBodyGeometry,
   cctvHeadGeometry,
   partitionScreenGeometry,
+  noticeboardGeometry,
+  badgeReaderGeometry,
   triangleCount,
 } from './Kit.js';
+import {
+  monitorAtlasTexture,
+  monitorScreenGeometry,
+  panelUOffset,
+  noticeboardTexture,
+} from '../vfx/paperwork.js';
+import { createBadgeReaderState, stepBadgeReader } from './BadgeReader.js';
+import {
+  STRINGS,
+  MONITOR_STRING_KEYS,
+  NOTICEBOARD_HEADING_KEY,
+  NOTICEBOARD_RULE_KEYS,
+  NOTICEBOARD_FOOTER_KEY,
+} from '../ui/strings.js';
 import { FLOOR_1, FLOOR_1_PATROL, FLOOR_1_META } from './layouts/floor1.js';
 import { FLOOR_2, FLOOR_2_PATROL, FLOOR_2_META } from './layouts/floor2.js';
 import { FLOOR_3, FLOOR_3_PATROL, FLOOR_3_META } from './layouts/floor3.js';
@@ -613,6 +629,18 @@ export class World {
     // `partitionsMesh` is the one InstancedMesh they are drawn with.
     this.partitions = [];
     this.partitionsMesh = null;
+    // Q17: the building's own paperwork. `monitorScreens` is one entry per
+    // monitor on the floor ({ key, text, panel, x, y, z, rotation }), drawn on
+    // ONE InstancedMesh; `noticeboard` is the board of rules hung on a wall;
+    // `badgeReader` is the reader beside the lift door, with the state the beep
+    // rule keeps.
+    this.monitorScreens = [];
+    this.monitorScreenMesh = null;
+    this.noticeboard = null;
+    this.badgeReader = null;
+    // Q17: the wall faces the paperwork has already hung on ("cx,cz" keys), so
+    // the reader and the board do not end up on the same face of the wall.
+    this.paperworkFaces = new Set();
     // The hiding spots on this floor: { id, kind, x, z } in world metres.
     this.hideSpots = [];
     // The floor's entry in FLOORS, so the dressing knows its name and lamp cells.
@@ -673,6 +701,13 @@ export class World {
     // solid prop, so they are chosen against the blocked set the dressing has
     // already produced and checked against the reachability the floor needs.
     this.buildPartitions();
+    // Q17: the building's own paperwork last, and it takes no cell at all: the
+    // monitors' messages ride on monitors the dressing has already stood on its
+    // desks, and the noticeboard and the badge reader hang on wall faces the
+    // clock has left free.
+    this.buildMonitorScreens();
+    this.buildBadgeReader();
+    this.buildNoticeboard();
   }
 
   /** One InstancedMesh, one instance per '#' cell of the grid. */
@@ -1462,6 +1497,272 @@ export class World {
     return mesh;
   }
 
+  // ---------------------------------------------- Q17: the building's paperwork
+
+  /**
+   * Q17: the wall faces the noticeboard and the badge reader may hang on —
+   * every wall face of the grid that is not a doorway and not a face the wall
+   * clock has already taken, nearest the lift first so both read as part of the
+   * lift lobby.
+   *
+   * A face is one side of a floor cell that meets a wall (World.faces), and it
+   * is keyed by its cell, as the dressing's own wall anchor keys it: the clock
+   * takes the nearest two, and this takes the next two.
+   * @returns {Array<{cx:number,cz:number,dx:number,dz:number}>}
+   */
+  freeWallFaces() {
+    const doors = new Set(this.doors().map(({ cx, cz }) => `${cx},${cz}`));
+    const taken = new Set();
+    for (const p of this.propPlacements) {
+      if (p.type === 'wallClock') taken.add(`${p.cx},${p.cz}`);
+    }
+    const pool = this.faces().filter((face) => !doors.has(`${face.cx},${face.cz}`)
+      && !taken.has(`${face.cx},${face.cz}`)
+      && !this.paperworkFaces.has(`${face.cx},${face.cz}`));
+    const lift = this.features.lift;
+    if (!lift) return pool;
+    return pool
+      .map((face, i) => ({ face, i, d: Math.hypot(face.cx - lift.cx, face.cz - lift.cz) }))
+      .sort((a, b) => a.d - b.d || a.i - b.i)
+      .map(({ face }) => face);
+  }
+
+  /**
+   * Where a wall-mounted prop hangs on a face: pushed out to the wall by half a
+   * cell less half its own depth, turned to look into the room. The same rule
+   * the dressing's wall anchor uses (placeProps -> putOnWall).
+   * @param {{cx:number,cz:number,dx:number,dz:number}} face
+   * @param {number} depth the prop's own depth, in metres
+   * @param {number} y the height of its centre above the slab
+   */
+  hangOnWall(face, depth, y) {
+    const off = this.cell / 2 - depth / 2;
+    const at = this.center(face);
+    return {
+      cx: face.cx,
+      cz: face.cz,
+      x: at.x + face.dx * off,
+      y,
+      z: at.z + face.dz * off,
+      rotation: this.rotationFromWall(face),
+    };
+  }
+
+  /**
+   * Q17: the messages on the desk monitors.
+   *
+   * Every monitor the dressing stood on a desk (the `monitor` prop type, which
+   * placeProps anchors onDesk) gets a message from the string table, cycling
+   * through MONITOR_STRING_KEYS in atlas order. The messages are all drawn on
+   * ONE canvas — one panel each, side by side — and every monitor is one
+   * instance of ONE InstancedMesh whose `aPanel` instanced attribute picks its
+   * panel, so a floor of six screens showing four different messages is one
+   * draw call, not six.
+   *
+   * The mesh is flagged `userData.shell`, as the domes and the partitions are:
+   * it is not a prop type, so the dressing's per-type accounting (one mesh and
+   * one shadow per type) does not count it.
+   *
+   * The screen list is built whether or not a canvas exists, so the node tests
+   * can read which monitor carries which key; the mesh is only built where
+   * there is a DOM to draw the atlas on.
+   * @returns {Array<object>} the screen list
+   */
+  buildMonitorScreens() {
+    const cfg = CONFIG.paperwork;
+    this.monitorScreens = [];
+    this.monitorScreenMesh = null;
+    if (!cfg?.enabled) return this.monitorScreens;
+
+    const keys = MONITOR_STRING_KEYS;
+    const monitors = this.propPlacements.filter((p) => p.type === 'monitor');
+    if (!monitors.length || !keys.length) return this.monitorScreens;
+
+    const screen = cfg.screen;
+    this.monitorScreens = monitors.map((monitor, i) => {
+      const key = keys[i % keys.length];
+      // The quad sits on the monitor's own screen face: a little way out along
+      // the monitor's +Z, and up its own body. The monitor's rotation is a
+      // quarter turn, so the local +Z is (sin, cos) in world space.
+      const sin = Math.sin(monitor.rotation);
+      const cos = Math.cos(monitor.rotation);
+      return {
+        cx: monitor.cx,
+        cz: monitor.cz,
+        x: monitor.x + screen.offset * sin,
+        y: monitor.y + screen.bodyHeight,
+        z: monitor.z + screen.offset * cos,
+        rotation: monitor.rotation,
+        panel: i % keys.length,
+        key,
+        text: STRINGS[key] ?? '',
+      };
+    });
+
+    const texture = monitorAtlasTexture(keys.map((key) => STRINGS[key] ?? ''));
+    if (!texture) return this.monitorScreens;
+
+    const geometry = monitorScreenGeometry(screen);
+    const offsets = new Float32Array(this.monitorScreens.length);
+    this.monitorScreens.forEach((entry, i) => {
+      offsets[i] = panelUOffset(entry.panel, keys.length);
+    });
+    geometry.setAttribute('aPanel', new THREE.InstancedBufferAttribute(offsets, 1));
+
+    const material = new THREE.MeshBasicMaterial({
+      map: texture,
+      color: screen.tint,
+      toneMapped: false,
+    });
+    // The atlas: the panel's u offset comes from the instance, so the one mesh
+    // samples a different panel per monitor without a second material.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aPanel;')
+        .replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = vec2( vMapUv.x * ${(1 / keys.length).toFixed(6)} + aPanel, vMapUv.y );\n#endif`,
+        );
+    };
+    material.customProgramCacheKey = () => `monitor-screens-${keys.length}`;
+
+    const mesh = new THREE.InstancedMesh(geometry, material, this.monitorScreens.length);
+    mesh.userData.shell = true;
+    mesh.name = 'monitor-screens';
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1, 1, 1);
+    const up = new THREE.Vector3(0, 1, 0);
+    this.monitorScreens.forEach((entry, i) => {
+      q.setFromAxisAngle(up, entry.rotation);
+      m.compose(p.set(entry.x, entry.y, entry.z), q, s);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere?.();
+    this.group.add(mesh);
+    this.monitorScreenMesh = mesh;
+    return this.monitorScreens;
+  }
+
+  /**
+   * Q17: the badge reader beside the lift door.
+   *
+   * A small plate hung on the free wall face nearest the lift, at hand height,
+   * with the beep rule's own state beside it. It blocks nothing, lights
+   * nothing, and is in no interact list and no noise field: Game reads
+   * `updateBadgeReader()` once a frame and plays one positional beep when the
+   * Manager walks into the radius.
+   * @returns {object|null} the reader, or null when there is no lift to hang it by
+   */
+  buildBadgeReader() {
+    const cfg = CONFIG.paperwork;
+    this.badgeReader = null;
+    if (!cfg?.enabled) return null;
+    const face = this.freeWallFaces()[0];
+    if (!face) return null;
+    const at = this.hangOnWall(face, cfg.badge.depth, cfg.badge.hangHeight);
+    this.paperworkFaces.add(`${face.cx},${face.cz}`);
+
+    const material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.7,
+      metalness: 0.2,
+    });
+    const mesh = new THREE.Mesh(badgeReaderGeometry(cfg.badge), material);
+    mesh.userData.shell = true;
+    mesh.name = 'badge-reader';
+    mesh.position.set(at.x, at.y, at.z);
+    mesh.rotation.y = at.rotation;
+    this.group.add(mesh);
+
+    this.badgeReader = {
+      ...at,
+      face,
+      mesh,
+      radius: cfg.badge.radius,
+      cooldownSeconds: cfg.badge.cooldownSeconds,
+      state: createBadgeReaderState(),
+    };
+    return this.badgeReader;
+  }
+
+  /**
+   * Q17: the noticeboard of the building's rules.
+   *
+   * Hung on the next free wall face near the lift (the reader takes the nearest
+   * one). One box, one material, one draw call: the frame and the sheet of
+   * rules are both in the canvas texture the board is dressed with, drawn from
+   * the string table (src/vfx/paperwork.js). Where there is no DOM there is no
+   * canvas and no mesh, but the board's lines are still recorded, so a test can
+   * read them.
+   * @returns {object|null} the board, or null when the floor has no free wall face
+   */
+  buildNoticeboard() {
+    const cfg = CONFIG.paperwork;
+    this.noticeboard = null;
+    if (!cfg?.enabled) return null;
+    const face = this.freeWallFaces()[0];
+    if (!face) return null;
+    const at = this.hangOnWall(face, cfg.board.depth, cfg.board.hangHeight);
+    this.paperworkFaces.add(`${face.cx},${face.cz}`);
+
+    const lines = {
+      heading: STRINGS[NOTICEBOARD_HEADING_KEY] ?? '',
+      rules: NOTICEBOARD_RULE_KEYS.map((key) => STRINGS[key] ?? ''),
+      footer: STRINGS[NOTICEBOARD_FOOTER_KEY] ?? '',
+    };
+
+    const texture = noticeboardTexture(lines);
+    let mesh = null;
+    if (texture) {
+      mesh = new THREE.Mesh(
+        noticeboardGeometry(cfg.board),
+        new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85 }),
+      );
+      mesh.userData.shell = true;
+      mesh.name = 'noticeboard';
+      mesh.position.set(at.x, at.y, at.z);
+      mesh.rotation.y = at.rotation;
+      this.group.add(mesh);
+    }
+
+    this.noticeboard = {
+      ...at,
+      face,
+      mesh,
+      heading: lines.heading,
+      rules: lines.rules,
+      footer: lines.footer,
+      keys: [NOTICEBOARD_HEADING_KEY, ...NOTICEBOARD_RULE_KEYS, NOTICEBOARD_FOOTER_KEY],
+    };
+    return this.noticeboard;
+  }
+
+  /**
+   * Q17: one frame of the badge reader. The Manager walks past the lift and the
+   * reader reads a badge: one positional beep at the reader's own position, on
+   * the frame he walks into the radius and not again until he has left it and
+   * the cooldown has run out (src/world/BadgeReader.js).
+   *
+   * The position handed back is the reader's own, so the sound is positional:
+   * it pans and rolls off from where the reader hangs on the wall.
+   *
+   * @param {{x:number,z:number}|null} managerPosition the Manager's feet, or null off this floor
+   * @param {number} [dt] seconds since the last frame
+   * @returns {{beeped:boolean, position:{x:number,z:number}, distance:number}|null}
+   */
+  updateBadgeReader(managerPosition, dt = 0) {
+    const reader = this.badgeReader;
+    if (!reader) return null;
+    const distance = managerPosition
+      ? Math.hypot(managerPosition.x - reader.x, managerPosition.z - reader.z)
+      : Infinity;
+    const beeped = stepBadgeReader(reader.state, distance, dt, reader);
+    return { beeped, position: { x: reader.x, z: reader.z }, distance };
+  }
+
   /**
    * The cells the shell itself stands on: a fixture from the layout meta that
    * takes its cell the way a solid prop does. The set dressing never lands on
@@ -2047,6 +2348,11 @@ export class World {
     this.ceilingGrid = null;
     this.dado = null;
     this.cctv = null;
+    this.monitorScreens = [];
+    this.monitorScreenMesh = null;
+    this.noticeboard = null;
+    this.badgeReader = null;
+    this.paperworkFaces = new Set();
   }
 
   patrolPoints(points) {

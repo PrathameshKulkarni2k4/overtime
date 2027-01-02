@@ -17,5 +17,6 @@
   "printer_far": "a printer spools, far off",
   "door_far": "a door closes, another floor",
   "lift_ding_far": "a lift dings, far off",
-  "new_mail": "new mail in the inbox"
+  "new_mail": "new mail in the inbox",
+  "badge_beep": "a badge reader beeps"
 }

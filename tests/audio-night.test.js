@@ -132,8 +132,9 @@ function playedAt(g, dt = 0.1) {
 
 describe('Q12: the five night recipes', () => {
   it('is five new keys, added after the thirteen the book already had', () => {
-    // Q15 adds the new-mail ping after them, so the five are no longer the tail.
-    expect(SOUND_KEYS).toHaveLength(19);
+    // Q15 adds the new-mail ping after them, so the five are no longer the tail;
+    // Q17 adds the badge reader after that.
+    expect(SOUND_KEYS).toHaveLength(20);
     expect(SOUND_KEYS.slice(13, 18)).toEqual(NIGHT_SOUNDS);
   });
 

@@ -1159,6 +1159,73 @@ export function partitionScreenGeometry(cfg, cell) {
 }
 
 /**
+ * Q17: the noticeboard — the framed sheet the building's rules are pinned to.
+ *
+ * One box, 12 triangles, and one material: the frame and the paper are both in
+ * the canvas texture the board is dressed with (src/vfx/paperwork.js), so the
+ * whole board is one draw call. The box's front face carries the paper, and the
+ * other five faces are pinned to the texture's dark border, so the board reads
+ * as a framed sheet from the side and never shows a smeared copy of the rules.
+ *
+ * Local space: the origin is the centre of the board, +Z is the face that looks
+ * into the room, and the board is hung at CONFIG.paperwork.board.hangHeight.
+ *
+ * @param {object} cfg the CONFIG.paperwork.board block
+ * @returns {THREE.BufferGeometry}
+ */
+export function noticeboardGeometry(cfg) {
+  const board = box(cfg.width, cfg.height, cfg.depth, 0, 0, 0);
+  // BoxGeometry lays its faces out four vertices each, in the order +X, -X,
+  // +Y, -Y, +Z, -Z: the front (+Z) face is vertices 16..19 and keeps its UVs.
+  const uv = board.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    if (i >= 16 && i < 20) continue;
+    uv.setXY(i, 0.02, 0.02);
+  }
+  uv.needsUpdate = true;
+  board.computeBoundingSphere();
+  board.computeBoundingBox();
+  return board;
+}
+
+/**
+ * Q17: the badge reader beside the lift door — a small plate on the wall with a
+ * read face, an LED and the conduit that drops out of the bottom of it.
+ *
+ * Four boxes, 48 triangles, vertex-coloured, so the whole thing is one material
+ * and one draw call. Local space: the origin is the centre of the reader on the
+ * wall plane, +Z looks into the room, and the back face sits against the wall.
+ *
+ * @param {object} cfg the CONFIG.paperwork.badge block
+ * @returns {THREE.BufferGeometry} a THREE.BufferGeometry with a `color` attribute
+ */
+export function badgeReaderGeometry(cfg) {
+  const parts = [
+    painted(box(cfg.width, cfg.height, cfg.depth, 0, 0, 0), cfg.bodyColor),
+    // The read face: the pad a badge is held against, proud of the plate.
+    painted(
+      box(cfg.width * 0.68, cfg.height * 0.4, 0.012, 0, cfg.height * 0.2, cfg.depth / 2 + 0.006),
+      cfg.faceColor,
+    ),
+    // The LED, low on the plate: the one thing that reads at arm's length.
+    painted(
+      box(cfg.width * 0.18, cfg.width * 0.18, 0.01, 0, -cfg.height * 0.28, cfg.depth / 2 + 0.005),
+      cfg.ledColor,
+    ),
+    // The conduit dropping out of the bottom into the wall.
+    painted(
+      box(cfg.width * 0.22, cfg.height * 0.34, cfg.depth * 0.7, 0, -cfg.height * 0.66, -cfg.depth * 0.08),
+      cfg.bodyColor,
+    ),
+  ];
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  merged.computeBoundingSphere();
+  merged.computeBoundingBox();
+  return merged;
+}
+
+/**
  * Q16: the floor number drawn onto the indicator's own canvas. Split out of
  * floorIndicatorTexture() so the counter can be redrawn on the display the
  * player is looking at as the car passes each floor - the same canvas, the
