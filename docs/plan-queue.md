@@ -189,10 +189,16 @@ are closed.
       construction (`new Lift(...)` in Game) had no table, so a night-2 boot dinged night 1's
       lift cell (23, 15) instead of the Annexe's (7, 5). One line after the construction hands
       it `this.floors()`. 19 new tests (`tests/lift-night2.test.js`).
-- [ ] **R2 The Annexe's own notes** — the five story notes still show the office text (the HR
-      record, the expense sheet) on the hospital's floors. Write five night-2 notes in the
-      same voice from the Annexe's side, or gate the notes off on night 2 — pick one, say
-      why. Acceptance: night-2 note text names the Annexe; night 1 unchanged.
+- [x] **R2 The Annexe's own notes** — DONE: five new night-2 notes, not gating. Gating would
+      fail the acceptance ("night-2 note text names the Annexe"), drop the five-beat chain
+      and leave `flags.readRecord` (Ending D's only way in) unset on the Annexe. Seven new
+      strings under `note.night2.` — `triage` (floor 1), `trolley` / `trolley.back` /
+      `trolley.again` (floor 2), `theatre` (floor 3), `dispensary` (floor 4), `records`
+      (floor 5) — each names the Annexe, same voice, same card limits. `createNoteSystem`
+      takes `nightId` and picks `NOTE_KEYS_NIGHT_2`; night 1's strings are untouched. The
+      Annexe's floor-1 notice also had to move to the triage desk (the office's
+      `receptionCell` is a wall on that map, so the note was unreachable). 15 new tests
+      (`tests/night2-notes.test.js`).
 - [ ] **R3 A badge beep of its own** — the badge reader borrows `server_beep`, so its caption
       reads "a server beeps". Add a `badge_beep` recipe and voice, `sub.badge_beep` = "a badge
       reader beeps", and make the reader's pilot light blink on the beep.
