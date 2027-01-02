@@ -19,7 +19,12 @@
  *             MIX.layers[layer] — MIX is the one place a level is set.
  *   priority  1 is the cue the player must not miss. Lower wins.
  *   subtitle  the line printed when subtitles are on.
+ *   subtitleKey  the key in src/ui/strings.js that holds that same line, so the
+ *             one string table owns the wording. tests/audio-subtitles.test.js
+ *             asserts every row has one, that it exists in STRINGS, and that
+ *             STRINGS[key] is word for word this row's `subtitle`.
  *   variants  optional subtitle per footstep state, same table.
+ *   variantKeys  the STRINGS key for each variant, same rule.
  */
 
 export const RECIPES = Object.freeze({
@@ -33,6 +38,7 @@ export const RECIPES = Object.freeze({
     gainDb: -6,
     priority: 1,
     subtitle: 'footsteps, heavy',
+    subtitleKey: 'sub.footstep_manager',
   }),
 
   caught_sting: Object.freeze({
@@ -45,6 +51,7 @@ export const RECIPES = Object.freeze({
     gainDb: -12,
     priority: 2,
     subtitle: 'caught',
+    subtitleKey: 'sub.caught_sting',
   }),
 
   footstep_carpet: Object.freeze({
@@ -57,10 +64,16 @@ export const RECIPES = Object.freeze({
     gainDb: -14,
     priority: 3,
     subtitle: 'footsteps, slow',
+    subtitleKey: 'sub.footstep_carpet',
     variants: Object.freeze({
       walk: 'footsteps, slow',
       crouch: 'footsteps, quiet',
       sprint: 'footsteps, running',
+    }),
+    variantKeys: Object.freeze({
+      walk: 'sub.footstep_carpet.walk',
+      crouch: 'sub.footstep_carpet.crouch',
+      sprint: 'sub.footstep_carpet.sprint',
     }),
   }),
 
@@ -74,6 +87,7 @@ export const RECIPES = Object.freeze({
     gainDb: -8,
     priority: 4,
     subtitle: 'keyboard clatter',
+    subtitleKey: 'sub.keyboard',
   }),
 
   printer: Object.freeze({
@@ -86,6 +100,7 @@ export const RECIPES = Object.freeze({
     gainDb: -8,
     priority: 4,
     subtitle: 'a printer starts',
+    subtitleKey: 'sub.printer',
   }),
 
   stamp: Object.freeze({
@@ -98,6 +113,7 @@ export const RECIPES = Object.freeze({
     gainDb: -8,
     priority: 4,
     subtitle: 'a stamp comes down',
+    subtitleKey: 'sub.stamp',
   }),
 
   phone_ring: Object.freeze({
@@ -110,6 +126,7 @@ export const RECIPES = Object.freeze({
     gainDb: -8,
     priority: 4,
     subtitle: 'a phone rings',
+    subtitleKey: 'sub.phone_ring',
   }),
 
   server_beep: Object.freeze({
@@ -122,6 +139,7 @@ export const RECIPES = Object.freeze({
     gainDb: -8,
     priority: 4,
     subtitle: 'a server beeps',
+    subtitleKey: 'sub.server_beep',
   }),
 
   lift_ding: Object.freeze({
@@ -134,6 +152,7 @@ export const RECIPES = Object.freeze({
     gainDb: -12,
     priority: 5,
     subtitle: 'the lift dings',
+    subtitleKey: 'sub.lift_ding',
   }),
 
   email_chime: Object.freeze({
@@ -146,6 +165,7 @@ export const RECIPES = Object.freeze({
     gainDb: -12,
     priority: 5,
     subtitle: 'a new email',
+    subtitleKey: 'sub.email_chime',
   }),
 
   hum: Object.freeze({
@@ -158,6 +178,7 @@ export const RECIPES = Object.freeze({
     gainDb: -24,
     priority: 6,
     subtitle: 'fluorescent hum',
+    subtitleKey: 'sub.hum',
   }),
 
   lamp_buzz: Object.freeze({
@@ -170,6 +191,7 @@ export const RECIPES = Object.freeze({
     gainDb: -24,
     priority: 6,
     subtitle: 'a lamp buzzes',
+    subtitleKey: 'sub.lamp_buzz',
   }),
 
   ambient_bed: Object.freeze({
@@ -182,6 +204,7 @@ export const RECIPES = Object.freeze({
     gainDb: -30,
     priority: 7,
     subtitle: 'the building hums',
+    subtitleKey: 'sub.ambient_bed',
   }),
 });
 

@@ -9,21 +9,21 @@ below is the same number, and `tests/audio.test.js` asserts they agree.
 Priority 1 is the cue the player must not miss — the Manager's footsteps.
 Nothing is mixed louder than it.
 
-| Key | Sound | Recipe | Length | Level | Priority | Subtitle |
-|---|---|---|---|---|---|---|
-| `footstep_manager` | Footstep, Manager | noise burst at 120 Hz + sine thud at 60 Hz | 180 ms | -6 dB | 1 | footsteps, heavy |
-| `caught_sting` | Caught sting | sine drop 80 to 30 Hz over 0.6 s | 600 ms | -12 dB | 2 | caught |
-| `footstep_carpet` | Footstep, carpet | noise burst through a low-pass at 400 Hz | 80 ms | -14 dB | 3 | footsteps, slow |
-| `keyboard` | Keyboard | six short noise clicks, random pitch | 400 ms | -8 dB | 4 | keyboard clatter |
-| `phone_ring` | Phone ring | alternating 440 and 480 Hz, 1 s on, 2 s off | 3000 ms loop | -8 dB | 4 | a phone rings |
-| `printer` | Printer | 60 Hz saw with a 12 Hz amplitude pulse + paper noise | 4000 ms | -8 dB | 4 | a printer starts |
-| `server_beep` | Server beep | 1 kHz square, 60 ms | 60 ms | -8 dB | 4 | a server beeps |
-| `stamp` | Stamp | short low thud + paper snap | 200 ms | -8 dB | 4 | a stamp comes down |
-| `email_chime` | Email chime | two notes a fourth apart, sine, short decay | 300 ms | -12 dB | 5 | a new email |
-| `lift_ding` | Lift ding | two sine partials at 880 and 1320 Hz | 600 ms | -12 dB | 5 | the lift dings |
-| `hum` | Fluorescent hum | 100 Hz sawtooth + 50 Hz sine, slow tremolo | 1430 ms loop | -24 dB | 6 | fluorescent hum |
-| `lamp_buzz` | Lamp buzz | 100 Hz saw, low volume | 1000 ms loop | -24 dB | 6 | a lamp buzzes |
-| `ambient_bed` | Ambient bed | brown-ish noise through a low-pass at 220 Hz, slow swell | 4000 ms loop | -30 dB | 7 | the building hums |
+| Key | Sound | Recipe | Length | Level | Priority | Subtitle key | Subtitle |
+|---|---|---|---|---|---|---|---|
+| `footstep_manager` | Footstep, Manager | noise burst at 120 Hz + sine thud at 60 Hz | 180 ms | -6 dB | 1 | `sub.footstep_manager` | footsteps, heavy |
+| `caught_sting` | Caught sting | sine drop 80 to 30 Hz over 0.6 s | 600 ms | -12 dB | 2 | `sub.caught_sting` | caught |
+| `footstep_carpet` | Footstep, carpet | noise burst through a low-pass at 400 Hz | 80 ms | -14 dB | 3 | `sub.footstep_carpet` | footsteps, slow |
+| `keyboard` | Keyboard | six short noise clicks, random pitch | 400 ms | -8 dB | 4 | `sub.keyboard` | keyboard clatter |
+| `phone_ring` | Phone ring | alternating 440 and 480 Hz, 1 s on, 2 s off | 3000 ms loop | -8 dB | 4 | `sub.phone_ring` | a phone rings |
+| `printer` | Printer | 60 Hz saw with a 12 Hz amplitude pulse + paper noise | 4000 ms | -8 dB | 4 | `sub.printer` | a printer starts |
+| `server_beep` | Server beep | 1 kHz square, 60 ms | 60 ms | -8 dB | 4 | `sub.server_beep` | a server beeps |
+| `stamp` | Stamp | short low thud + paper snap | 200 ms | -8 dB | 4 | `sub.stamp` | a stamp comes down |
+| `email_chime` | Email chime | two notes a fourth apart, sine, short decay | 300 ms | -12 dB | 5 | `sub.email_chime` | a new email |
+| `lift_ding` | Lift ding | two sine partials at 880 and 1320 Hz | 600 ms | -12 dB | 5 | `sub.lift_ding` | the lift dings |
+| `hum` | Fluorescent hum | 100 Hz sawtooth + 50 Hz sine, slow tremolo | 1430 ms loop | -24 dB | 6 | `sub.hum` | fluorescent hum |
+| `lamp_buzz` | Lamp buzz | 100 Hz saw, low volume | 1000 ms loop | -24 dB | 6 | `sub.lamp_buzz` | a lamp buzzes |
+| `ambient_bed` | Ambient bed | brown-ish noise through a low-pass at 220 Hz, slow swell | 4000 ms loop | -30 dB | 7 | `sub.ambient_bed` | the building hums |
 
 ## The mix
 
@@ -48,5 +48,8 @@ reference (`rolloffGain`).
 reads louder than its level (a square wave, a full-scale thud), so no sound
 renders a peak above the Manager's footstep.
 
-**Subtitles.** Every cue has one, in `subtitles.json`. A positioned sound is
-prefixed with its direction: `[left] footsteps, slow`.
+**Subtitles.** Every cue has one: 13 recipes, 13 keys. The wording lives in the
+one string table (`src/ui/strings.js`) under the row's `subtitleKey` — `sub.<sound key>`,
+plus the three `sub.footstep_carpet.<state>` variants — and `subtitles.json` is the
+same 13 lines generated from it. A positioned sound is prefixed with its direction:
+`[left] footsteps, slow`, computed from the real pan.

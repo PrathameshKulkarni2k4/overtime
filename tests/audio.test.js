@@ -183,6 +183,8 @@ describe('the recipe table', () => {
 
       expect(typeof recipe.subtitle, `${key} subtitle`).toBe('string');
       expect(recipe.subtitle.trim().length, `${key} subtitle`).toBeGreaterThan(0);
+      // Q4: the wording is also a key in the one string table (tests/audio-subtitles.test.js)
+      expect(recipe.subtitleKey, `${key} subtitleKey`).toBe(`sub.${key}`);
     }
   });
 

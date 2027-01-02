@@ -24,7 +24,7 @@ writeFileSync(here('./subtitles.json'), `${JSON.stringify(subtitleTable(), null,
 const rows = PRIORITY_ORDER.map((key) => {
   const r = RECIPES[key];
   const length = r.looped ? `${Math.round(r.length * 1000)} ms loop` : `${Math.round(r.length * 1000)} ms`;
-  return `| \`${key}\` | ${r.name} | ${r.recipe} | ${length} | ${r.gainDb} dB | ${r.priority} | ${r.subtitle} |`;
+  return `| \`${key}\` | ${r.name} | ${r.recipe} | ${length} | ${r.gainDb} dB | ${r.priority} | \`${r.subtitleKey}\` | ${r.subtitle} |`;
 });
 
 const markdown = `# Overtime — the sound list
@@ -38,8 +38,8 @@ below is the same number, and \`tests/audio.test.js\` asserts they agree.
 Priority 1 is the cue the player must not miss — the Manager's footsteps.
 Nothing is mixed louder than it.
 
-| Key | Sound | Recipe | Length | Level | Priority | Subtitle |
-|---|---|---|---|---|---|---|
+| Key | Sound | Recipe | Length | Level | Priority | Subtitle key | Subtitle |
+|---|---|---|---|---|---|---|---|
 ${rows.join('\n')}
 
 ## The mix
@@ -65,8 +65,11 @@ reference (\`rolloffGain\`).
 reads louder than its level (a square wave, a full-scale thud), so no sound
 renders a peak above the Manager's footstep.
 
-**Subtitles.** Every cue has one, in \`subtitles.json\`. A positioned sound is
-prefixed with its direction: \`[left] footsteps, slow\`.
+**Subtitles.** Every cue has one: 13 recipes, 13 keys. The wording lives in the
+one string table (\`src/ui/strings.js\`) under the row's \`subtitleKey\` — \`sub.<sound key>\`,
+plus the three \`sub.footstep_carpet.<state>\` variants — and \`subtitles.json\` is the
+same 13 lines generated from it. A positioned sound is prefixed with its direction:
+\`[left] footsteps, slow\`, computed from the real pan.
 `;
 
 writeFileSync(here('./sounds.md'), markdown);

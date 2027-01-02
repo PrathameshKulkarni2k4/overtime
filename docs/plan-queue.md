@@ -58,8 +58,10 @@ game (a screenshot or a measured number — never "it looks fine").
       (standard layout, radial dead zone 0.2), merged into `Input` as a third device beside
       the keyboard and the touch layer. Left stick moves, right stick looks, A interact,
       B crouch, X torch, Start pause; no pad = unchanged. 31 new tests.
-- [ ] **Q4 Subtitles to 13 of 13** — every recipe in `src/audio/recipes.js` has a subtitle
-      string and a call site.
+- [x] **Q4 Subtitles to 13 of 13** — DONE: all 13 recipes carry a `subtitleKey` into
+      `src/ui/strings.js` (13 `sub.*` keys + 3 footstep variants), `subtitleText()` resolves
+      through the string table, the quiet-cue rule still holds, and the call sites were
+      already all present. 19 new tests (`tests/audio-subtitles.test.js`).
 - [ ] **Q5 A local speedrun timer and a reduce-motion mode** — the ending screen shows the
       run time and the best time on this device; one setting turns off shake, the caught cut
       and the respawn fade together.

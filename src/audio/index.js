@@ -20,6 +20,6 @@ export {
   dbToGain,
   gainToDb,
 } from './mix.js';
-export { subtitleFor, subtitleTable, directionFor } from './subtitles.js';
+export { subtitleFor, subtitleTable, subtitleText, directionFor } from './subtitles.js';
 export { VOICES, hasVoice, noiseBuffer } from './voices.js';
 export { attackDecay, sampleEnvelope } from './envelopes.js';

@@ -120,6 +120,35 @@ export const GAMEPAD_CONTROL_KEYS = [
  */
 export const CUE_KEYS = ['cue.lift.ding', 'cue.footsteps.slow', 'cue.printer.start', 'cue.phone.ring'];
 
+/**
+ * The 13 sound-recipe captions (Q4), in the order src/audio/recipes.js lists
+ * them. These are the keys a recipe row's `subtitleKey` names; CUE_KEYS above
+ * is the four fixed lines the game says by hand. Together with the three
+ * footstep variants (SUBTITLE_VARIANT_KEYS) they are every subtitle string.
+ */
+export const SUBTITLE_KEYS = [
+  'sub.footstep_manager',
+  'sub.caught_sting',
+  'sub.footstep_carpet',
+  'sub.keyboard',
+  'sub.printer',
+  'sub.stamp',
+  'sub.phone_ring',
+  'sub.server_beep',
+  'sub.lift_ding',
+  'sub.email_chime',
+  'sub.hum',
+  'sub.lamp_buzz',
+  'sub.ambient_bed',
+];
+
+/** The three footstep states the player's own cue is captioned by. */
+export const SUBTITLE_VARIANT_KEYS = [
+  'sub.footstep_carpet.walk',
+  'sub.footstep_carpet.crouch',
+  'sub.footstep_carpet.sprint',
+];
+
 /** The direction tags a subtitle cue may open with. */
 export const SUBTITLE_DIRECTIONS = [
   'behind you',
@@ -329,6 +358,30 @@ export const STRINGS = {
   'cue.footsteps.slow': '[left] footsteps, slow',
   'cue.printer.start': '[far] a printer starts',
   'cue.phone.ring': '[far] a phone rings',
+
+  // The 13 sound recipes, captioned (Q4): one key per row of
+  // src/audio/recipes.js, named by that row's `subtitleKey`. The wording is the
+  // recipe's own subtitle column, word for word — the direction, when there is
+  // one, is added by src/audio/subtitles.js from the real pan, so these lines
+  // carry no bracket of their own. tests/audio-subtitles.test.js holds the two
+  // tables together: 13 recipes, 13 keys, none empty.
+  'sub.footstep_manager': 'footsteps, heavy',
+  'sub.caught_sting': 'caught',
+  'sub.footstep_carpet': 'footsteps, slow',
+  // the player's footstep, by state (RECIPES.footstep_carpet.variantKeys)
+  'sub.footstep_carpet.walk': 'footsteps, slow',
+  'sub.footstep_carpet.crouch': 'footsteps, quiet',
+  'sub.footstep_carpet.sprint': 'footsteps, running',
+  'sub.keyboard': 'keyboard clatter',
+  'sub.printer': 'a printer starts',
+  'sub.stamp': 'a stamp comes down',
+  'sub.phone_ring': 'a phone rings',
+  'sub.server_beep': 'a server beeps',
+  'sub.lift_ding': 'the lift dings',
+  'sub.email_chime': 'a new email',
+  'sub.hum': 'fluorescent hum',
+  'sub.lamp_buzz': 'a lamp buzzes',
+  'sub.ambient_bed': 'the building hums',
 
   // Email panel labels
   'email.label.from': 'From',
